@@ -1,0 +1,175 @@
+<UserControl x:Class="RFPlanner.App.Views.PlotsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Responsive Segmented Mode Header (Full descriptive labels, sweep range moved into chart toolbar!) -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="44" Padding="14,6" Margin="0,0,0,10">
+            <DockPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <CheckBox x:Name="ShowValuesCheck" Content="{loc:Tr Plots.ShowValues}" FontSize="12"
+                              Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"
+                              Click="ShowValues_Click" ToolTip="{loc:Tr Plots.ShowValuesTip}" />
+                    <Button x:Name="CurveRailToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
+                            Click="ToggleCurveRail_Click" ToolTip="{loc:Tr Plots.CurveRailTip}">
+                        <ctrl:LucideIcon Icon="PanelRight" Size="12.5" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+                </StackPanel>
+
+                <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="BtnCascade" Content="{loc:Tr Plots.Mode.Cascade}" Style="{StaticResource SegmentedBtnActive}" Click="ModeCascade_Click"
+                                ToolTip="{loc:Tr Plots.Mode.CascadeTip}" />
+                        <Button x:Name="BtnBottle" Content="{loc:Tr Plots.Mode.Bottle}" Style="{StaticResource SegmentedBtn}" Click="ModeBottle_Click" />
+                        <Button x:Name="BtnPinSweep" Content="{loc:Tr Plots.Mode.PinSweep}" Style="{StaticResource SegmentedBtn}" Click="ModePinSweep_Click" />
+                        <Button x:Name="BtnFreqSweep" Content="{loc:Tr Plots.Mode.FreqSweep}" Style="{StaticResource SegmentedBtn}" Click="ModeFreqSweep_Click" />
+                        <Button x:Name="BtnAgcSweep" Content="{loc:Tr Plots.Mode.AgcSweep}" Style="{StaticResource SegmentedBtn}" Click="ModeAgcSweep_Click" />
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- Unified Single-Panel 5-Column KPI Strip (D6: ∑OP1dB replaces duplicate Min P1 Margin!) + Insight Line -->
+        <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
+            <StackPanel>
+                <UniformGrid Columns="5">
+                    <StackPanel Margin="0,0,10,0">
+                        <TextBlock Text="∑Gain" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="PlotKpiGain" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="PlotKpiGainSub" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="∑NF" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock x:Name="PlotKpiNf" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PlotKpiNfSub" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="∑OP1dB" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock x:Name="PlotKpiBackoff" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PlotKpiBackoffSub" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                        <StackPanel>
+                            <TextBlock Text="IP1dB" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock x:Name="PlotKpiIp1" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PlotKpiOp1Sub" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="PlotKpiIp3Lbl" Text="∑IIP3" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock x:Name="PlotKpiIp3" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="PlotKpiIp3Sub" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </UniformGrid>
+                <Border x:Name="InsightBannerBorder" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Margin="0,5,0,0" Padding="0,4,0,0">
+                    <TextBlock x:Name="InsightText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Main Workspace: Dual-Axis Interactive Chart (with inline sweep range + export toolbar) + Collapsible 272px Curve Rail -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="340" />
+                <ColumnDefinition x:Name="CurvePanelGap" Width="10" />
+                <ColumnDefinition x:Name="CurvePanelCol" Width="272" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="10" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="2,0,2,6">
+                        <Button DockPanel.Dock="Right" Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource CompactPillButton}"
+                                Click="ExportChart_Click" VerticalAlignment="Center" Margin="8,0,0,0"
+                                ToolTip="{loc:Tr Plots.ExportTip}" />
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel x:Name="PinRangeBar" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock Text="{loc:Tr Plots.PinSweepLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBox x:Name="PinStartBox" Style="{StaticResource CompactField}" Width="54" Text="-80" TextChanged="PinRange_Changed" />
+                                <TextBlock Text="~" VerticalAlignment="Center" Margin="3,0" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBox x:Name="PinStopBox" Style="{StaticResource CompactField}" Width="54" Text="0" TextChanged="PinRange_Changed" Margin="0,0,5,0" />
+                                <ComboBox x:Name="PinUnitCombo" Width="68" Height="24" Padding="6,0,2,0"
+                                          SelectionChanged="PinUnit_Changed" ToolTip="{loc:Tr Plots.PinUnitTip}">
+                                    <ComboBoxItem Content="dBm" />
+                                    <ComboBoxItem Content="dBW" />
+                                    <ComboBoxItem Content="dBμV" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel x:Name="FreqRangeBar" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                <TextBlock Text="{loc:Tr Plots.FreqSweepLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBox x:Name="FreqStartBox" Style="{StaticResource CompactField}" Width="58" Text="2000" TextChanged="FreqRange_Changed" />
+                                <TextBlock Text="~" VerticalAlignment="Center" Margin="3,0" Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBox x:Name="FreqStopBox" Style="{StaticResource CompactField}" Width="58" Text="18000" TextChanged="FreqRange_Changed" Margin="0,0,4,0" />
+                                <TextBlock x:Name="FreqUnitTag" Text="MHz" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button x:Name="UseProjectRange" Content="{loc:Tr Plots.UseProjectRange}" Style="{StaticResource CompactPillButton}"
+                                    Visibility="Collapsed" Margin="8,0,0,0" Click="UseProjectRange_Click" />
+                            <StackPanel x:Name="AgcRangeBar" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                                <ComboBox x:Name="AgcStageCombo" Width="134" Height="24" Margin="0,0,6,0" Visibility="Collapsed"
+                                          SelectionChanged="AgcStage_Changed" ToolTip="{loc:Tr Plots.AgcStageTip}" />
+                                <TextBlock Text="{loc:Tr Plots.AgcMaxLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBox x:Name="AgcMaxBox" Style="{StaticResource CompactField}" Width="46" Text="30" TextChanged="AgcRange_Changed" />
+                                <TextBlock Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="3,0,0,0" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </DockPanel>
+                    <ctrl:RfChartCanvas x:Name="ChartCanvas" Grid.Row="1" />
+                </Grid>
+            </Border>
+
+            <Border x:Name="CurvePanelCard" Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="10,9">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Panel Title + Reset Defaults (Compact 24px SM Tier) -->
+                    <DockPanel Grid.Row="0" Margin="2,0,0,6">
+                        <Button DockPanel.Dock="Right" Content="{loc:Tr Plots.ResetBtn}" Style="{StaticResource CompactPillButton}"
+                                Click="ResetCurves_Click"
+                                ToolTip="{loc:Tr Plots.ResetTip}" />
+                        <TextBlock Text="{loc:Tr Plots.CurvesTitle}" FontWeight="Bold" FontSize="13"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <!-- Quick Combination Presets (Uniform 24px SM Tier) -->
+                    <UniformGrid x:Name="CascadePresetBar" Grid.Row="1" Columns="4" Margin="0,0,0,7">
+                        <Button Content="{loc:Tr Plots.Preset.Level}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                Click="PresetLevel_Click" ToolTip="{loc:Tr Plots.Preset.LevelTip}" />
+                        <Button Content="{loc:Tr Plots.Preset.GainNf}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                Click="PresetGainNf_Click" ToolTip="{loc:Tr Plots.Preset.GainNfTip}" />
+                        <Button Content="{loc:Tr Plots.Preset.Lin}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                Click="PresetLinearity_Click" ToolTip="{loc:Tr Plots.Preset.LinTip}" />
+                        <Button Content="{loc:Tr Plots.Preset.Overview}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12"
+                                Click="PresetOverview_Click" ToolTip="{loc:Tr Plots.Preset.OverviewTip}" />
+                    </UniformGrid>
+
+                    <!-- Scrollable Per-Curve Checklist + Per-Row Unit Dropdowns -->
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                        <ctrl:PlotCurveSelectorList x:Name="CurveSelector" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

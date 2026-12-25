@@ -1,0 +1,113 @@
+<Window x:Class="RFPlanner.App.Views.ComponentPickerDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+        xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+        Title="{loc:Tr Picker.Title}"
+        Width="1020" Height="590" MinWidth="820" MinHeight="460"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.ClearTypeHint="Enabled"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header + Search + Kind Lock + Import -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Height="48" Padding="14,0" Margin="0,0,0,10">
+            <DockPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <CheckBox x:Name="SameKindOnlyCheck" Content="{loc:Tr Picker.SameKindDefault}" IsChecked="True" FontSize="12"
+                              Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"
+                              Checked="Filter_Changed" Unchecked="Filter_Changed" />
+                    <CheckBox x:Name="OnlyS2pCheck" Content="{loc:Tr Picker.OnlyS2p}" IsChecked="False" FontSize="12"
+                              Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,12,0"
+                              Checked="Filter_Changed" Unchecked="Filter_Changed" />
+                    <Button Style="{StaticResource MiniPillButton}" Click="ImportLibrary_Click" Margin="0,0,8,0"
+                            ToolTip="{loc:Tr Picker.ImportTip}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="FolderOpen" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
+                            <TextBlock Text="{loc:Tr Picker.ImportBtn}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Grid Width="210" VerticalAlignment="Center">
+                        <TextBox x:Name="SearchBox" Padding="8,0,22,0" TextChanged="SearchBox_Changed"
+                                 ToolTip="{loc:Tr Picker.SearchTip}" />
+                        <TextBlock x:Name="SearchPlaceholder" Text="{loc:Tr Picker.SearchPlaceholder}"
+                                   FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                   VerticalAlignment="Center" Margin="9,0,22,0" IsHitTestVisible="False" />
+                        <Button x:Name="SearchClearBtn" Content="×" Style="{StaticResource MicroIconButton}" Width="18" Height="18"
+                                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                Foreground="{DynamicResource TextMutedBrush}"
+                                FontSize="12" Visibility="Collapsed"
+                                Click="SearchClear_Click" ToolTip="{loc:Tr Picker.SearchClearTip}" />
+                    </Grid>
+                </StackPanel>
+                <DockPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                    <ctrl:LucideIcon DockPanel.Dock="Left" Icon="Cpu" Size="15" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="HeaderTitleText" Text="{loc:Tr Picker.Title}" FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Split: Left Vendor Sidebar + Right Lightweight Spec Table -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="178" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="8,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Picker.VendorsHeader}" FontSize="12" FontWeight="Bold"
+                               Foreground="{DynamicResource TextMutedBrush}" Margin="6,0,0,8" />
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="VendorListPanel" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <ctrl:FastVirtualTable x:Name="PickerTable" />
+                    <Border x:Name="PickerEmptyStatePanel" Margin="0,31,0,0" Visibility="Collapsed"
+                            Background="{DynamicResource GlassSurfaceBrush}">
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+                            <ctrl:LucideIcon Icon="Cpu" Size="24" StrokeBrush="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                            <TextBlock Text="{loc:Tr Picker.EmptyText}" FontSize="14" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                            <Button Content="{loc:Tr Picker.ClearFilters}" Style="{StaticResource MiniPillButton}" Click="ClearPickerFilters_Click" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- Uniform Footer (R2-P1-27: removed IsDefault on ConfirmBtn; use Ctrl+Enter or double-click) -->
+        <DockPanel Grid.Row="2" Margin="0,10,0,0">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                <Button x:Name="OpenPdfBtn" Content="{loc:Tr Picker.OpenPdf}" Style="{StaticResource MiniPillButton}"
+                        Margin="0,0,8,0" Click="OpenPdfBtn_Click" Visibility="Collapsed" />
+                <Button Content="{loc:Tr Common.Cancel}" IsCancel="True" Style="{StaticResource GlassButton}" MinWidth="76" Margin="0,0,8,0" />
+                <Button x:Name="ConfirmBtn" Content="{loc:Tr Picker.SelectBtn}" Style="{StaticResource AccentButton}"
+                        MinWidth="96" Click="ConfirmBtn_Click" IsEnabled="False" ToolTip="{loc:Tr Picker.SelectTip}" />
+            </StackPanel>
+            <TextBlock x:Name="SelectedSummaryText" Text="" FontSize="12"
+                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Height="34" TextTrimming="CharacterEllipsis" Margin="2,0,12,0" />
+        </DockPanel>
+    </Grid>
+</Window>

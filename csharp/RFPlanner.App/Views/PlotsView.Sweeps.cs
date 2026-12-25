@@ -1,0 +1,562 @@
+using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using RFPlanner.App.Controls;
+using RFPlanner.App.State;
+using RFPlanner.Core.Engines;
+using RFPlanner.Core.Localization;
+using RFPlanner.Core.Models;
+using static RFPlanner.Core.Localization.AppLanguage;
+
+namespace RFPlanner.App.Views;
+
+public partial class PlotsView
+{
+    private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<PinSweepPoint> Pts)? _pinSweepCache;
+    private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<FreqSweepPoint> Pts)? _freqSweepCache;
+    private ((ulong PRev, ulong SRev, int? StageIdx, double MaxAtten, UiLanguage Lang) Key, (int AgcIdx, string Label, List<AgcSweepPoint> Pts) Res)? _agcSweepCache;
+    internal int SweepComputeCount { get; private set; }
+
+    private List<PinSweepPoint> GetCachedPinSweep()
+    {
+        var key = (_app.ProjectRev, _app.S2pRev, _app.PinSweepStartDbm, _app.PinSweepStopDbm);
+        if (_pinSweepCache is { } c && c.Key == key) return c.Pts;
+        var pts = CascadeEngine.SweepInputPower(_app.Project, key.PinSweepStartDbm, key.PinSweepStopDbm, 41, _app.S2pMap);
+        SweepComputeCount++;
+        _pinSweepCache = (key, pts);
+        return pts;
+    }
+
+    private List<FreqSweepPoint> GetCachedFreqSweep()
+    {
+        var key = (_app.ProjectRev, _app.S2pRev, _app.FreqSweepStartMhz, _app.FreqSweepStopMhz);
+        if (_freqSweepCache is { } c && c.Key == key) return c.Pts;
+        var pts = CascadeEngine.SweepFrequency(_app.Project, key.FreqSweepStartMhz, key.FreqSweepStopMhz, 41, _app.S2pMap, autoTrackFilterBanks: true, includeBehavioralTilt: true);
+        SweepComputeCount++;
+        _freqSweepCache = (key, pts);
+        return pts;
+    }
+
+    private (int AgcIdx, string Label, List<AgcSweepPoint> Pts) GetCachedAgcSweep(int? reqAgcIdx)
+    {
+        var key = (_app.ProjectRev, _app.S2pRev, reqAgcIdx, _app.AgcMaxAttenDb, AppLanguage.Current);
+        if (_agcSweepCache is { } c && c.Key == key) return c.Res;
+        var res = CascadeEngine.SweepAttenuation(_app.Project, reqAgcIdx, key.AgcMaxAttenDb, 31, _app.S2pMap);
+        SweepComputeCount++;
+        _agcSweepCache = (key, res);
+        return res;
+    }
+
+    private void RenderPinSweep(ChainSummary s, SystemConfig cfg, double z0, bool showVals, Color redSpec, Color greenSpec)
+    {
+        var opts = _app.PinSweepCurveOptions;
+        var pts = GetCachedPinSweep();
+        var pinKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "pout_comp", "pout_lin", "noise_out", "gain_comp" };
+        if (pts.Any(p => p.Im3OutDbm.HasValue && double.IsFinite(p.Im3OutDbm.Value))) pinKeysWithData.Add("im3_out");
+        var assign = PlotAxisResolver.AssignAxes(opts, pinKeysWithData);
+        CurveSelector.Bind(opts, assign);
+
+        var xUnit = _app.PlotsPinUnit;
+        string xUnitLbl = xUnit.Label();
+        double xSpan = pts.Count >= 2 ? RfUnits.FromDbm(pts[^1].PinDbm, xUnit, z0) - RfUnits.FromDbm(pts[0].PinDbm, xUnit, z0) : 10.0;
+        var xLabels = pts.Select(p => FormatSweepStepVal(RfUnits.FromDbm(p.PinDbm, xUnit, z0), xSpan, pts.Count)).ToList();
+        var xTipLabels = pts.Select(p => $"Pin = {FormatSweepStepVal(RfUnits.FromDbm(p.PinDbm, xUnit, z0), xSpan, pts.Count)} {xUnitLbl}").ToList();
+
+        var series = new List<ChartSeries>();
+        var refLines = new List<ChartReferenceLine>();
+        var anns = new List<ChartPointAnnotation>();
+
+        foreach (var opt in opts.Where(o => o.Enabled))
+        {
+            bool useRight = assign.UseRightByKey.TryGetValue(opt.Key, out bool r) && r;
+            string unitLbl = opt.ChartUnitLabel;
+            bool adaptive = opt.IsAdaptivePrecision;
+
+            switch (opt.Key)
+            {
+                case "pout_comp":
+                    var pu = opt.PowerUnit;
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = pts.Select(p => (double?)RfUnits.FromDbm(p.PoutCompressedDbm, pu, z0)).ToList()
+                    });
+                    if (cfg.TargetMinPoutDbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, pu, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"Pout ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = greenSpec,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    if (s.TotalIp1dbDbm is double ip1 && pts.Count > 1 && ip1 >= pts[0].PinDbm && ip1 <= pts[^1].PinDbm)
+                    {
+                        int p1Idx = 0;
+                        double bestDiff = double.PositiveInfinity;
+                        for (int pi = 0; pi < pts.Count; pi++)
+                        {
+                            double diff = Math.Abs(pts[pi].PinDbm - ip1);
+                            if (diff < bestDiff) { bestDiff = diff; p1Idx = pi; }
+                        }
+                        var p1Pt = pts[p1Idx];
+                        anns.Add(new ChartPointAnnotation
+                        {
+                            XIndex = p1Idx,
+                            YValue = RfUnits.FromDbm(p1Pt.PoutCompressedDbm, pu, z0),
+                            SecondaryYValue = RfUnits.FromDbm(p1Pt.PoutLinearDbm, pu, z0),
+                            Badge = "",
+                            TooltipDetail = Pick(
+                                $"◆ 系统 1 dB 压缩点：IP1dB = {ip1:+0.0;-0.0;0.0} dBm · OP1dB = {OptUnit(s.TotalOp1dbDbm, "dBm")}",
+                                $"◆ System 1 dB Compression: IP1dB = {ip1:+0.0;-0.0;0.0} dBm · OP1dB = {OptUnit(s.TotalOp1dbDbm, "dBm")}"),
+                            Color = redSpec,
+                            Icon = ChartAnnotationIcon.CompressionDiamond,
+                            ShadeColumn = true,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "pout_lin":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = pts.Select(p => (double?)RfUnits.FromDbm(p.PoutLinearDbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    break;
+
+                case "im3_out":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = pts.Select(p => RfUnits.FromDbm(p.Im3OutDbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    break;
+
+                case "noise_out":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = pts.Select(p => (double?)RfUnits.FromDbm(p.NoiseOutDbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    break;
+
+                case "snr_out":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = "dB",
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        Values = pts.Select(p => (double?)p.SnrOutDb).ToList()
+                    });
+                    break;
+            }
+        }
+
+        if (series.Count == 0)
+            ChartCanvas.SetEmptyState(
+                Pick("未勾选显示曲线", "No Traces Selected"),
+                Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
+        else
+            ChartCanvas.SetLineChart(Pick("输入功率扫描特性", "Input Power Sweep"), assign.LeftUnit, xLabels, series, refLines, anns,
+                showPointValues: showVals, rightYUnit: assign.RightUnit,
+                xAxisTitle: Pick($"输入功率 Pin ({xUnitLbl})", $"Input Power Pin ({xUnitLbl})"), xTooltipLabels: xTipLabels);
+        string tailMetric = s.Direction == ChainDirection.Transmit
+            ? Pick($"输出噪底 {s.OutputNoiseFloorDbm:F1} dBm", $"Out Noise Floor {s.OutputNoiseFloorDbm:F1} dBm")
+            : Pick($"灵敏度 {s.SensitivityDbm:F1} dBm", $"Sensitivity {s.SensitivityDbm:F1} dBm");
+        InsightText.Text = $"SFDR {OptUnsigned(s.SfdrDb, "dB")}  ·  {tailMetric}";
+        InsightBannerBorder.Visibility = Visibility.Visible;
+    }
+
+    private void RenderFreqSweep(SystemConfig cfg, double z0, bool showVals, Color redSpec)
+    {
+        var opts = _app.FreqSweepCurveOptions;
+        var fPts = GetCachedFreqSweep();
+        var freqKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "gain", "nf", "pout" };
+        if (fPts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) freqKeysWithData.Add("iip3");
+        var assign = PlotAxisResolver.AssignAxes(opts, freqKeysWithData);
+        CurveSelector.Bind(opts, assign);
+
+        double spanMhz = Math.Abs(_app.FreqSweepStopMhz - _app.FreqSweepStartMhz);
+        string freqUnitLbl = _app.PlotsFreqUnit == FreqDisplayUnit.Ghz ? "GHz" : "MHz";
+        var xLabels = fPts.Select(p => FormatSweepFreqNum(p.FreqMhz, _app.PlotsFreqUnit, spanMhz, fPts.Count)).ToList();
+        var xTipLabels = fPts.Select(p => FormatSweepFreq(p.FreqMhz, _app.PlotsFreqUnit, spanMhz, fPts.Count)).ToList();
+
+        var series = new List<ChartSeries>();
+        var refLines = new List<ChartReferenceLine>();
+
+        foreach (var opt in opts.Where(o => o.Enabled))
+        {
+            bool useRight = assign.UseRightByKey.TryGetValue(opt.Key, out bool r) && r;
+            string unitLbl = opt.ChartUnitLabel;
+            bool adaptive = opt.IsAdaptivePrecision;
+
+            switch (opt.Key)
+            {
+                case "gain":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = fPts.Select(p => (double?)RfUnits.FromGainDb(p.TotalGainDb, opt.GainUnit)).ToList()
+                    });
+                    if (cfg.TargetMinGainDb.HasValue)
+                    {
+                        double tgt = RfUnits.FromGainDb(cfg.TargetMinGainDb.Value, opt.GainUnit);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"Gain ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "nf":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = fPts.Select(p => (double?)RfUnits.FromNfDb(p.TotalNfDb, opt.NfUnit)).ToList()
+                    });
+                    if (cfg.TargetMaxNfDb.HasValue)
+                    {
+                        double tgt = RfUnits.FromNfDb(cfg.TargetMaxNfDb.Value, opt.NfUnit);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"NF ≤ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "iip3":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = fPts.Select(p => RfUnits.FromDbm(p.TotalIip3Dbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    if (cfg.TargetMinIip3Dbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinIip3Dbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"IIP3 ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "pout":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = fPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    break;
+            }
+        }
+
+        if (series.Count == 0)
+            ChartCanvas.SetEmptyState(
+                Pick("未勾选显示曲线", "No Traces Selected"),
+                Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
+        else
+            ChartCanvas.SetLineChart(Pick("宽带频率扫描特性", "Wideband Frequency Sweep"), assign.LeftUnit, xLabels, series, refLines,
+                showPointValues: showVals, rightYUnit: assign.RightUnit,
+                xAxisTitle: Pick($"频率 ({freqUnitLbl})", $"Frequency ({freqUnitLbl})"), xTooltipLabels: xTipLabels);
+        double gMin = fPts.Min(p => p.TotalGainDb), gMax = fPts.Max(p => p.TotalGainDb);
+        double nfMax = fPts.Max(p => p.TotalNfDb), nfMin = fPts.Min(p => p.TotalNfDb);
+        var curEval = _app.GetCachedEval();
+        int s2pCnt = 0, s2pNoiseCnt = 0;
+        if (cfg.FollowS2pInCascade)
+        {
+            for (int i = 0; i < _app.Project.Stages.Count && i < curEval.Stages.Count; i++)
+            {
+                var st = _app.Project.Stages[i];
+                if (curEval.Stages[i].Bypassed || st.Kind == StageKind.SwitchFilterBank) continue;
+                if (_app.S2pMap.TryGetValue(st.Id, out var ts))
+                {
+                    s2pCnt++;
+                    if (ts.NoisePoints.Count > 0) s2pNoiseCnt++;
+                }
+            }
+        }
+        string s2pNote = s2pCnt > 0
+            ? (s2pNoiseCnt > 0
+                ? Pick($" + {s2pCnt} 级实测 S2P ({s2pNoiseCnt} 级含噪声参数)", $" + {s2pCnt} Measured S2P ({s2pNoiseCnt} with noise)")
+                : Pick($" + {s2pCnt} 级实测 S2P", $" + {s2pCnt} Measured S2P"))
+            : "";
+        InsightText.Text = Pick(
+            $"带内增益 {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (波动 {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}",
+            $"In-band Gain {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (Ripple {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}");
+        InsightBannerBorder.Visibility = Visibility.Visible;
+    }
+
+    private void RenderAgcSweep(EvaluationResult eval, ChainSummary s, SystemConfig cfg, double z0, bool showVals, Color redSpec)
+    {
+        var opts = _app.AgcSweepCurveOptions;
+
+        int? reqAgcIdx = _app.AgcStageIdx;
+        var attenCandidates = _app.Project.Stages
+            .Select((st, idx) => (Idx: idx, Stage: st, Bypassed: idx < eval.Stages.Count && eval.Stages[idx].Bypassed))
+            .Where(x => x.Stage.Kind == StageKind.Attenuator && (!x.Bypassed || x.Idx == reqAgcIdx))
+            .ToList();
+        string candSig = $"{CurrentTag}|" + string.Join("|", attenCandidates.Select(x => $"{x.Idx}:{x.Stage.Name}:{x.Bypassed}"));
+        if (_lastAgcCandidateSig != candSig)
+        {
+            _lastAgcCandidateSig = candSig;
+            _agcCandidateIndices.Clear();
+            _syncing = true;
+            AgcStageCombo.Items.Clear();
+            foreach (var c in attenCandidates)
+            {
+                _agcCandidateIndices.Add(c.Idx);
+                AgcStageCombo.Items.Add($"S{c.Idx + 1} {c.Stage.Name}" + (c.Bypassed ? Pick("（旁路）", " (Bypassed)") : ""));
+            }
+            _syncing = false;
+        }
+        AgcStageCombo.Visibility = attenCandidates.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
+        var (agcIdx, agcLabel, agcPts) = GetCachedAgcSweep(reqAgcIdx);
+        if (attenCandidates.Count >= 2)
+        {
+            int comboIdx = _agcCandidateIndices.IndexOf(reqAgcIdx ?? agcIdx);
+            if (comboIdx >= 0 && AgcStageCombo.SelectedIndex != comboIdx)
+            {
+                _syncing = true;
+                AgcStageCombo.SelectedIndex = comboIdx;
+                _syncing = false;
+            }
+        }
+        if (agcPts.Count == 0)
+        {
+            CurveSelector.Bind(opts, PlotAxisResolver.AssignAxes(opts));
+            string reason = reqAgcIdx is int selected
+                ? Pick($"所选衰减器 S{selected + 1} 已旁路，请恢复该级或选择其他衰减器。", $"Selected attenuator S{selected + 1} is bypassed. Restore it or select another attenuator.")
+                : Pick("当前工况没有可用的衰减器，请插入衰减器或取消旁路。", "No active attenuator in current state. Insert an attenuator or restore a bypassed one.");
+            ChartCanvas.SetEmptyState(Pick("AGC 衰减扫描不可用", "AGC Sweep Unavailable"), reason);
+            InsightText.Text = reason;
+            InsightBannerBorder.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var agcKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "gain", "nf", "pout" };
+        if (agcPts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) agcKeysWithData.Add("iip3");
+        var assign = PlotAxisResolver.AssignAxes(opts, agcKeysWithData);
+        CurveSelector.Bind(opts, assign);
+
+        var xLabels = agcPts.Select(p => $"{p.AttenuationDb:0.#}").ToList();
+        var xTipLabels = agcPts.Select(p => Pick($"衰减 {p.AttenuationDb:0.#} dB", $"Atten {p.AttenuationDb:0.#} dB")).ToList();
+        var series = new List<ChartSeries>();
+        var refLines = new List<ChartReferenceLine>();
+
+        foreach (var opt in opts.Where(o => o.Enabled))
+        {
+            bool useRight = assign.UseRightByKey.TryGetValue(opt.Key, out bool r) && r;
+            string unitLbl = opt.ChartUnitLabel;
+            bool adaptive = opt.IsAdaptivePrecision;
+
+            switch (opt.Key)
+            {
+                case "gain":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = agcPts.Select(p => (double?)RfUnits.FromGainDb(p.TotalGainDb, opt.GainUnit)).ToList()
+                    });
+                    break;
+
+                case "nf":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = agcPts.Select(p => (double?)RfUnits.FromNfDb(p.TotalNfDb, opt.NfUnit)).ToList()
+                    });
+                    if (cfg.TargetMaxNfDb.HasValue)
+                    {
+                        double tgt = RfUnits.FromNfDb(cfg.TargetMaxNfDb.Value, opt.NfUnit);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"NF ≤ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "iip3":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = agcPts.Select(p => RfUnits.FromDbm(p.TotalIip3Dbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    if (cfg.TargetMinIip3Dbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinIip3Dbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"IIP3 ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
+                case "sfdr":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = "dB",
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = agcPts.Select(p => p.SfdrDb).ToList()
+                    });
+                    break;
+
+                case "pout":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        Values = agcPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    break;
+            }
+        }
+
+        if (series.Count == 0)
+            ChartCanvas.SetEmptyState(
+                Pick("未勾选显示曲线", "No Traces Selected"),
+                Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
+        else
+            ChartCanvas.SetLineChart(Pick($"AGC 衰减扫描 — {agcLabel}", $"AGC Attenuation Sweep — {agcLabel}"), assign.LeftUnit, xLabels, series, refLines,
+                showPointValues: showVals, rightYUnit: assign.RightUnit,
+                xAxisTitle: Pick("衰减量 (dB)", "Attenuation (dB)"), xTooltipLabels: xTipLabels);
+        var p0 = agcPts[0];
+        var pEnd = agcPts[^1];
+        var bestSfdr = agcPts.Where(p => p.SfdrDb.HasValue).OrderByDescending(p => p.SfdrDb!.Value).FirstOrDefault();
+        string bestTxt = bestSfdr != null
+            ? Pick($"  |  最佳 SFDR = {bestSfdr.SfdrDb!.Value:F1} dB @ 衰减 {bestSfdr.AttenuationDb:0.#} dB", $"  |  Best SFDR = {bestSfdr.SfdrDb!.Value:F1} dB @ {bestSfdr.AttenuationDb:0.#} dB")
+            : "";
+        InsightText.Text = Pick(
+            $"扫描对象 S{agcIdx + 1}：0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.#} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
+            $"Stage S{agcIdx + 1}: 0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.#} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
+        InsightBannerBorder.Visibility = Visibility.Visible;
+    }
+}

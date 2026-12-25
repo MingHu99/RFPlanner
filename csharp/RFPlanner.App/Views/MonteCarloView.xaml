@@ -1,0 +1,174 @@
+<UserControl x:Class="RFPlanner.App.Views.MonteCarloView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Responsive Run-Configuration Header (Labeled Distribution & Iterations groups; Metric filter moved to Result Bar!) -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="0" Margin="0,0,0,10">
+            <StackPanel>
+                <DockPanel MinHeight="44" Margin="14,6">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <CheckBox x:Name="McTempTargetCheck" Content="{loc:Tr Mc.TempTarget}" FontSize="12"
+                                  Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"
+                                  Click="McTempTarget_Click"
+                                  ToolTip="{loc:Tr Mc.TempTargetTip}" />
+                        <TextBlock Text="{loc:Tr Mc.SeedLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="McSeedBox" Style="{StaticResource CompactField}" Width="74" TextAlignment="Center"
+                                 IsUndoEnabled="False" TextChanged="McSeed_Changed" Margin="0,0,8,0"
+                                 ToolTip="{loc:Tr Mc.SeedTip}" />
+                        <Button Content="{loc:Tr Mc.RunBtn}" Style="{StaticResource AccentButton}" Click="RunMc_Click"
+                                ToolTip="{loc:Tr Mc.RunTip}" />
+                    </StackPanel>
+                    <WrapPanel VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                            <TextBlock Text="{loc:Tr Mc.DistLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="BtnGauss" Content="{loc:Tr Mc.Dist.Gauss}" Style="{StaticResource SegmentedBtnActive}" Click="DistGauss_Click" />
+                                    <Button x:Name="BtnUnif" Content="{loc:Tr Mc.Dist.Unif}" Style="{StaticResource SegmentedBtn}" Click="DistUnif_Click" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,1">
+                            <TextBlock Text="{loc:Tr Mc.IterLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="Btn1k" Content="1k" Style="{StaticResource SegmentedBtn}" Click="Iter1k_Click" />
+                                    <Button x:Name="Btn3k" Content="3k" Style="{StaticResource SegmentedBtnActive}" Click="Iter3k_Click" />
+                                    <Button x:Name="Btn5k" Content="5k" Style="{StaticResource SegmentedBtn}" Click="Iter5k_Click" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </WrapPanel>
+                </DockPanel>
+
+                <!-- Opt-In Temporary Override Strip (visible only when checked) -->
+                <Border x:Name="McTempTargetStrip" Visibility="Collapsed" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0"
+                        Background="{DynamicResource WarningSoftBrush}" Padding="14,6">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Gain ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="TgtGainBox" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
+                        <TextBlock Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,14,0" />
+
+                        <TextBlock Text="NF ≤" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="TgtNfBox" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
+                        <TextBlock Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,14,0" />
+
+                        <TextBlock Text="IIP3 ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBox x:Name="TgtIip3Box" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
+                        <TextBlock Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Unified Single-Panel 5-Column KPI Ribbon (Collapsed when McResult == null so Empty State stays crisp!) -->
+        <Border x:Name="McKpiBar" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+            <UniformGrid Columns="5">
+                <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <TextBlock Text="{loc:Tr Mc.Kpi.Yield}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="McYieldVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="McYieldSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Tr Mc.Kpi.Mean}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McMeanVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="McMeanSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Cpk" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McCpkVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="McCpkSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="P5 ~ P95" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McP5Val" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="McP50Sub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{loc:Tr Mc.Kpi.Range}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McWcVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </Border>
+
+        <!-- Result Charts (Metric Switcher + View Mode + Inline Stale Chip + Unified Export) + Empty State -->
+        <Grid Grid.Row="2">
+            <Grid x:Name="McChartsGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" Margin="2,0,2,8">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="McStaleChipBtn" Visibility="Collapsed" Content="{loc:Tr Mc.StaleBtn}"
+                                Style="{StaticResource CompactPillButton}" Margin="0,0,8,0" Click="RunMc_Click"
+                                Foreground="{DynamicResource WarningTextBrush}" Background="{DynamicResource WarningSoftBrush}"
+                                BorderBrush="{DynamicResource WarningBorderBrush}"
+                                ToolTip="{loc:Tr Mc.StaleTip}" />
+                        <Button Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource CompactPillButton}" Click="ExportMc_Click"
+                                ToolTip="{loc:Tr Mc.ExportTip}" />
+                    </StackPanel>
+                    <WrapPanel VerticalAlignment="Center">
+                        <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnMcG" Content="{loc:Tr Mc.Metric.Gain}" Style="{StaticResource SegmentedBtnActive}" Click="McG_Click" />
+                                <Button x:Name="BtnMcNf" Content="NF" Style="{StaticResource SegmentedBtn}" Click="McNf_Click" />
+                                <Button x:Name="BtnMcI3" Content="IIP3" Style="{StaticResource SegmentedBtn}" Click="McI3_Click" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="McTabHistBtn" Content="{loc:Tr Mc.Tab.Hist}" Style="{StaticResource SegmentedBtnActive}" Click="McTabHist_Click" />
+                                <Button x:Name="McTabCdfBtn" Content="{loc:Tr Mc.Tab.Cdf}" Style="{StaticResource SegmentedBtn}" Click="McTabCdf_Click"
+                                        ToolTip="{loc:Tr Mc.Tab.CdfTip}" />
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+                </DockPanel>
+
+                <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="McLeftCol" Width="1.25*" />
+                        <ColumnDefinition x:Name="McGapCol" Width="10" />
+                        <ColumnDefinition x:Name="McRightCol" Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="McLeftCard" Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="10">
+                        <ctrl:RfChartCanvas x:Name="HistChart" />
+                    </Border>
+
+                    <Border x:Name="McRightCard" Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="10">
+                        <ctrl:RfChartCanvas x:Name="TornadoChart" />
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <Border x:Name="McEmptyPanel" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="32,24"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="{loc:Tr Mc.EmptyTitle}" FontSize="15" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,14" />
+                    <Button Content="{loc:Tr Mc.RunBtn}" Style="{StaticResource AccentButton}" HorizontalAlignment="Center" Click="RunMc_Click" Padding="18,0" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -1,0 +1,159 @@
+using System.IO;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using RFPlanner.App.Helpers;
+using RFPlanner.App.State;
+using RFPlanner.App.Views;
+using RFPlanner.Core.Localization;
+using RFPlanner.Core.Storage;
+
+namespace RFPlanner.App.Tests;
+
+internal static class ScreenshotGenerator
+{
+    public static void CaptureAll(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+
+        var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        foreach (var theme in new[] { "LightPrecisionPalette", "LightGlassTheme" })
+        {
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri($"/RFPlanner;component/Theme/{theme}.xaml", UriKind.Relative)
+            });
+        }
+
+        string tempPrefs = Path.Combine(Path.GetTempPath(), $"rfp-shots-{Guid.NewGuid():N}.json");
+        var prevPref = AppLanguage.Preference;
+        try
+        {
+            // 1. English shots (Light + Dark)
+            AppLanguage.SetPreference(AppLanguagePreference.En, notify: true);
+            CaptureSet(outDir, tempPrefs, "en", includeSParamAndDiagram: true);
+
+            // 2. Simplified Chinese shots (Light)
+            AppLanguage.SetPreference(AppLanguagePreference.ZhHans, notify: true);
+            CaptureSet(outDir, tempPrefs, "zh", includeSParamAndDiagram: false);
+        }
+        finally
+        {
+            AppLanguage.SetPreference(prevPref, notify: false);
+            try { if (File.Exists(tempPrefs)) File.Delete(tempPrefs); } catch { }
+            application.Shutdown();
+        }
+    }
+
+    private static void CaptureSet(string outDir, string tempPrefs, string prefix, bool includeSParamAndDiagram)
+    {
+        ThemeManager.Apply(AppThemeMode.Light, persist: false);
+        var prefs = UserPreferences.LoadOrDefault(tempPrefs);
+        prefs.SidebarCollapsed = false;
+        var app = new AppController(new ComponentLibrary(), prefs);
+        app.LoadPreset(0); // 2-18 GHz Dual-Conversion Wideband Receiver
+
+        var mw = new MainWindow(app);
+        try
+        {
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            var rootGrid = (Grid)mw.Content;
+
+            // Shot 1: Cascade Link Budget (Light)
+            app.ActiveNav = NavSection.Cascade;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-cascade-light.png"));
+
+            // Shot 2: Frequency Planning & Spur Workbench (Dark for EN, Light for ZH)
+            var freqTheme = includeSParamAndDiagram ? AppThemeMode.Dark : AppThemeMode.Light;
+            ThemeManager.Apply(freqTheme, persist: false);
+            app.ActiveNav = NavSection.FreqPlan;
+            app.Notify();
+            var freqView = (FreqWorkbenchView)typeof(MainWindow).GetField("_freqWorkbenchView", flags)!.GetValue(mw)!;
+            var btnSpurTable = typeof(FreqWorkbenchView).GetField("RightTabMatrixBtn", flags)?.GetValue(freqView) as Button;
+            btnSpurTable?.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            string freqSuffix = freqTheme == AppThemeMode.Dark ? "dark" : "light";
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-freq-workbench-{freqSuffix}.png"));
+
+            if (includeSParamAndDiagram)
+            {
+                ThemeManager.Apply(AppThemeMode.Light, persist: false);
+
+                // Shot 3: S-Parameters & Smith Chart (Light)
+                app.ActiveNav = NavSection.SParam;
+                app.Notify();
+                SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-sparam-light.png"));
+
+                // Shot 4: Detailed RF Block Diagram (Light, Fitted)
+                app.ActiveNav = NavSection.Diagram;
+                app.Notify();
+                var diagView = (DiagramView)typeof(MainWindow).GetField("_diagramView", flags)!.GetValue(mw)!;
+                typeof(DiagramView).GetMethod("ModeDetailed_Click", flags)?.Invoke(diagView, [diagView, new RoutedEventArgs()]);
+                LayoutTree(mw, rootGrid, 1440, 860);
+                typeof(DiagramView).GetMethod("ZoomFit_Click", flags)?.Invoke(diagView, [diagView, new RoutedEventArgs()]);
+                SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-diagram-light.png"));
+            }
+        }
+        finally
+        {
+            mw.Close();
+        }
+    }
+
+    private static void LayoutTree(Window mw, Grid rootGrid, double dipW, double dipH)
+    {
+        rootGrid.Width = dipW;
+        rootGrid.Height = dipH;
+        for (int pass = 0; pass < 3; pass++)
+        {
+            rootGrid.Measure(new Size(dipW, dipH));
+            rootGrid.Arrange(new Rect(0, 0, dipW, dipH));
+            rootGrid.UpdateLayout();
+            FlushDispatcher();
+        }
+    }
+
+    private static void SaveOffscreen(Window mw, Grid rootGrid, string path, double dipW = 1440, double dipH = 860, double dpi = 96)
+    {
+        var bgBrush = mw.Background ?? (Brush)Application.Current.Resources["BgCanvasBrush"];
+        var origBg = rootGrid.Background;
+        rootGrid.Background = bgBrush;
+        try
+        {
+            LayoutTree(mw, rootGrid, dipW, dipH);
+
+            int pxW = (int)Math.Round(dipW * dpi / 96.0);
+            int pxH = (int)Math.Round(dipH * dpi / 96.0);
+            var rtb = new RenderTargetBitmap(pxW, pxH, dpi, dpi, PixelFormats.Pbgra32);
+            var bgVis = new DrawingVisual();
+            using (var dc = bgVis.RenderOpen())
+                dc.DrawRectangle(bgBrush, null, new Rect(0, 0, dipW, dipH));
+            rtb.Render(bgVis);
+            rtb.Render(rootGrid);
+
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(rtb));
+            using var fs = File.Create(path);
+            enc.Save(fs);
+            Console.WriteLine($"[SHOT] {path} ({pxW}x{pxH}, {new FileInfo(path).Length / 1024} KB)");
+        }
+        finally
+        {
+            rootGrid.Background = origBg;
+        }
+    }
+
+    private static void FlushDispatcher()
+    {
+        var frame = new DispatcherFrame();
+        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, new DispatcherOperationCallback(_ =>
+        {
+            frame.Continue = false;
+            return null;
+        }), null);
+        Dispatcher.PushFrame(frame);
+    }
+}

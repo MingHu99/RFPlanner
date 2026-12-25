@@ -1,0 +1,284 @@
+<UserControl x:Class="RFPlanner.App.Views.CascadeView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="InlineGridEditBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Height" Value="23" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+        <ContextMenu x:Key="RowContextMenu">
+            <MenuItem Header="{loc:Tr Cascade.Ctx.Edit}" Click="RowCtxEdit_Click" />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.ReplaceLib}" Click="RowCtxReplaceFromLib_Click" />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.BypassToggle}" Click="RowCtxBypass_Click" />
+            <Separator />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.MovePrev}" Click="RowCtxMovePrev_Click" />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.MoveNext}" Click="RowCtxMoveNext_Click" />
+            <Separator />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.Duplicate}" Click="RowCtxDup_Click" />
+            <MenuItem Header="{loc:Tr Cascade.Ctx.Delete}" Click="RowCtxDel_Click" />
+        </ContextMenu>
+        <Style x:Key="StageDataGridRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Setter Property="ContextMenu" Value="{StaticResource RowContextMenu}" />
+            <EventSetter Event="PreviewMouseRightButtonDown" Handler="StageDataGridRow_PreviewMouseRightButtonDown" />
+        </Style>
+    </UserControl.Resources>
+
+    <!-- Clean 2-Panel RF Engineering Workbench: Top = Signal Chain, Bottom = Compact Tabs+States + Adaptive KPI Ribbon + Tables/Summary + Collapsible Inspector -->
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="ChainPanelRow" Height="310" MinHeight="120" MaxHeight="560" /> <!-- 0: Palette + Stage Cards (proportionally clamped on short windows!) -->
+            <RowDefinition x:Name="ChainSplitterRow" Height="8" />                               <!-- 1: Resizable Horizontal Splitter -->
+            <RowDefinition Height="*" MinHeight="160" />                                         <!-- 2: Adaptive KPI + Summary/Tables + Collapsible Selected Stage Inspector -->
+        </Grid.RowDefinitions>
+
+        <!-- 1. Flat Single-Elevation RF Component Palette + Visual Signal Chain -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="0" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Grid.Row="0" Background="Transparent" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
+                        Padding="12,6">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" MinWidth="82" VerticalAlignment="Center" Margin="6,0,0,0"
+                                Click="InsertFromLibrary_Click"
+                                ToolTip="{loc:Tr Cascade.LibraryTip}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Cpu" Size="12.5" StrokeBrush="{DynamicResource AccentButtonFgBrush}" Margin="0,0,5,0" />
+                                <TextBlock Text="{loc:Tr Cascade.LibraryBtn}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CardDensityBtn" DockPanel.Dock="Right" Content="{loc:Tr Cascade.DensityCompact}" Style="{StaticResource MiniPillButton}"
+                                VerticalAlignment="Center" Margin="6,0,0,0" Click="ToggleCardDensity_Click"
+                                ToolTip="{loc:Tr Cascade.DensityTip}" />
+                        <WrapPanel x:Name="ComponentDockPanel" VerticalAlignment="Center" />
+                    </DockPanel>
+                </Border>
+
+                <ScrollViewer x:Name="CardsScrollViewer" Grid.Row="1" Padding="12,6" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Visible"
+                              AllowDrop="True"
+                              DragOver="CardsScrollViewer_DragOver" DragLeave="CardsScrollViewer_DragLeave" Drop="CardsScrollViewer_Drop" />
+            </Grid>
+        </Border>
+
+        <!-- Resizable Horizontal Splitter between Visual Signal Chain & Bottom Workbench -->
+        <GridSplitter x:Name="ChainGridSplitter" Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                      ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                      Background="Transparent" Cursor="SizeNS" ShowsPreview="False"
+                      DragCompleted="ChainGridSplitter_DragCompleted"
+                      Focusable="False" FocusVisualStyle="{x:Null}" />
+
+        <!-- 2. Full-Width Single-Elevation Bottom Workbench: Unified Tabs+States Row + Adaptive KPI Ribbon + Content & Collapsible Inspector -->
+        <Border Grid.Row="2" Style="{StaticResource GlassPanel}" Padding="0" ClipToBounds="True">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+                    <DockPanel>
+                        <!-- Right: Folded Operating State Dropdown (D4: +43px vertical height!) + State Compare + Inspector Toggle -->
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Grid VerticalAlignment="Center" Margin="0,0,5,0">
+                                <Button x:Name="StateSelectorBtn" Style="{StaticResource CompactPillButton}" Click="StateSelectorBtn_Click"
+                                        ToolTip="{loc:Tr Cascade.StateSelectorTip}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="{loc:Tr Cascade.StatePrefix}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="ActiveStateLabel" Text="{loc:Tr Side.NominalState}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" MaxWidth="136" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text=" ▾" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Popup x:Name="RenameStatePopup" PlacementTarget="{Binding ElementName=StateSelectorBtn}"
+                                       Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                    <Border Style="{StaticResource PopupGlassCard}" Padding="10,8" Width="236">
+                                        <StackPanel>
+                                            <TextBlock Text="{loc:Tr Cascade.RenameStateTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="{loc:Tr Common.Ok}" Style="{StaticResource CompactActivePillButton}"
+                                                        Margin="6,0,0,0" Click="CommitRenameState_Click" />
+                                                <TextBox x:Name="RenameStateBox" Style="{StaticResource CompactField}"
+                                                         PreviewKeyDown="RenameStateBox_PreviewKeyDown" />
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                            <Button x:Name="StateCompareToggleBtn" Content="{loc:Tr Cascade.CompareBtn}" Style="{StaticResource CompactPillButton}"
+                                    Click="ToggleStateCompareBtn_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Cascade.CompareTip}" />
+                            <Button x:Name="InspectorToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
+                                    Click="ToggleInspector_Click" ToolTip="{loc:Tr Cascade.InspectorTip}">
+                                <ctrl:LucideIcon Icon="PanelRight" Size="12.5" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+                        </StackPanel>
+
+                        <!-- Left: Segmented View Tabs (R2-P1-10) -->
+                        <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="TabSummaryBtn" Content="{loc:Tr Cascade.Tab.Summary}" Style="{StaticResource SegmentedBtnActive}" Click="TableModeSummary_Click" />
+                                <Button x:Name="TabPanoramicBtn" Content="{loc:Tr Cascade.Tab.Panoramic}" Style="{StaticResource SegmentedBtn}" Click="TableModePanoramic_Click" />
+                                <Button x:Name="TabMarginBtn" Content="{loc:Tr Cascade.Tab.Margin}" Style="{StaticResource SegmentedBtn}" Click="TableModeMargin_Click" />
+                                <Button x:Name="TabBottleneckBtn" Content="{loc:Tr Cascade.Tab.Bottleneck}" Style="{StaticResource SegmentedBtn}" Click="TableModeBottleneck_Click" />
+                            </StackPanel>
+                        </Border>
+                    </DockPanel>
+                </Border>
+
+                <!-- Adaptive 5-Card / 1-Line Compact KPI Ribbon (D8: 1-line strip on short windows < 640px!) -->
+                <Border x:Name="TopKpiRibbonHost" Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1"
+                        Background="{DynamicResource GlassSidebarBrush}" Padding="10,5">
+                    <UniformGrid x:Name="TopKpiRibbon" Columns="5" />
+                </Border>
+
+                <!-- Row 2 Split: Left = Active Content (Summary / Tables / State Compare) | Right = Collapsible 228px Selected Stage Inline Inspector -->
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="InspectorCol" Width="228" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- View A (Default): Comprehensive Final System Parameter Statistics (Responsive 3-col -> 2-col on narrow screens) -->
+                    <ScrollViewer x:Name="SystemSummaryScroll" Grid.Column="0" VerticalScrollBarVisibility="Visible" HorizontalScrollBarVisibility="Disabled">
+                        <Grid x:Name="SummaryColsGrid">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition x:Name="SummaryCol2Def" Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border x:Name="SummaryCol0Border" Grid.Row="0" Grid.Column="0" Padding="14,9" BorderThickness="0">
+                                <StackPanel x:Name="SummaryCol0" />
+                            </Border>
+                            <Border x:Name="SummaryCol1Border" Grid.Row="0" Grid.Column="1" Padding="14,9" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0">
+                                <StackPanel x:Name="SummaryCol1" />
+                            </Border>
+                            <Border x:Name="SummaryCol2Border" Grid.Row="0" Grid.Column="2" Padding="14,9" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0">
+                                <StackPanel x:Name="SummaryCol2" />
+                            </Border>
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- View B1: Streamlined Zero-Overflow 逐级预算 DataGrid (Fits cleanly <= 628px; Atten −/+ lives in Right Inspector!) -->
+                    <DataGrid x:Name="GridPanoramic" Grid.Column="0" Visibility="Collapsed"
+                              ScrollViewer.VerticalScrollBarVisibility="Visible"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              RowStyle="{StaticResource StageDataGridRowStyle}"
+                              SelectionChanged="StageGrid_SelectionChanged"
+                              MouseDoubleClick="StageGrid_MouseDoubleClick"
+                              BeginningEdit="StageGrid_BeginningEdit"
+                              PreparingCellForEdit="StageGrid_PreparingCellForEdit"
+                              CellEditEnding="StageGrid_CellEditEnding"
+                              CanUserDeleteRows="False" CanUserSortColumns="True" IsReadOnly="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding IdxLabel}" SortMemberPath="StageIndex" Width="36" MinWidth="34" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.StagePart}" Binding="{Binding NameAndPart}" Width="2.1*" MinWidth="116" IsReadOnly="True" />
+                            <DataGridTextColumn x:Name="ColPanGain" Header="G ✎" Binding="{Binding Gain, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortGain" Width="0.72*" MinWidth="56" FontWeight="Bold"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColPanNf" Header="NF ✎" Binding="{Binding Nf, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortNf" Width="0.72*" MinWidth="58"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColPanOip3" Header="OIP3 ✎" Binding="{Binding StageOip3, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortStageOip3" Width="0.78*" MinWidth="62"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn Header="∑G" Binding="{Binding CumGain}" SortMemberPath="SortCumGain" Width="0.72*" MinWidth="56" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="∑NF" Binding="{Binding CumNf}" SortMemberPath="SortCumNf" Width="0.72*" MinWidth="56" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn x:Name="ColCumIip3" Header="∑IIP3" Binding="{Binding CumIip3}" SortMemberPath="SortCumIip3" Width="0.78*" MinWidth="60" IsReadOnly="True" />
+                            <DataGridTextColumn Header="Pout" Binding="{Binding Pout}" SortMemberPath="SortPout" Width="0.76*" MinWidth="56" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.P1Margin}" Binding="{Binding Backoff}" SortMemberPath="SortBackoff" Width="0.76*" MinWidth="58" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.Status}" Binding="{Binding StatusText}" Width="0.65*" MinWidth="48" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- View B2: Static-Column Zero-Lag 功率与频率 DataGrid -->
+                    <DataGrid x:Name="GridMargin" Grid.Column="0" Visibility="Collapsed"
+                              ScrollViewer.VerticalScrollBarVisibility="Visible"
+                              RowStyle="{StaticResource StageDataGridRowStyle}"
+                              SelectionChanged="StageGrid_SelectionChanged"
+                              MouseDoubleClick="StageGrid_MouseDoubleClick"
+                              BeginningEdit="StageGrid_BeginningEdit"
+                              PreparingCellForEdit="StageGrid_PreparingCellForEdit"
+                              CellEditEnding="StageGrid_CellEditEnding"
+                              CanUserDeleteRows="False" CanUserSortColumns="True" IsReadOnly="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding IdxLabel}" SortMemberPath="StageIndex" Width="36" MinWidth="34" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.StagePart}" Binding="{Binding NameAndPart}" Width="2.0*" MinWidth="120" IsReadOnly="True" />
+                            <DataGridTextColumn x:Name="ColMarGroup" Header="{loc:Tr Cascade.Col.Group}" Binding="{Binding Group, UpdateSourceTrigger=LostFocus}" Width="0.85*" MinWidth="60"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColMarGain" Header="G (dB) ✎" Binding="{Binding Gain, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortGain" Width="0.72*" MinWidth="54" FontWeight="Bold"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColPanStageOp1" Header="OP1dB ✎" Binding="{Binding StageOp1, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortStageOp1" Width="0.78*" MinWidth="58"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn Header="Pin" Binding="{Binding Pin}" SortMemberPath="SortPin" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="Pout" Binding="{Binding Pout}" SortMemberPath="SortPout" Width="0.76*" MinWidth="56" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.P1Margin}" Binding="{Binding Backoff}" SortMemberPath="SortBackoff" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.FreqIn}" Binding="{Binding FreqIn}" SortMemberPath="SortFreqIn" Width="0.95*" MinWidth="68" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.FreqOut}" Binding="{Binding FreqOut}" SortMemberPath="SortFreqOut" Width="0.95*" MinWidth="68" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- View B3: Static-Column Zero-Lag 贡献与告警 DataGrid -->
+                    <DataGrid x:Name="GridBottleneck" Grid.Column="0" Visibility="Collapsed"
+                              ScrollViewer.VerticalScrollBarVisibility="Visible"
+                              RowStyle="{StaticResource StageDataGridRowStyle}"
+                              SelectionChanged="StageGrid_SelectionChanged"
+                              MouseDoubleClick="StageGrid_MouseDoubleClick"
+                              BeginningEdit="StageGrid_BeginningEdit"
+                              PreparingCellForEdit="StageGrid_PreparingCellForEdit"
+                              CellEditEnding="StageGrid_CellEditEnding"
+                              CanUserDeleteRows="False" CanUserSortColumns="True" IsReadOnly="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="#" Binding="{Binding IdxLabel}" SortMemberPath="StageIndex" Width="36" MinWidth="34" FontWeight="Bold" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.StagePart}" Binding="{Binding NameAndPart}" Width="2.0*" MinWidth="120" IsReadOnly="True" />
+                            <DataGridTextColumn x:Name="ColBotGroup" Header="{loc:Tr Cascade.Col.Group}" Binding="{Binding Group, UpdateSourceTrigger=LostFocus}" Width="0.85*" MinWidth="60"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColBotGain" Header="G (dB) ✎" Binding="{Binding Gain, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortGain" Width="0.72*" MinWidth="54" FontWeight="Bold"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn x:Name="ColBotOip3" Header="OIP3 ✎" Binding="{Binding StageOip3, UpdateSourceTrigger=LostFocus}" SortMemberPath="SortStageOip3" Width="0.78*" MinWidth="58"
+                                                IsReadOnly="False" EditingElementStyle="{StaticResource InlineGridEditBox}" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.NfContrib}" Binding="{Binding NfPct}" SortMemberPath="SortNfPct" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.NfDegrade}" Binding="{Binding NfDb}" SortMemberPath="SortNfDb" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.Ip3Contrib}" Binding="{Binding Iip3Pct}" SortMemberPath="SortIip3Pct" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="∑IIP2" Binding="{Binding CumIip2}" SortMemberPath="SortCumIip2" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn Header="{loc:Tr Cascade.Col.Reason}" Binding="{Binding Reason}" Width="1.5*" MinWidth="84" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- View C (Multi-State Comparison Table) -->
+                    <Border x:Name="StateCompareContainer" Grid.Column="0" Visibility="Collapsed">
+                        <DataGrid x:Name="StateCompareGrid" IsReadOnly="True" CanUserSortColumns="True" RowHeight="29" FontSize="12">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.StateName}" Binding="{Binding Name}" Width="128" FontWeight="Bold" />
+                                <DataGridTextColumn Header="Pin (dBm)" Binding="{Binding Pin}" SortMemberPath="SortPin" Width="72" />
+                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.Freq}" Binding="{Binding Freq}" SortMemberPath="SortFreq" Width="78" />
+                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.Temp}" Binding="{Binding Temp}" SortMemberPath="SortTemp" Width="54" />
+                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.TotalGain}" Binding="{Binding Gain}" SortMemberPath="SortGain" Width="76" FontWeight="Bold" />
+                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.CascadeNf}" Binding="{Binding Nf}" SortMemberPath="SortNf" Width="76" FontWeight="Bold" />
+                                <DataGridTextColumn x:Name="ColStateIp3" Header="IIP3" Binding="{Binding Iip3}" SortMemberPath="SortIip3" Width="72" />
+                                <DataGridTextColumn Header="OP1dB" Binding="{Binding Op1}" SortMemberPath="SortOp1" Width="76" />
+                                <DataGridTextColumn Header="Pout" Binding="{Binding Pout}" SortMemberPath="SortPout" Width="72" />
+                                <DataGridTextColumn x:Name="ColStateSensOrPae" Header="{loc:Tr Cascade.Col.Sensitivity}" Binding="{Binding Sens}" SortMemberPath="SortSens" Width="*" MinWidth="86" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+
+                    <!-- Collapsible Persistent Right Selected-Stage Inline Inspector -->
+                    <Border x:Name="InspectorHostBorder" Grid.Column="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0"
+                            Background="{DynamicResource GlassSidebarBrush}" MouseLeftButtonDown="SelectedStageBar_MouseDown">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="11,8">
+                            <StackPanel x:Name="SummaryCol3" />
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

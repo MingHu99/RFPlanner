@@ -1,0 +1,272 @@
+<Window x:Class="RFPlanner.App.Views.LibraryEntryEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+        Title="{loc:Tr LibEd.Title}"
+        Width="600" Height="640" MinWidth="540" MinHeight="480" MaxWidth="840" MaxHeight="760"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.ClearTypeHint="Enabled"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:Tr LibEd.Vendor}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="VendorBox" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:Tr LibEd.Part}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="PartBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr LibEd.Kind}" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="KindCombo" SelectionChanged="KindCombo_Changed" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.3*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="0.8*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:Tr LibEd.Name}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="NameBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:Tr LibEd.Freq}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="FreqBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr LibEd.Pack}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="PackBox" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Detailed Filter Specification (Single-Elevation White Panel on Dialog Canvas) -->
+                <Border x:Name="LibFilterSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="10,9" Margin="0,0,0,8">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.15*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition x:Name="LibFltStartCol" Width="*" />
+                                <ColumnDefinition x:Name="LibFltStartGapCol" Width="8" />
+                                <ColumnDefinition x:Name="LibFltStopCol" Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="LibFltTypeLbl" Text="{loc:Tr LibEd.FltType}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                <ComboBox x:Name="LibFilterTypeCombo" SelectionChanged="LibFilterTypeCombo_Changed">
+                                    <ComboBoxItem Content="{loc:Tr LibEd.Flt.Bpf}" />
+                                    <ComboBoxItem Content="{loc:Tr LibEd.Flt.Lpf}" />
+                                    <ComboBoxItem Content="{loc:Tr LibEd.Flt.Hpf}" />
+                                    <ComboBoxItem Content="{loc:Tr LibEd.Flt.Bsf}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel x:Name="LibFltStartPanel" Grid.Column="2">
+                                <TextBlock x:Name="LibFltStartLbl" Text="{loc:Tr LibEd.FltStart}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="LibFltStartBox" IsUndoEnabled="False" TextChanged="EntryField_ValidatedChanged" />
+                            </StackPanel>
+                            <StackPanel x:Name="LibFltStopPanel" Grid.Column="4">
+                                <TextBlock x:Name="LibFltStopLbl" Text="{loc:Tr LibEd.FltStop}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="LibFltStopBox" IsUndoEnabled="False" TextChanged="EntryField_ValidatedChanged" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="72" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="LibFltRejLbl" Text="{loc:Tr LibEd.FltRej}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                <TextBox x:Name="LibFltRejBox" IsUndoEnabled="False" TextChanged="EntryField_ValidatedChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr LibEd.FltRipple}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="LibFltRippleBox" IsUndoEnabled="False" TextChanged="EntryField_ValidatedChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr LibEd.FltEdge}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="LibFltEdgeBox" IsUndoEnabled="False" TextChanged="EntryField_ValidatedChanged" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="{loc:Tr LibEd.FltOrder}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="LibFltOrderCombo">
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.2}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.3}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.4}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.5}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.6}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.7}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.8}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.9}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.10}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.11}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.12}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.13}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.14}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.15}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="GainLbl" Text="{loc:Tr LibEd.Gain}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="GainBox" TextChanged="GainBox_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="NfLbl" Text="{loc:Tr LibEd.Nf}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="NfBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="OIP3 (dBm)" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="Oip3Box" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="OP1dB (dBm)" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="Op1Box" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="OIP2 (dBm)" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="Oip2Box" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="VSWR In" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="VswrInBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="VSWR Out" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="VswrOutBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="{loc:Tr LibEd.Group}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="GroupBox" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:Tr LibEd.MaxPin}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="MaxPinBox" TextChanged="EntryField_ValidatedChanged" ToolTip="{loc:Tr LibEd.MaxPinTip}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:Tr LibEd.Vdc}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="DcVoltBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr LibEd.Idc}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="DcCurrBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="{loc:Tr LibEd.UnitCost}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="UnitCostBox" TextChanged="EntryField_ValidatedChanged" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Statistical Tolerances for Monte Carlo Yield Analysis (P0-10) -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:Tr LibEd.GainTol}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="GainTolBox" TextChanged="EntryField_ValidatedChanged" ToolTip="{loc:Tr LibEd.GainTolTip}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:Tr LibEd.NfTol}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="NfTolBox" TextChanged="EntryField_ValidatedChanged" ToolTip="{loc:Tr LibEd.NfTolTip}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr LibEd.Oip3Tol}" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="Oip3TolBox" TextChanged="EntryField_ValidatedChanged" ToolTip="{loc:Tr LibEd.Oip3TolTip}" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{loc:Tr LibEd.Notes}" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="NotesBox" Margin="0,0,0,8" />
+
+                <TextBlock Text="{loc:Tr LibEd.MatchNotes}" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="MatchingNotesBox" Height="54" AcceptsReturn="True" TextWrapping="Wrap"
+                         VerticalScrollBarVisibility="Auto"
+                         VerticalContentAlignment="Top" Padding="7,5" Margin="0,0,0,6" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Zero-Jitter Footer: inline validation banner sits below form above actions so typing never jumps inputs -->
+        <StackPanel Grid.Row="1" Margin="0,10,0,0">
+            <Border x:Name="EntryErrBanner" Visibility="Collapsed" Margin="0,0,0,8" Padding="10,6"
+                    CornerRadius="{StaticResource RadiusMd}" Background="{DynamicResource DangerSoftBrush}"
+                    BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1">
+                <TextBlock x:Name="EntryErrText" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" />
+            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{loc:Tr Common.Cancel}" IsCancel="True" Style="{StaticResource GlassButton}" MinWidth="76" Margin="0,0,8,0" />
+                <Button x:Name="SaveBtn" Content="{loc:Tr Common.Save}" Style="{StaticResource AccentButton}" MinWidth="84" Click="Save_Click" ToolTip="{loc:Tr LibEd.SaveTip}" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</Window>

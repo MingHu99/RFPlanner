@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>RFPlanner.App</RootNamespace>
+    <AssemblyName>RFPlanner</AssemblyName>
+    <ApplicationTitle>RFPlanner — 射频链路预算与系统规划工作台</ApplicationTitle>
+    <ApplicationIcon>Assets\RFPlanner.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>RFPlanner</Product>
+    <Company>冥狐</Company>
+    <Description>射频链路预算与系统规划工作台</Description>
+    <Copyright>Copyright © 2026 冥狐</Copyright>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\RFPlanner.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\RFPlanner.Core\RFPlanner.Core.csproj" />
+    <InternalsVisibleTo Include="RFPlanner.App.Tests" />
+  </ItemGroup>
+</Project>

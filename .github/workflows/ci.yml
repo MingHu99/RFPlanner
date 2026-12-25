@@ -1,0 +1,82 @@
+name: Windows CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build, Test & Static Gates (Windows x64)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore csharp/RFPlanner.sln --nologo
+
+      - name: Build solution (Release)
+        run: dotnet build csharp/RFPlanner.sln -c Release --no-restore --nologo
+
+      - name: Run 7 Static UI, WCAG AA & Modularity Gates
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-ui-literals.ps1
+
+      - name: Run Core RF Physics, Storage & Export Tests
+        run: dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
+
+      - name: Run Desktop WPF UI, Layout & Localization Tests
+        run: dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
+
+      - name: Verify Offline Installer Compilation & Packager Syntax
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $csc = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path -LiteralPath $csc)) { throw "Missing .NET Framework 4.8 compiler: $csc" }
+          $chkDir = Join-Path $PWD 'dist\_ci_setup_check'
+          New-Item -ItemType Directory -Force -Path $chkDir | Out-Null
+          try {
+              $refs = @(
+                  '/r:System.dll',
+                  '/r:System.Core.dll',
+                  '/r:System.Drawing.dll',
+                  '/r:System.Windows.Forms.dll',
+                  '/r:System.IO.Compression.dll',
+                  '/r:System.IO.Compression.FileSystem.dll'
+              )
+              & $csc /nologo /target:winexe /optimize+ /platform:x64 /utf8output /warnaserror "/out:$chkDir\setup.exe" @refs tools\RFPlannerSetup.cs
+              if ($LASTEXITCODE -ne 0) { throw "Installer csc compile failed (exit $LASTEXITCODE)" }
+              & $csc /nologo /target:winexe /optimize+ /platform:x64 /utf8output /warnaserror /define:UNINSTALLER_ONLY "/out:$chkDir\uninst.exe" @refs tools\RFPlannerSetup.cs
+              if ($LASTEXITCODE -ne 0) { throw "Uninstaller csc compile failed (exit $LASTEXITCODE)" }
+          }
+          finally {
+              Remove-Item -Recurse -Force $chkDir -ErrorAction SilentlyContinue
+          }
+          $errs = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD 'tools\package-release.ps1'), [ref]$null, [ref]$errs) | Out-Null
+          if ($errs.Count -gt 0) {
+              $errs | ForEach-Object { Write-Error $_.Message }
+              throw "package-release.ps1 syntax parse failed with $($errs.Count) error(s)"
+          }
+          Write-Host "PASS: Installer (setup + uninstaller) compiled cleanly and package-release.ps1 parsed with 0 errors."

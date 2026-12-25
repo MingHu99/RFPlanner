@@ -1,0 +1,730 @@
+<UserControl x:Class="RFPlanner.App.Views.LibraryToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="HeaderFilterButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="3,1" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="HeaderFilterButtonActive" TargetType="Button" BasedOn="{StaticResource HeaderFilterButton}">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <Style x:Key="PopupMenuItemBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PopupOnlyBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ContextMenu x:Key="LibRowContextMenu">
+            <MenuItem Header="{loc:Tr Lib.Ctx.Edit}" Click="EditSelected_Click" />
+            <MenuItem Header="{loc:Tr Lib.Ctx.Drawer}" Click="OpenDrawer_Click" />
+            <Separator />
+            <MenuItem Header="{loc:Tr Lib.Ctx.OpenPdf}" Click="QuickOpenPdf_Click" />
+            <MenuItem Header="{loc:Tr Lib.Ctx.OpenS2p}" Click="QuickOpenS2p_Click" />
+            <Separator />
+            <MenuItem Header="{loc:Tr Lib.Ctx.Delete}" Click="DeleteSelected_Click" />
+        </ContextMenu>
+    </UserControl.Resources>
+
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Unified Single-Row Top Toolbar (D5 / R2-P1-28: merges global drawer header + SegmentedHost tabs + search placeholder) -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Height="48" Padding="12,0" Margin="0,0,0,10" ClipToBounds="True">
+            <DockPanel VerticalAlignment="Center" LastChildFill="False">
+                <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TabLibBtn" Content="{loc:Tr Lib.Tab.Catalog}" Style="{StaticResource SegmentedBtnActive}" Click="TabLib_Click" />
+                        <Button x:Name="TabToolsBtn" Content="{loc:Tr Lib.Tab.Tools}" Style="{StaticResource SegmentedBtn}" Click="TabTools_Click" />
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <StackPanel x:Name="LibRightToolbar" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource MiniPillButton}" Click="NewEntry_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Lib.NewTip}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Plus" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="{loc:Tr Lib.NewBtn}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="ExportMenuBtn" Style="{StaticResource MiniPillButton}" Click="ExportMenuBtn_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Lib.IoTip}">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{loc:Tr Lib.Io.Import}" Click="ImportLib_Click" />
+                                    <Separator />
+                                    <MenuItem Header="{loc:Tr Lib.Io.ExportRflib}" Click="ExportLibRflib_Click" />
+                                    <MenuItem Header="{loc:Tr Lib.Io.ExportCsv}" Click="ExportLibCsv_Click" />
+                                    <MenuItem Header="{loc:Tr Lib.Io.CsvTemplate}" Click="ExportLibCsvTemplate_Click" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Download" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="{loc:Tr Lib.IoBtn}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Grid Width="196" VerticalAlignment="Center">
+                            <TextBox x:Name="LibSearchBox" Padding="8,0,22,0" TextChanged="LibSearch_Changed"
+                                     ToolTip="{loc:Tr Lib.SearchTip}" />
+                            <TextBlock x:Name="LibSearchPlaceholder" Text="{loc:Tr Lib.SearchPlaceholder}"
+                                       FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" Margin="9,0,22,0" IsHitTestVisible="False" />
+                            <Button x:Name="LibSearchClearBtn" Content="×" Style="{StaticResource MicroIconButton}" Width="18" Height="18"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                    Foreground="{DynamicResource TextMutedBrush}"
+                                    FontSize="12" Visibility="Collapsed"
+                                    Click="LibSearchClear_Click" ToolTip="{loc:Tr Lib.SearchClearTip}" />
+                        </Grid>
+                    </StackPanel>
+                    <Border Width="1" Height="16" Background="{DynamicResource HairlineStrongBrush}" Margin="8,0,8,0" VerticalAlignment="Center" />
+                    <Button x:Name="CloseGlobalDrawerBtn" Content="{loc:Tr Lib.CloseDrawer}" Style="{StaticResource CompactPillButton}"
+                            Click="CloseGlobalDrawer_Click" ToolTip="{loc:Tr Lib.CloseDrawerTip}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Dedicated Collapsible Active Filter Chips Row (never squeezed inside narrow drawer toolbar!) -->
+        <Border x:Name="ActiveChipsBar" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="10,5" Margin="0,0,0,8" Visibility="Collapsed" ClipToBounds="True">
+            <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                <Button Content="{loc:Tr Lib.ClearFilters}" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}"
+                        Margin="8,0,0,0" Click="ClearAllFilters_Click" />
+                <ScrollViewer x:Name="ActiveChipsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                              VerticalAlignment="Center" PreviewMouseWheel="ActiveChipsScroll_PreviewMouseWheel">
+                    <StackPanel x:Name="ActiveChipsPanel" Orientation="Horizontal" VerticalAlignment="Center" />
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Library Catalog: Left Vendor Sidebar + Full-Width Excel-Filter Table + Collapsible Right Drawer -->
+        <Grid x:Name="LibraryPanel" Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LibVendorCol" Width="168" />
+                <ColumnDefinition x:Name="LibVendorGapCol" Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Vendor Sidebar (auto-collapses when detail drawer opens on narrow width < 860px) -->
+            <Border x:Name="LibVendorSidebar" Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="8,10">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="4,0,4,8">
+                        <TextBlock x:Name="VendorTotalBadge" DockPanel.Dock="Right" FontSize="12"
+                                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{loc:Tr Lib.ByVendor}" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="LibVendorPanel" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Right Main Area: Side-by-Side Table + Docked Split Detail Drawer (NEVER covers table columns: P2-11!) -->
+            <Grid Grid.Column="2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="260" />
+                    <ColumnDefinition x:Name="LibDrawerGapCol" Width="0" />
+                    <ColumnDefinition x:Name="LibDrawerCol" Width="0" MaxWidth="420" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="0" ClipToBounds="True">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />    <!-- Zero-Allocation Fixed-Slot Virtualized Table -->
+                            <RowDefinition Height="44" />   <!-- Selected Part Summary + Direct PDF/S2P Links + Manage Actions -->
+                        </Grid.RowDefinitions>
+
+                        <ctrl:FastVirtualTable x:Name="LibraryTable" Grid.Row="0" />
+
+                        <!-- Empty State Overlay when 0 library rows match (R2-P1-31; keeps 31px header filter bar clickable) -->
+                        <Border x:Name="LibEmptyStatePanel" Grid.Row="0" Margin="0,31,0,0" Visibility="Collapsed"
+                                Background="{DynamicResource GlassSurfaceBrush}">
+                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
+                                <ctrl:LucideIcon Icon="Cpu" Size="26" StrokeBrush="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                <TextBlock Text="{loc:Tr Lib.EmptyTitle}" FontSize="14" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,4" />
+                                <TextBlock Text="{loc:Tr Lib.EmptySub}" FontSize="12"
+                                           Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,12" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                    <Button Content="{loc:Tr Lib.ClearFilters}" Style="{StaticResource MiniPillButton}" Margin="0,0,8,0" Click="ClearAllFilters_Click" />
+                                    <Button Content="{loc:Tr Lib.NewPartBtn}" Style="{StaticResource AccentButton}" Click="NewEntry_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Edge-to-Edge Hairline Footer Bar (R2-P1-30: Delete folded into ⋯ overflow menu) -->
+                        <Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0"
+                                Padding="12,0">
+                            <DockPanel VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button x:Name="QuickPdfBtn" Content="{loc:Tr Lib.QuickPdf}" MinWidth="78" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenPdf_Click" />
+                                    <Button x:Name="QuickS2pBtn" Content="{loc:Tr Lib.QuickS2p}" MinWidth="82" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenS2p_Click" />
+                                    <Button x:Name="ToggleDrawerBtn" Content="{loc:Tr Lib.ToggleDrawerOpen}" MinWidth="92" Style="{StaticResource MiniPillButton}" Margin="0,0,8,0" Click="ToggleDrawer_Click" />
+                                    <Border x:Name="QuickActionsDivider" Width="1" Height="16" Background="{DynamicResource HairlineStrongBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Button x:Name="EditEntryBtn" Content="{loc:Tr Lib.EditBtn}" MinWidth="54" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="EditSelected_Click" />
+                                    <Button x:Name="MoreEntryBtn" Content="⋯" Width="28" Padding="0" Style="{StaticResource MiniPillButton}" Click="MoreEntryBtn_Click" ToolTip="{loc:Tr Lib.MoreTip}">
+                                        <Button.ContextMenu>
+                                            <ContextMenu>
+                                                <MenuItem Header="{loc:Tr Lib.Ctx.Edit}" Click="EditSelected_Click" />
+                                                <MenuItem Header="{loc:Tr Lib.Ctx.Drawer}" Click="OpenDrawer_Click" />
+                                                <Separator />
+                                                <MenuItem Header="{loc:Tr Lib.More.Delete}" Foreground="{DynamicResource DangerTextBrush}" Click="DeleteSelected_Click" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                                <TextBlock x:Name="SelectedSummaryText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                            </DockPanel>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- Docked Side-by-Side Split Detail Drawer (P2-11: zero occlusion + direct Insert/Replace into chain!) -->
+                <Border x:Name="DetailDrawerBorder" Grid.Column="2" Visibility="Collapsed"
+                        Style="{StaticResource GlassPanel}" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                            <Button Content="{loc:Tr Lib.Drawer.Close}" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}" Click="CloseDrawer_Click" />
+                            <TextBlock x:Name="DrawerPartTitle" Text="{loc:Tr Lib.Drawer.Title}" FontSize="14" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel>
+                                <!-- Core RF Specs (Flat section separated by crisp 1px hairlines — ZERO nested grey boxes!) -->
+                                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,10">
+                                    <StackPanel>
+                                        <TextBlock x:Name="DrawerSubMeta" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,6" TextWrapping="Wrap" />
+                                        <Grid x:Name="DrawerParamsGrid" />
+                                        <TextBlock x:Name="DrawerNotesText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- PDF Datasheet Links -->
+                                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,10">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button Content="{loc:Tr Lib.Drawer.BindPdf}" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}" Click="BindPdf_Click" />
+                                            <TextBlock Text="{loc:Tr Lib.Drawer.PdfTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <StackPanel x:Name="DrawerPdfList" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- S2P Model Files -->
+                                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,10">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <Button Content="{loc:Tr Lib.Drawer.BindS2p}" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}" Click="BindS2p_Click" />
+                                            <TextBlock Text="{loc:Tr Lib.Drawer.S2pTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <StackPanel x:Name="DrawerS2pList" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Impedance Matching Notes & Files -->
+                                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,4">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,6">
+                                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                <Button Content="{loc:Tr Lib.Drawer.BindFile}" Style="{StaticResource CompactPillButton}" Margin="0,0,4,0" Click="BindMatchingFile_Click" />
+                                                <Button Content="{loc:Tr Lib.Drawer.SaveNotes}" Style="{StaticResource CompactActivePillButton}" Click="SaveMatchingNotes_Click" />
+                                            </StackPanel>
+                                            <TextBlock Text="{loc:Tr Lib.Drawer.MatchTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBox x:Name="DrawerMatchNotesBox" Height="54" AcceptsReturn="True" TextWrapping="Wrap"
+                                                 VerticalScrollBarVisibility="Auto"
+                                                 VerticalContentAlignment="Top" Padding="6,4" FontSize="12" Margin="0,0,0,6" />
+                                        <StackPanel x:Name="DrawerMatchFilesList" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <!-- Direct Chain Actions right in Drawer Footer (R2-P1-30: secondary left, primary AccentButton right) -->
+                        <UniformGrid Grid.Row="2" Columns="2" Margin="0,8,0,0">
+                            <Button x:Name="DrawerReplaceBtn" Content="{loc:Tr Lib.Drawer.ReplaceStage}" Style="{StaticResource GlassButton}" Margin="0,0,4,0" Click="DrawerReplaceStage_Click"
+                                    ToolTip="{loc:Tr Lib.Drawer.ReplaceTip}" />
+                            <Button x:Name="DrawerInsertBtn" Content="{loc:Tr Lib.Drawer.InsertChain}" Style="{StaticResource AccentButton}" Margin="4,0,0,0" Click="DrawerInsertToChain_Click"
+                                    ToolTip="{loc:Tr Lib.Drawer.InsertTip}" />
+                        </UniformGrid>
+                    </Grid>
+                </Border>
+
+                <!-- Excel-Style Column Header Filter Popups -->
+                <Popup x:Name="PartSortPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="148">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.PartAsc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortPartAsc_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.PartDesc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortPartDesc_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.SortDefault}" Style="{StaticResource PopupMenuItemBtn}" Click="SortDefault_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="KindFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade" Opened="KindFilterPopup_Opened">
+                    <Border Style="{StaticResource PopupGlassCard}" Padding="8" Width="220">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <TextBox x:Name="KindSearchBox" Height="25" FontSize="12" Padding="7,0,22,0"
+                                         TextChanged="KindSearchBox_TextChanged"
+                                         PreviewKeyDown="KindSearchBox_PreviewKeyDown"
+                                         ToolTip="{loc:Tr Lib.Pop.KindSearchTip}" />
+                                <TextBlock x:Name="KindSearchPlaceholder" Text="{loc:Tr Lib.Pop.KindSearchPh}"
+                                           FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           VerticalAlignment="Center" Margin="9,0,22,0" IsHitTestVisible="False" />
+                                <Button x:Name="KindSearchClearBtn" Content="×" Style="{StaticResource MicroIconButton}" Width="18" Height="18"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                        Foreground="{DynamicResource TextMutedBrush}"
+                                        FontSize="12" Visibility="Collapsed"
+                                        Click="KindSearchClear_Click" />
+                            </Grid>
+                            <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" Margin="0,0,0,6">
+                                <StackPanel x:Name="KindPopupChecks" />
+                            </ScrollViewer>
+                            <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                                <DockPanel>
+                                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                        <Button x:Name="KindSelectActionBtn" Content="{loc:Tr Lib.Pop.SelectAll}" Style="{StaticResource MiniPillButton}"
+                                                Height="24" Padding="8,0" FontSize="12" Margin="0,0,4,0" Click="KindSelectAction_Click" />
+                                        <Button Content="{loc:Tr Lib.Pop.Clear}" Style="{StaticResource MiniPillButton}"
+                                                Height="24" Padding="8,0" FontSize="12" Click="KindClearAll_Click" />
+                                    </StackPanel>
+                                    <Button Content="{loc:Tr Common.Ok}" HorizontalAlignment="Right" Style="{StaticResource ActivePillButton}"
+                                            Height="24" Padding="10,0" FontSize="12" Click="KindApplyClose_Click" />
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="FreqFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="168">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.FreqAll}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqAll_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.FreqLow}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqLowIf_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.FreqWide}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqWide_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.FreqHigh}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqHigh_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="GainFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="162">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.GainDesc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortGainDesc_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.GainAsc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortGainAsc_Click" />
+                            <Separator Margin="4,4" />
+                            <Button Content="Gain ≥ 15 dB" Style="{StaticResource PopupMenuItemBtn}" Click="GainGe15_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.GainActive}" Style="{StaticResource PopupMenuItemBtn}" Click="GainActive_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.GainPassive}" Style="{StaticResource PopupMenuItemBtn}" Click="GainPassive_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.GainAll}" Style="{StaticResource PopupMenuItemBtn}" Click="GainAll_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="NfFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="158">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.NfAsc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortNfAsc_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.NfDesc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortNfDesc_Click" />
+                            <Separator Margin="4,4" />
+                            <Button Content="NF ≤ 2.5 dB" Style="{StaticResource PopupMenuItemBtn}" Click="NfLe25_Click" />
+                            <Button Content="NF ≤ 5.0 dB" Style="{StaticResource PopupMenuItemBtn}" Click="NfLe50_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.NfAll}" Style="{StaticResource PopupMenuItemBtn}" Click="NfAll_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="Oip3FilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="158">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.Oip3Desc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortOip3Desc_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.Oip3Asc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortOip3Asc_Click" />
+                            <Separator Margin="4,4" />
+                            <Button Content="OIP3 ≥ 30 dBm" Style="{StaticResource PopupMenuItemBtn}" Click="Oip3Ge30_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.Oip3All}" Style="{StaticResource PopupMenuItemBtn}" Click="Oip3All_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <Popup x:Name="AssetFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="154">
+                        <StackPanel>
+                            <Button Content="{loc:Tr Lib.Pop.AssetAll}" Style="{StaticResource PopupMenuItemBtn}" Click="AssetAll_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.AssetS2p}" Style="{StaticResource PopupMenuItemBtn}" Click="AssetS2p_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.AssetPdf}" Style="{StaticResource PopupMenuItemBtn}" Click="AssetPdf_Click" />
+                            <Button Content="{loc:Tr Lib.Pop.AssetMatch}" Style="{StaticResource PopupMenuItemBtn}" Click="AssetMatch_Click" />
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+        </Grid>
+
+        <!-- Bidirectional RF Engineering Calculators (8 Cards; responsive 2/3 cols at >= 1000px: R2-P2-18) -->
+        <ScrollViewer x:Name="ToolsPanel" Grid.Row="2" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <UniformGrid x:Name="CalcCardsGrid" Columns="2" VerticalAlignment="Top" Margin="-5,-5,-5,0">
+                <!-- 1. Bidirectional Power & Voltage Converter -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button x:Name="Z50Btn" Content="50 Ω" Style="{StaticResource ActivePillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ50_Click" Margin="0,0,3,0" />
+                                <Button x:Name="Z75Btn" Content="75 Ω" Style="{StaticResource MiniPillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ75_Click" Margin="0,0,3,0" />
+                                <Button x:Name="Z100Btn" Content="100 Ω" Style="{StaticResource MiniPillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ100_Click" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Tr Calc.Power.Title}" Style="{StaticResource CardTitle}" />
+                        </DockPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Power.Dbm}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDbmBox" Text="30.00" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Power.Dbw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDbwBox" Text="0.00" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Power.W}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWattBox" Text="1" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Power.Mw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcMwBox" Text="1000" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Power.Vrms}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVrmsBox" Text="7.0711" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Power.Vpp}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVppBox" Text="20.0000" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcPowerResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Bidirectional VSWR / Return Loss / Gamma / Mismatch Loss -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Match.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Match.Vswr}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVswrBox" Text="1.500" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Match.Rl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcRlBox" Text="13.98" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Match.Gamma}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcGammaBox" Text="0.2000" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Match.Ml}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcMlBox" Text="0.177" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcVswrResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Bidirectional FSPL & Wavelength -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Fspl.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Freq}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFreqGhzBox" Text="10.0" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Wave}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWaveMmBox" Text="29.98" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Dist}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDistKmBox" Text="10.0" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Loss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFsplBox" Text="132.45" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcFsplResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Thermal Noise Floor & Receiver Sensitivity -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Noise.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Bw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcBwBox" Text="500" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Temp}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcTempKBox" Text="290" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Nf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcNfBox" Text="4.5" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Snr}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcSnrBox" Text="10.0" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcNoiseResult" FontSize="12" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. Matched Pi / Tee Resistive Attenuator Calculator -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Att.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Att.Db}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcAttDbBox" Text="3.0" TextChanged="AttField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Att.Z0}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcAttZ0Box" Text="50" TextChanged="AttField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcAttResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 6. IM3 Suppression & SFDR Calculator -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Im3.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Pout}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcImPoutBox" Text="0.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Oip3}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcImOip3Box" Text="30.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Noise}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcImNoiseBox" Text="-75.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcIm3Result" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 7. Noise Figure <-> Noise Temperature & 2-Stage Quick Friis -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Friis.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Friis.Nf1}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFriisNf1Box" Text="1.8" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Friis.G1}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFriisG1Box" Text="18.0" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Friis.Nf2}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFriisNf2Box" Text="10.0" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcFriisResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 8. Guided Wavelength & Copper Skin Depth (Rogers / Microwave101) -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Wave.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Freq}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWaveFreqBox" Text="10.0" TextChanged="WaveSkinField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Wave.Eps}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcEpsEffBox" Text="2.75" TextChanged="WaveSkinField_Changed" ToolTip="{loc:Tr Calc.Wave.EpsTip}" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcWaveSkinResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

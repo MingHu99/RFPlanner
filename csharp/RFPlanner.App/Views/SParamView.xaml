@@ -1,0 +1,159 @@
+<UserControl x:Class="RFPlanner.App.Views.SParamView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Auto-Height Responsive Toolbar + Model Source Chip + Collapsible Rail Toggle -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="44" Padding="14,6" Margin="0,0,0,10" ClipToBounds="True">
+            <DockPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Border x:Name="SParamModelChip" CornerRadius="{StaticResource RadiusSm}" Padding="7,2" Margin="0,0,10,0"
+                            Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                            VerticalAlignment="Center" ToolTip="{loc:Tr SParam.ModelChipTip}">
+                        <TextBlock x:Name="SParamModelChipText" Text="{loc:Tr SParam.ModelBehavioral}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Border>
+                    <TextBlock Text="{loc:Tr SParam.SweepLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <TextBox x:Name="SweepStartBox" Style="{StaticResource CompactField}" Width="60" TextChanged="SweepRange_Changed" />
+                    <TextBlock Text="~" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBox x:Name="SweepStopBox" Style="{StaticResource CompactField}" Width="60" TextChanged="SweepRange_Changed" Margin="0,0,4,0" />
+                    <TextBlock x:Name="SweepUnitTag" Text="MHz" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <Button x:Name="SParamRailToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
+                            Click="ToggleSParamRail_Click" ToolTip="{loc:Tr SParam.RailTip}">
+                        <ctrl:LucideIcon Icon="PanelRight" Size="12.5" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+                </StackPanel>
+                <WrapPanel x:Name="SegmentPanel" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+
+        <!-- Unified Single-Panel 4-Column KPI Strip (Matches Plots / PhaseNoise / MonteCarlo!) -->
+        <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
+            <UniformGrid Columns="4">
+                <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="{loc:Tr SParam.Kpi.S21}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="SpKpiGainVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="SpKpiGainSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr SParam.Kpi.S11}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiS11Val" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SpKpiS11Sub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr SParam.Kpi.Stab}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiStabVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SpKpiStabSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr SParam.Kpi.Gd}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiGdVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="SpKpiGdSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </Border>
+
+        <!-- Split: Dual-Axis S-Param Chart + Collapsible 272px Control & Touchstone .s2p Rail -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="340" />
+                <ColumnDefinition x:Name="SParamRailGap" Width="10" />
+                <ColumnDefinition x:Name="SParamRailCol" Width="286" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="10" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="2,0,2,6">
+                        <Button DockPanel.Dock="Right" Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource CompactPillButton}" Click="ExportSParam_Click"
+                                VerticalAlignment="Center" Margin="8,0,0,0"
+                                ToolTip="{loc:Tr SParam.ExportTip}" />
+                        <WrapPanel VerticalAlignment="Center">
+                            <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center" Margin="0,1,8,1">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="SpTabMagBtn" Content="{loc:Tr SParam.Tab.Mag}" Style="{StaticResource SegmentedBtnActive}" Click="SpTabMag_Click" />
+                                    <Button x:Name="SpTabSmithBtn" Content="{loc:Tr SParam.Tab.Smith}" Style="{StaticResource SegmentedBtn}" Click="SpTabSmith_Click"
+                                            ToolTip="{loc:Tr SParam.Tab.SmithTip}" />
+                                    <Button x:Name="SpTabPhaseBtn" Content="{loc:Tr SParam.Tab.Phase}" Style="{StaticResource SegmentedBtn}" Click="SpTabPhase_Click"
+                                            ToolTip="{loc:Tr SParam.Tab.PhaseTip}" />
+                                    <Button x:Name="SpTabGdBtn" Content="{loc:Tr SParam.Tab.Gd}" Style="{StaticResource SegmentedBtn}" Click="SpTabGd_Click"
+                                            ToolTip="{loc:Tr SParam.Tab.GdTip}" />
+                                </StackPanel>
+                            </Border>
+                            <StackPanel x:Name="SmithTraceOptions" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed" Margin="0,1,0,1">
+                                <CheckBox x:Name="SmithS11Check" Content="{loc:Tr SParam.Smith.S11}" IsChecked="True" FontSize="12" Margin="0,0,8,0" Click="SmithOption_Click" />
+                                <CheckBox x:Name="SmithS22Check" Content="{loc:Tr SParam.Smith.S22}" IsChecked="True" FontSize="12" Click="SmithOption_Click" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </DockPanel>
+                    <ctrl:RfChartCanvas x:Name="SParamChart" Grid.Row="1" />
+                </Grid>
+            </Border>
+
+            <ScrollViewer x:Name="SParamRailScroller" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Unified AWR/VNA-Style S-Param Curve & Unit Selector (Disabled with hint on Smith/Phase/GD!) -->
+                    <Border Style="{StaticResource GlassPanel}" Padding="10,9" Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="2,0,0,6">
+                                <Button x:Name="SParamResetCurvesBtn" DockPanel.Dock="Right" Content="{loc:Tr Plots.ResetBtn}" Style="{StaticResource CompactPillButton}"
+                                        Click="ResetCurves_Click"
+                                        ToolTip="{loc:Tr SParam.ResetTip}" />
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{loc:Tr Plots.CurvesTitle}" FontWeight="Bold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                                    <Border x:Name="SParamCurveHintBanner" Visibility="Collapsed" Margin="6,0,0,0" Padding="5,1"
+                                            CornerRadius="{StaticResource RadiusSm}" Background="{DynamicResource GlassSubtleBrush}"
+                                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center"
+                                            ToolTip="{loc:Tr SParam.FixedCurvesTip}">
+                                        <TextBlock Text="{loc:Tr SParam.FixedCurves}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <StackPanel x:Name="SParamCurveControlsHost">
+                                <UniformGrid Columns="4" Margin="0,0,0,6">
+                                    <Button Content="{loc:Tr SParam.Preset.S21Rl}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                            Click="PresetS21Rl_Click" ToolTip="{loc:Tr SParam.Preset.S21RlTip}" />
+                                    <Button Content="{loc:Tr SParam.Preset.Vswr}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                            Click="PresetVswr_Click" ToolTip="{loc:Tr SParam.Preset.VswrTip}" />
+                                    <Button Content="{loc:Tr SParam.Preset.S21Gd}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                            Click="PresetS21Gd_Click" ToolTip="{loc:Tr SParam.Preset.S21GdTip}" />
+                                    <Button Content="{loc:Tr SParam.Preset.Stab}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12"
+                                            Click="PresetMu_Click" ToolTip="{loc:Tr SParam.Preset.StabTip}" />
+                                </UniformGrid>
+
+                                <ctrl:PlotCurveSelectorList x:Name="SParamCurveSelector" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Per-Stage Touchstone .s2p Attachment List -->
+                    <Border Style="{StaticResource GlassPanel}" Padding="10">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr SParam.S2pTitle}" FontWeight="Bold" FontSize="13"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                            <StackPanel x:Name="S2pStageListPanel" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

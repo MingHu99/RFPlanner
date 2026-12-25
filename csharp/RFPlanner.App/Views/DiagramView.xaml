@@ -1,0 +1,335 @@
+<UserControl x:Class="RFPlanner.App.Views.DiagramView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Unified Single-Row Responsive Toolbar (Replaces stacked 48px + 44px toolbars; single AccentButton) -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="46" Padding="12,6" Margin="0,0,0,10" ClipToBounds="True">
+            <DockPanel VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Button Content="−" Style="{StaticResource CompactPillButton}" Width="26" Padding="0" Click="ZoomOut_Click" Margin="0,0,3,0" ToolTip="{loc:Tr Diag.ZoomOutTip}" />
+                    <Button Style="{StaticResource CompactPillButton}" MinWidth="48" Padding="5,0" Click="ZoomReset_Click" Margin="0,0,3,0" ToolTip="{loc:Tr Diag.ZoomResetTip}">
+                        <TextBlock x:Name="ZoomLabel" Text="100%" FontSize="12" TextAlignment="Center" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                    </Button>
+                    <Button Content="+" Style="{StaticResource CompactPillButton}" Width="26" Padding="0" Click="ZoomIn_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Diag.ZoomInTip}" />
+                    <Button Content="{loc:Tr Diag.ZoomFit}" Style="{StaticResource CompactPillButton}" Click="ZoomFit_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Diag.ZoomFitTip}" />
+                    <Button x:Name="InspectorToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="28" Padding="0" Click="ToggleInspector_Click"
+                            Margin="0,0,6,0" Visibility="Collapsed" ToolTip="{loc:Tr Diag.InspectorTip}">
+                        <ctrl:LucideIcon Icon="PanelRight" Size="13" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    </Button>
+                    <Button x:Name="DiagramExportMenuBtn" Style="{StaticResource AccentButton}" Click="DiagramExportMenu_Click" ToolTip="{loc:Tr Diag.ExportTip}">
+                        <Button.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{loc:Tr Diag.Export.Copy}" Click="CopyClipboard_Click" />
+                                <Separator />
+                                <MenuItem Header="{loc:Tr Diag.Export.Docx}" Click="ExportWordDiagram_Click" />
+                                <MenuItem Header="{loc:Tr Diag.Export.Png}" Click="ExportPng_Click" />
+                                <MenuItem Header="{loc:Tr Diag.Export.Svg}" Click="ExportSvg_Click" />
+                                <MenuItem Header="{loc:Tr Diag.Export.Drawio}" Click="ExportDrawio_Click" />
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="Download" Size="12.5" StrokeBrush="{DynamicResource AccentButtonFgBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Tr Plots.ExportBtn}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <WrapPanel VerticalAlignment="Center">
+                    <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center" Margin="0,1,8,1">
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="BtnBrief" Content="{loc:Tr Diag.Mode.Brief}" Style="{StaticResource SegmentedBtnActive}" Click="ModeBrief_Click" ToolTip="{loc:Tr Diag.Mode.BriefTip}" />
+                            <Button x:Name="BtnDetailed" Content="{loc:Tr Diag.Mode.Detailed}" Style="{StaticResource SegmentedBtn}" Click="ModeDetailed_Click" ToolTip="{loc:Tr Diag.Mode.DetailedTip}" />
+                            <Button x:Name="BtnCustom" Content="{loc:Tr Diag.Mode.Custom}" Style="{StaticResource SegmentedBtn}" Click="ModeCustom_Click" ToolTip="{loc:Tr Diag.Mode.CustomTip}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Inline Custom Editor Actions (visible only in Custom Editor mode) -->
+                    <WrapPanel x:Name="CustomActionStrip" VerticalAlignment="Center" Visibility="Collapsed" Margin="0,1,0,1">
+                        <Border Style="{StaticResource SegmentedHost}" VerticalAlignment="Center" Margin="0,1,6,1">
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnToolSelect" Content="{loc:Tr Diag.Tool.Select}" Style="{StaticResource SegmentedBtnActive}" Click="ToolSelect_Click" />
+                                <Button x:Name="BtnToolWire" Content="{loc:Tr Diag.Tool.Wire}" Style="{StaticResource SegmentedBtn}" Click="ToolWire_Click" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="BtnCanvasMenu" Content="{loc:Tr Diag.CanvasBtn}" Style="{StaticResource CompactPillButton}" Click="CanvasMenu_Click" Margin="0,1,4,1" ToolTip="{loc:Tr Diag.CanvasTip}">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{loc:Tr Diag.Canvas.NewBlank}" Click="NewBlankDiagram_Click" />
+                                    <MenuItem Header="{loc:Tr Diag.Canvas.ImportChain}" Click="ImportFromChain_Click" />
+                                    <MenuItem Header="{loc:Tr Diag.Canvas.SyncParams}" Click="SyncChainParams_Click" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button Content="{loc:Tr Diag.AddGroupBtn}" Style="{StaticResource CompactPillButton}" Click="AddGroupBox_Click" Margin="0,1,4,1" />
+                        <Button x:Name="BtnAlignMenu" Content="{loc:Tr Diag.AlignBtn}" Style="{StaticResource CompactPillButton}" Click="AlignMenu_Click" Margin="0,1,4,1"
+                                ToolTip="{loc:Tr Diag.AlignTip}">
+                            <Button.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem x:Name="MiAlignH" Header="{loc:Tr Diag.Align.H}" Click="AlignH_Click" />
+                                    <MenuItem x:Name="MiAlignV" Header="{loc:Tr Diag.Align.V}" Click="AlignV_Click" />
+                                    <Separator />
+                                    <MenuItem x:Name="MiDistH" Header="{loc:Tr Diag.Align.DistH}" Click="DistH_Click" />
+                                </ContextMenu>
+                            </Button.ContextMenu>
+                        </Button>
+                        <Button Style="{StaticResource CompactPillButton}" Click="AutoArrange_Click" Margin="0,1,0,1"
+                                ToolTip="{loc:Tr Diag.AutoArrangeTip}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Layers" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
+                                <TextBlock Text="{loc:Tr Diag.AutoArrange}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </WrapPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Mode A/B: Auto-Generated Brief & Detailed Chain Diagram Preview -->
+        <Border x:Name="ReadOnlyDiagramCard" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12">
+            <ScrollViewer x:Name="DiagramScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          Background="{DynamicResource GlassSubtleBrush}" Cursor="Hand"
+                          PreviewMouseWheel="DiagramScroller_PreviewMouseWheel"
+                          PreviewMouseDown="DiagramScroller_PreviewMouseDown"
+                          PreviewMouseMove="DiagramScroller_PreviewMouseMove"
+                          PreviewMouseUp="DiagramScroller_PreviewMouseUp"
+                          ToolTip="{loc:Tr Diag.ReadOnlyTip}">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="10">
+                    <ctrl:DiagramCanvas x:Name="LiveDiagram">
+                        <ctrl:DiagramCanvas.LayoutTransform>
+                            <ScaleTransform x:Name="DiagramScale" ScaleX="1.0" ScaleY="1.0" />
+                        </ctrl:DiagramCanvas.LayoutTransform>
+                    </ctrl:DiagramCanvas>
+                </Border>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Mode C: Interactive Custom RF Block Diagram Editor Studio (Collapsible Icon Rail + Spacious Canvas + Collapsible Inspector) -->
+        <Grid x:Name="CustomEditorRoot" Grid.Row="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="PaletteCol" Width="72" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" MinWidth="260" />
+                <ColumnDefinition x:Name="InspectorGapCol" Width="10" />
+                <ColumnDefinition x:Name="InspectorCol" Width="220" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Collapsible IEEE RF Symbol Palette (Default 64px Icon Rail -> Expands to 192px with labels) -->
+            <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="6,8">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <DockPanel Grid.Row="0" Margin="2,0,2,6">
+                        <Button x:Name="PaletteExpandBtn" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}"
+                                Width="24" Height="22" Padding="0" Click="TogglePaletteExpand_Click"
+                                ToolTip="{loc:Tr Diag.PaletteExpandTip}">
+                            <ctrl:LucideIcon x:Name="PaletteExpandIcon" Icon="ArrowRight" Size="11.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                        <TextBlock x:Name="PaletteHeaderText" Text="{loc:Tr Diag.PaletteTitle}" FontWeight="Bold" FontSize="12" Visibility="Collapsed"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel x:Name="SymbolPaletteHost" />
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+
+            <!-- Center: Interactive Vector Block Diagram Canvas -->
+            <Border Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="10">
+                <ScrollViewer x:Name="CustomScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                              Background="{DynamicResource GlassSubtleBrush}"
+                              PreviewMouseWheel="CustomScroller_PreviewMouseWheel"
+                              PreviewMouseDown="CustomScroller_PreviewMouseDown"
+                              PreviewMouseMove="CustomScroller_PreviewMouseMove"
+                              PreviewMouseUp="CustomScroller_PreviewMouseUp">
+                    <Border HorizontalAlignment="Left" VerticalAlignment="Top" Padding="6">
+                        <ctrl:CustomDiagramCanvas x:Name="CustomCanvas">
+                            <ctrl:CustomDiagramCanvas.LayoutTransform>
+                                <ScaleTransform x:Name="CustomScale" ScaleX="1.0" ScaleY="1.0" />
+                            </ctrl:CustomDiagramCanvas.LayoutTransform>
+                        </ctrl:CustomDiagramCanvas>
+                    </Border>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Right: Context-Sensitive Property & Canvas Inspector (Collapsible) -->
+            <Border x:Name="CustomInspectorCard" Grid.Column="4" Style="{StaticResource GlassPanel}" Padding="11,10">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <Grid>
+                            <!-- 1. Canvas Settings (nothing selected) -->
+                            <StackPanel x:Name="CanvasInspectorPanel">
+                                <TextBlock Text="{loc:Tr Diag.Insp.CanvasTitle}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.DocTitle}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="DocTitleBox" IsUndoEnabled="False" TextChanged="DocMeta_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.DocSub}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="DocSubBox" IsUndoEnabled="False" TextChanged="DocMeta_Changed" Margin="0,0,0,10" />
+
+                                <CheckBox x:Name="ShowGridCheck" Content="{loc:Tr Diag.Insp.ShowGrid}" FontSize="12" Margin="0,0,0,6" Click="DocFlags_Click" />
+                                <CheckBox x:Name="SnapGridCheck" Content="{loc:Tr Diag.Insp.SnapGrid}" FontSize="12" Margin="0,0,0,6" Click="DocFlags_Click" />
+                                <CheckBox x:Name="ShowGroupsCheck" Content="{loc:Tr Diag.Insp.ShowGroups}" FontSize="12" Margin="0,0,0,6" Click="DocFlags_Click" />
+                            </StackPanel>
+
+                            <!-- 2. Single Node Inspector -->
+                            <StackPanel x:Name="NodeInspectorPanel" Visibility="Collapsed">
+                                <TextBlock Text="{loc:Tr Diag.Insp.NodeTitle}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.SymbolType}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <ComboBox x:Name="NodeSymbolCombo" Height="28" Margin="0,0,0,8" SelectionChanged="NodeSymbol_Changed" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.Name}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="NodeTitleBox" IsUndoEnabled="False" TextChanged="NodeProp_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.PartSub}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="NodeSubBox" IsUndoEnabled="False" TextChanged="NodeProp_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.ParamTag}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="NodeParamBox" IsUndoEnabled="False" TextChanged="NodeProp_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.GroupName}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="NodeGroupBox" IsUndoEnabled="False" TextChanged="NodeProp_Changed" LostKeyboardFocus="NodeGroupBox_LostFocus" Margin="0,0,0,8" />
+
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Tr Diag.Insp.Width}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                        <TextBox x:Name="NodeWidthBox" IsUndoEnabled="False" TextChanged="NodeSize_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr Diag.Insp.Height}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                        <TextBox x:Name="NodeHeightBox" IsUndoEnabled="False" TextChanged="NodeSize_Changed" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <CheckBox x:Name="NodeFlipCheck" Content="{loc:Tr Diag.Insp.FlipH}" FontSize="12" Margin="0,2,0,10" Click="NodeFlip_Click" />
+
+                                <!-- Read-Only Live Chain Data Mirror (M7 Pin 3) -->
+                                <Border x:Name="LinkedStageCard" Visibility="Collapsed" Margin="0,0,0,10" Padding="9,7" CornerRadius="7"
+                                        Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock x:Name="LinkedStageSyncBadge" DockPanel.Dock="Right" Text="{loc:Tr Diag.Insp.LiveSynced}" FontSize="11" FontWeight="Bold"
+                                                       Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="{loc:Tr Diag.Insp.LiveData}" FontSize="12" FontWeight="Bold"
+                                                       Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                        </DockPanel>
+                                        <TextBlock x:Name="LinkedStageSummaryText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
+                                    </StackPanel>
+                                </Border>
+
+                                <UniformGrid Columns="2">
+                                    <Button Content="{loc:Tr Diag.Insp.DupBlock}" Style="{StaticResource MiniPillButton}" Margin="0,0,4,0" Click="DupSelected_Click" />
+                                    <Button Content="{loc:Tr Diag.Insp.DelBlock}" Style="{StaticResource MiniPillButton}" Foreground="{DynamicResource DangerTextBrush}" Click="DelSelected_Click" />
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <!-- 3. Multi-Selection Inspector -->
+                            <StackPanel x:Name="MultiInspectorPanel" Visibility="Collapsed">
+                                <TextBlock x:Name="MultiSelHeaderText" Text="{loc:Tr Diag.Insp.MultiHeader}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.BatchGroup}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <DockPanel Margin="0,0,0,10">
+                                    <Button DockPanel.Dock="Right" Content="{loc:Tr Diag.Insp.Apply}" Style="{StaticResource ActivePillButton}" Padding="9,0" Margin="5,0,0,0" Click="ApplyMultiGroup_Click" />
+                                    <TextBox x:Name="MultiGroupBox" />
+                                </DockPanel>
+
+                                <UniformGrid Columns="2">
+                                    <Button Content="{loc:Tr Diag.Insp.DupSel}" Style="{StaticResource MiniPillButton}" Margin="0,0,4,0" Click="DupSelected_Click" />
+                                    <Button Content="{loc:Tr Diag.Insp.DelSel}" Style="{StaticResource MiniPillButton}" Foreground="{DynamicResource DangerTextBrush}" Click="DelSelected_Click" />
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <!-- 4. Wire Inspector -->
+                            <StackPanel x:Name="WireInspectorPanel" Visibility="Collapsed">
+                                <TextBlock Text="{loc:Tr Diag.Insp.WireTitle}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.WireLabel}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="WireLabelBox" IsUndoEnabled="False" TextChanged="WireProp_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.WireKind}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <ComboBox x:Name="WireKindCombo" Height="28" Margin="0,0,0,8" SelectionChanged="WireKind_Changed">
+                                    <ComboBoxItem Content="{loc:Tr Diag.WireKind.Rf}" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.WireKind.Lo}" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.WireKind.Ctrl}" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.WireKind.Bidir}" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.WireKind.Power}" />
+                                </ComboBox>
+
+                                <CheckBox x:Name="WireOrthoCheck" Content="{loc:Tr Diag.Insp.WireOrtho}" FontSize="12" Margin="0,2,0,10" Click="WireOrtho_Click" />
+
+                                <UniformGrid Columns="2">
+                                    <Button Content="{loc:Tr Diag.Insp.WireReverse}" Style="{StaticResource MiniPillButton}" Margin="0,0,4,0" Click="ReverseWire_Click" />
+                                    <Button Content="{loc:Tr Diag.Insp.WireDel}" Style="{StaticResource MiniPillButton}" Foreground="{DynamicResource DangerTextBrush}" Click="DelSelected_Click" />
+                                </UniformGrid>
+                            </StackPanel>
+
+                            <!-- 5. Editable Subsystem Group Box Inspector -->
+                            <StackPanel x:Name="GroupInspectorPanel" Visibility="Collapsed">
+                                <TextBlock Text="{loc:Tr Diag.Insp.GroupTitle}" FontWeight="Bold" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.GroupNameLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <TextBox x:Name="GroupTitleBox" IsUndoEnabled="False" TextChanged="GroupProp_Changed" Margin="0,0,0,8" />
+
+                                <TextBlock Text="{loc:Tr Diag.Insp.GroupColor}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                <ComboBox x:Name="GroupColorCombo" Height="28" Margin="0,0,0,8" SelectionChanged="GroupColor_Changed">
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Slate}" Tag="slate" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Blue}" Tag="blue" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Green}" Tag="green" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Violet}" Tag="violet" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Amber}" Tag="amber" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Red}" Tag="red" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Teal}" Tag="teal" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Indigo}" Tag="indigo" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Rose}" Tag="rose" />
+                                    <ComboBoxItem Content="{loc:Tr Diag.Color.Emerald}" Tag="emerald" />
+                                </ComboBox>
+
+                                <CheckBox x:Name="GroupAutoFitCheck" Content="{loc:Tr Diag.Insp.GroupAutoFit}" FontSize="12" Margin="0,0,0,8" Click="GroupAutoFit_Click"
+                                          ToolTip="{loc:Tr Diag.Insp.GroupAutoFitTip}" />
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Tr Diag.Insp.Width}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                        <TextBox x:Name="GroupWidthBox" IsUndoEnabled="False" TextChanged="GroupSize_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr Diag.Insp.Height}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                        <TextBox x:Name="GroupHeightBox" IsUndoEnabled="False" TextChanged="GroupSize_Changed" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <Button Content="{loc:Tr Diag.Insp.FitGroupBtn}" Style="{StaticResource ActivePillButton}" Margin="0,0,0,6" Click="FitGroupBox_Click"
+                                        ToolTip="{loc:Tr Diag.Insp.FitGroupTip}" />
+
+                                <UniformGrid Columns="2">
+                                    <Button Content="{loc:Tr Diag.Insp.DupGroup}" Style="{StaticResource MiniPillButton}" Margin="0,0,4,0" Click="DupSelected_Click" />
+                                    <Button Content="{loc:Tr Diag.Insp.DelGroupOnly}" Style="{StaticResource MiniPillButton}" Foreground="{DynamicResource DangerTextBrush}" Click="DelSelected_Click"
+                                            ToolTip="{loc:Tr Diag.Insp.DelGroupTip}" />
+                                </UniformGrid>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </Border>
+        </Grid>
+    </Grid>
+</UserControl>

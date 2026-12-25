@@ -1,0 +1,657 @@
+<UserControl x:Class="RFPlanner.App.Views.FreqWorkbenchView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             xmlns:views="clr-namespace:RFPlanner.App.Views"
+             Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="LoCompareCardBtn" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource GlassCardBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrongBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Width" Value="182" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="SnapsToDevicePixels" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardBd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource RadiusSm}"
+                                Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="CardBd" Property="Opacity" Value="0.58" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="14,8,14,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Tier 1: Fixed Single-Row 46px Control Bar (Grid * + Auto prevents clipping at all widths) -->
+        <Border x:Name="FreqWorkbenchTopBar" Grid.Row="0" Style="{StaticResource GlassPanel}" Height="46" Padding="12,0" Margin="0,0,0,8" ClipToBounds="True">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                    <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusSm}" Padding="7,2" Margin="0,0,8,0" VerticalAlignment="Center">
+                        <TextBlock x:Name="PlanArchSummaryText" Text="RX" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
+                    </Border>
+                    <Border x:Name="OutputBadge" Background="{DynamicResource SuccessSoftBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusSm}" Padding="8,2" VerticalAlignment="Center"
+                            ToolTip="{loc:Tr Freq.OutFreqTip}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="SysOutFreqLbl" Text="{loc:Tr Freq.OutFreqLbl}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock x:Name="SysOutFreqVal" Text="400 MHz" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{loc:Tr Freq.ThrLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="WhatIfThrCombo" Width="88" Margin="0,0,8,0" SelectionChanged="WhatIfThrCombo_Changed"
+                              ToolTip="{loc:Tr Freq.ThrTip}" />
+                    <TextBlock Text="{loc:Tr Freq.OrderLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox x:Name="SpurOrderCombo" Width="62" Margin="0,0,8,0" SelectionChanged="SpurOrderCombo_Changed"
+                              ToolTip="{loc:Tr Freq.OrderTip}">
+                        <ComboBoxItem Content="5×5" />
+                        <ComboBoxItem Content="7×7" />
+                        <ComboBoxItem Content="9×9" />
+                    </ComboBox>
+                    <Button x:Name="AppendMixerButton" Style="{StaticResource AccentButton}" Click="AddMixerStage_Click"
+                            ToolTip="{loc:Tr Freq.AddMixerTip}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="Plus" Size="12" StrokeBrush="{DynamicResource AccentButtonFgBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Tr Freq.AddMixerBtn}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Empty State: Chain has 0 mixers -->
+        <Border x:Name="NoMixerPanel" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="32" Visibility="Collapsed"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel HorizontalAlignment="Center">
+                <TextBlock x:Name="MixerStartText" Text="{loc:Tr Freq.NoMixerTitle}" FontSize="15" FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,14" />
+                <Button Style="{StaticResource AccentButton}" Click="AddMixerStage_Click" HorizontalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ctrl:LucideIcon Icon="Plus" Size="12" StrokeBrush="{DynamicResource AccentButtonFgBrush}" Margin="0,0,5,0" />
+                        <TextBlock Text="{loc:Tr Freq.NoMixerAddBtn}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
+
+        <!-- Unified Workbench: Tier 2 (Multi-Stage Mixer Table + LO Compare) + Splitter + Tier 3 (4+3 Joint Analysis) -->
+        <Grid x:Name="MainWorkbenchGrid" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition x:Name="UpperRow" Height="0.34*" MinHeight="112" />
+                <RowDefinition x:Name="SplitterRow" Height="8" />
+                <RowDefinition x:Name="LowerRow" Height="0.66*" MinHeight="220" />
+            </Grid.RowDefinitions>
+
+            <!-- Tier 2: Multi-Stage Mixer Table + High/Low-Side LO Instant Compare Strip -->
+            <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="0" ClipToBounds="True">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Compact Section Header + Collapsed Quick Mixer Switcher + Collapse/Expand Toggle -->
+                    <Border Grid.Row="0" Padding="12,5" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1">
+                        <DockPanel VerticalAlignment="Center">
+                            <Button x:Name="ToggleUpperBtn" DockPanel.Dock="Right" Content="{loc:Tr Freq.UpperCollapse}"
+                                    Style="{StaticResource CompactPillButton}" Click="ToggleUpperCollapse_Click"
+                                    Margin="8,0,0,0" ToolTip="{loc:Tr Freq.UpperCollapseTip}" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Tr Freq.ArchTitle}" FontSize="13" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Border x:Name="FocusMixerBadge" CornerRadius="{StaticResource RadiusSm}" Padding="6,1"
+                                        Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="FocusMixerBadgeText" Text="S1" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                                <WrapPanel x:Name="CollapsedMixerChipsPanel" Visibility="Collapsed" VerticalAlignment="Center" Margin="8,0,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Scrollable 9-Column Multi-Stage Conversion Table -->
+                    <ScrollViewer x:Name="MixerTableScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                  SizeChanged="MixerTableScroll_SizeChanged" ScrollChanged="MixerTableScroll_ScrollChanged">
+                        <Grid x:Name="MixerTableGrid" MinWidth="786">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Background="{DynamicResource TableHeaderBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                    BorderThickness="0,0,0,1" Padding="10,6,10,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="1.22*" MinWidth="102" />
+                                        <ColumnDefinition Width="0.78*" MinWidth="82" />
+                                        <ColumnDefinition Width="1.18*" MinWidth="126" />
+                                        <ColumnDefinition Width="0.82*" MinWidth="82" />
+                                        <ColumnDefinition Width="0.82*" MinWidth="82" />
+                                        <ColumnDefinition Width="1.16*" MinWidth="108" />
+                                        <ColumnDefinition Width="0.96*" MinWidth="96" />
+                                        <ColumnDefinition Width="42" />
+                                        <ColumnDefinition Width="42" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{loc:Tr Freq.Col.MixerPart}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <TextBlock Grid.Column="1" Text="{loc:Tr Freq.Col.FreqIn}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="2" Text="{loc:Tr Freq.Col.Mode}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="3" Text="{loc:Tr Freq.Col.Lo}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="4" Text="{loc:Tr Freq.Col.FreqOut}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock x:Name="ImageColHeader" Grid.Column="5" Text="{loc:Tr Freq.Col.ImagePre}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="6" Text="{loc:Tr Freq.Col.InBandSpur}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="7" Text="{loc:Tr Freq.Col.Track}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Grid.Column="8" Text="{loc:Tr Freq.Col.Action}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel x:Name="MixerRowsPanel" Grid.Row="1" />
+                        </Grid>
+                    </ScrollViewer>
+
+                    <!-- Compact 36px Engineer LO Switcher + IF Bandwidth & LO Coverage Bar (Zero Redundancy, Zero Jitter) -->
+                    <Border x:Name="LoCompareStrip" Grid.Row="2" Height="36" Background="{DynamicResource GlassSidebarBrush}"
+                            BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="10,0" ClipToBounds="True">
+                        <Grid VerticalAlignment="Center">
+                            <!-- Down-conversion compact switcher + IF BW & LO coverage telemetry -->
+                            <Grid x:Name="LoCompareDownGrid">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="36" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock x:Name="LoCompareStageLbl" Grid.Column="0" Text="S1" FontSize="12" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="LoCompareHighBtn" Style="{StaticResource LoCompareCardBtn}" Click="LoCompareHigh_Click" Margin="0,0,6,0">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse x:Name="LoHighDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LoHighLabelText" Text="{loc:Tr Freq.LoHigh}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LoHighFreqText" Text="13600 MHz" FontSize="12" FontWeight="Bold"
+                                                       Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+
+                                    <Button x:Name="LoCompareLowBtn" Style="{StaticResource LoCompareCardBtn}" Click="LoCompareLow_Click">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse x:Name="LoLowDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LoLowLabelText" Text="{loc:Tr Freq.LoLow}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="LoLowFreqText" Text="6400 MHz" FontSize="12" FontWeight="Bold"
+                                                       Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <Border Grid.Column="2" Width="1" Height="16" Background="{DynamicResource HairlineStrongBrush}"
+                                        Margin="12,0" VerticalAlignment="Center" />
+
+                                <TextBlock x:Name="LoRangeSummaryText" Grid.Column="3" FontSize="12"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+
+                            <!-- Up-conversion compact single-line telemetry -->
+                            <DockPanel x:Name="LoCompareUpSummary" Visibility="Collapsed" VerticalAlignment="Center">
+                                <Border DockPanel.Dock="Left" CornerRadius="{StaticResource RadiusSm}" Padding="7,2" Margin="0,0,10,0"
+                                        Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1">
+                                    <TextBlock x:Name="LoUpModeBadgeText" Text="{loc:Tr Freq.UpConvert}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
+                                </Border>
+                                <TextBlock x:Name="LoCompareUpText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Horizontal Resizable Splitter -->
+            <GridSplitter x:Name="MainVertSplitter" Grid.Row="1" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
+                          Background="Transparent" Cursor="SizeNS" ShowsPreview="False"
+                          Focusable="False" FocusVisualStyle="{x:Null}"
+                          ToolTip="{loc:Tr Freq.VertSplitterTip}" />
+
+            <!-- Tier 3: Focused Mixer Joint Analysis Workspace (4 Left Views + 3 Right Data Panels) -->
+            <Grid Grid.Row="2">
+                <!-- Inline placeholder when all existing mixers are bypassed -->
+                <Border x:Name="AllBypassedPanel" Style="{StaticResource GlassPanel}" Padding="24" Visibility="Collapsed">
+                    <TextBlock Text="{loc:Tr Freq.AllBypassedMsg}"
+                               FontSize="13" Foreground="{DynamicResource TextMutedBrush}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </Border>
+
+                <Grid x:Name="AnalysisSplitGrid">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="SpurLeftCol" Width="1.22*" MinWidth="280" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition x:Name="SpurRightCol" Width="*" MinWidth="240" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left 4-View Visual Analysis Panel -->
+                    <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="10" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Row 0: 4 Segmented Left View Tabs + Zoom/Export OR Map Scale Toggle -->
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel x:Name="SpurChartActionHost" Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="6,0,0,0">
+                                    <Button x:Name="ResetZoomBtn" Content="{loc:Tr Freq.ResetZoom}" Padding="8,0"
+                                            Style="{StaticResource CompactPillButton}" Visibility="Collapsed" Click="ResetZoom_Click" Margin="0,0,5,0"
+                                            ToolTip="{loc:Tr Freq.ResetZoomTip}" />
+                                    <Button x:Name="ExportSpurChartBtn" Content="{loc:Tr Top.ExportBtn}" Style="{StaticResource CompactPillButton}" Click="ExportSpurChart_Click"
+                                            ToolTip="{loc:Tr Freq.ExportChartTip}" />
+                                </StackPanel>
+
+                                <Border x:Name="MapScaleHost" DockPanel.Dock="Right" Style="{StaticResource SegmentedHost}"
+                                        VerticalAlignment="Center" Visibility="Collapsed" Margin="6,0,0,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="MapScaleAutoBtn" Content="{loc:Tr Freq.MapScaleAuto}" Style="{StaticResource SegmentedBtnActive}"
+                                                Click="MapScaleAuto_Click"
+                                                ToolTip="{loc:Tr Freq.MapScaleAutoTip}" />
+                                        <Button x:Name="MapScaleGlobalBtn" Content="{loc:Tr Freq.MapScaleGlobal}" Style="{StaticResource SegmentedBtn}"
+                                                Click="MapScaleGlobal_Click"
+                                                ToolTip="{loc:Tr Freq.MapScaleGlobalTip}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="TabSpectrumBtn" Content="{loc:Tr Freq.Tab.Spectrum}" Style="{StaticResource SegmentedBtnActive}" Click="TabSpectrum_Click" />
+                                        <Button x:Name="TabSpurLinesBtn" Content="{loc:Tr Freq.Tab.SpurLines}" Style="{StaticResource SegmentedBtn}" Click="TabSpurLines_Click" />
+                                        <Button x:Name="TabWhatIfBtn" Content="{loc:Tr Freq.Tab.WhatIf}" Style="{StaticResource SegmentedBtn}" Click="TabWhatIf_Click" />
+                                        <Button x:Name="TabFreqMapBtn" Content="{loc:Tr Freq.Tab.FreqMap}" Style="{StaticResource SegmentedBtn}" Click="TabFreqMap_Click" />
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+
+                            <!-- Row 1: Compact Active-Mixer Analysis Assumptions + Direct LO(dBm) Bar -->
+                            <DockPanel x:Name="SpurSubToolbar" Grid.Row="1" Margin="0,0,0,6" VerticalAlignment="Center" ClipToBounds="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                    <TextBlock Text="LO(dBm):" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                    <TextBox x:Name="LoDriveBox" Style="{StaticResource CompactField}" Width="52" PreviewKeyDown="LoDriveBox_KeyDown" LostKeyboardFocus="LoDriveBox_LostFocus"
+                                             ToolTip="{loc:Tr Freq.LoDriveTip}" />
+                                </StackPanel>
+
+                                <Grid DockPanel.Dock="Left" VerticalAlignment="Center">
+                                    <Button x:Name="AssumptionsBtn" Content="{loc:Tr Freq.AssumptionsBtn}" Style="{StaticResource CompactPillButton}"
+                                            Click="AssumptionsBtn_Click" ToolTip="{loc:Tr Freq.AssumptionsTip}" />
+                                    <Popup x:Name="AssumptionsPopup" PlacementTarget="{Binding ElementName=AssumptionsBtn}"
+                                           Placement="Bottom" VerticalOffset="4" StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
+                                        <Border Style="{StaticResource PopupGlassCard}" Padding="12,10" Width="320">
+                                            <StackPanel>
+                                                <DockPanel Margin="0,0,0,8">
+                                                    <Button DockPanel.Dock="Right" Content="{loc:Tr Freq.SyncChainBtn}" Style="{StaticResource CompactPillButton}"
+                                                            Click="SyncChain_Click" ToolTip="{loc:Tr Freq.SyncChainTip}" />
+                                                    <TextBlock Text="{loc:Tr Freq.AssumptionsTitle}" Style="{StaticResource CardTitle}" />
+                                                </DockPanel>
+                                                <TextBlock x:Name="RfPortLbl" Text="RF Sweep" Style="{StaticResource FieldLabel}" />
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBox x:Name="RfStartBox" Grid.Column="0" Style="{StaticResource CompactField}" PreviewKeyDown="FreqBox_KeyDown" LostKeyboardFocus="FreqBox_LostFocus"
+                                                             ToolTip="{loc:Tr Freq.RfStartTip}" />
+                                                    <TextBlock Grid.Column="1" Text="~" VerticalAlignment="Center" Margin="6,0" Foreground="{DynamicResource TextMutedBrush}" />
+                                                    <TextBox x:Name="RfStopBox" Grid.Column="2" Style="{StaticResource CompactField}" PreviewKeyDown="FreqBox_KeyDown" LostKeyboardFocus="FreqBox_LostFocus"
+                                                             ToolTip="{loc:Tr Freq.RfStopTip}" />
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock x:Name="IfPortLbl" Text="Passband" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox x:Name="IfBwBox" Style="{StaticResource CompactField}" PreviewKeyDown="FreqBox_KeyDown" LostKeyboardFocus="FreqBox_LostFocus"
+                                                                 ToolTip="{loc:Tr Freq.IfBwTip}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="RF (dBm)" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox x:Name="RfPowerBox" Style="{StaticResource CompactField}" PreviewKeyDown="PowerBox_KeyDown" LostKeyboardFocus="PowerBox_LostFocus"
+                                                                 ToolTip="{loc:Tr Freq.RfPowerTip}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock x:Name="PreRejLbl" Text="Preselect (dB)" Style="{StaticResource FieldLabel}" />
+                                                        <TextBox x:Name="PreRejBox" Style="{StaticResource CompactField}" PreviewKeyDown="PowerBox_KeyDown" LostKeyboardFocus="PowerBox_LostFocus"
+                                                                 ToolTip="{loc:Tr Freq.PreRejTip}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+                                    </Popup>
+                                </Grid>
+
+                                <TextBlock x:Name="AssumptionsSummaryText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
+                                           Typography.NumeralAlignment="Tabular" />
+                            </DockPanel>
+
+                            <!-- Row 2: Per-Field Amber Override Strip -->
+                            <Border x:Name="SpurOverrideStrip" Grid.Row="2" Visibility="Collapsed" Margin="0,0,0,6" Padding="8,4"
+                                    CornerRadius="{StaticResource RadiusSm}"
+                                    Background="{DynamicResource WarningSoftBrush}" BorderThickness="1" BorderBrush="{DynamicResource WarningBorderBrush}">
+                                <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                                    <Button DockPanel.Dock="Right" Content="{loc:Tr Freq.RestoreAllBtn}" Style="{StaticResource CompactPillButton}"
+                                            Click="SyncChain_Click" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                    <DockPanel VerticalAlignment="Center" LastChildFill="True">
+                                        <TextBlock DockPanel.Dock="Left" Text="{loc:Tr Freq.OverridePrefix}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource WarningTextBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <WrapPanel x:Name="OverrideChipsPanel" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Row 3: Dedicated WhatIF Range Sub-Bar -->
+                            <Border x:Name="WhatIfRangeBar" Grid.Row="3" Visibility="Collapsed" Margin="0,0,0,6" Padding="8,5"
+                                    CornerRadius="{StaticResource RadiusSm}" Background="{DynamicResource GlassSubtleBrush}"
+                                    BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
+                                <WrapPanel VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,8,1">
+                                        <TextBlock Text="{loc:Tr Freq.WhatIfScanLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <TextBox x:Name="WhatIfStartBox" Style="{StaticResource CompactField}" Width="56" PreviewKeyDown="WhatIfBox_KeyDown" LostKeyboardFocus="WhatIfBox_LostFocus" />
+                                        <TextBlock Text="~" VerticalAlignment="Center" Margin="3,0" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBox x:Name="WhatIfStopBox" Style="{StaticResource CompactField}" Width="58" PreviewKeyDown="WhatIfBox_KeyDown" LostKeyboardFocus="WhatIfBox_LostFocus" />
+                                    </StackPanel>
+                                    <Button x:Name="WhatIfBestWinBtn" Content="{loc:Tr Freq.WhatIfBestWin}" Padding="8,0"
+                                            Style="{StaticResource CompactPillButton}" Visibility="Collapsed"
+                                            Click="WhatIfBestWin_Click" Margin="0,1,0,1" />
+                                </WrapPanel>
+                            </Border>
+
+                            <!-- Row 4: WhatIF Safe Candidate Preview Banner -->
+                            <Border x:Name="WhatIfPreviewBar" Grid.Row="4" Visibility="Collapsed" Margin="0,0,0,6" Padding="10,5" CornerRadius="7"
+                                    Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1">
+                                <DockPanel VerticalAlignment="Center">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Button x:Name="ApplyWhatIfCandBtn" Content="{loc:Tr Freq.ApplyWhatIfBtn}" Style="{StaticResource AccentButton}"
+                                                Click="ApplyWhatIfCandidate_Click" Margin="0,0,5,0" />
+                                        <Button Content="{loc:Tr Common.Cancel}" Style="{StaticResource CompactPillButton}" Click="CancelWhatIfCandidate_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="WhatIfPreviewText" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                                </DockPanel>
+                            </Border>
+
+                            <!-- Row 5: Interactive Spur Chart OR Multi-Stage Frequency Allocation Map -->
+                            <ctrl:RfChartCanvas x:Name="SpurChart" Grid.Row="5" />
+
+                            <Grid x:Name="FreqMapPanel" Grid.Row="5" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <ScrollViewer Grid.Row="0" Padding="4,4,4,4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <ctrl:FreqPlanMapCanvas x:Name="PlanMapCanvas" />
+                                </ScrollViewer>
+                                <Border Grid.Row="1" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="6,5,6,0">
+                                    <WrapPanel VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.InputBand}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource ChartLoBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.Lo}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource DangerBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.LocalImg}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="LegendCascadedGroup" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.CascadedImg}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,12,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.OutputBand}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,1">
+                                            <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource ChartFilterFillBrush}" BorderBrush="{DynamicResource ChartFilterStrokeBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                            <TextBlock Text="{loc:Tr Freq.Legend.PreFilter}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                </Border>
+                            </Grid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Bounded Column Splitter: protects left visual pane from right-pane encroachment -->
+                    <GridSplitter x:Name="SpurSplitSplitter" Grid.Column="1" Width="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                  ResizeDirection="Columns" ResizeBehavior="PreviousAndNext" ShowsPreview="False"
+                                  Background="Transparent" Cursor="SizeWE" Focusable="False" FocusVisualStyle="{x:Null}"
+                                  ToolTip="{loc:Tr Freq.SplitSplitterTip}" />
+
+                    <!-- Right 3-Tab Linked Data Panel: Spur List / m×n Matrix / Cascaded Images & Feedthrough -->
+                    <Border Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="10" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                                    <CheckBox x:Name="ShowOobSpursCheck" Content="{loc:Tr Freq.ShowOob}" FontSize="12" VerticalAlignment="Center"
+                                              Margin="0,0,6,0" Click="ShowOobSpurs_Click"
+                                              ToolTip="{loc:Tr Freq.ShowOobTip}" />
+                                    <Button x:Name="ClearSpurSelBtn" Content="{loc:Tr Freq.ClearSelBtn}" Padding="6,0"
+                                            Style="{StaticResource CompactPillButton}" Visibility="Collapsed" Click="ClearSpurSel_Click"
+                                            ToolTip="{loc:Tr Freq.ClearSelTip}" />
+                                </StackPanel>
+                                <Border Style="{StaticResource SegmentedHost}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="RightTabListBtn" Content="{loc:Tr Freq.RightTab.List}" Style="{StaticResource SegmentedBtnActive}" Click="RightTabList_Click" />
+                                        <Button x:Name="RightTabMatrixBtn" Content="{loc:Tr Freq.RightTab.Matrix}" Style="{StaticResource SegmentedBtn}" Click="RightTabMatrix_Click" />
+                                        <Button x:Name="RightTabImageBtn" Content="{loc:Tr Freq.RightTab.Images}" Style="{StaticResource SegmentedBtn}" Click="RightTabImage_Click" />
+                                    </StackPanel>
+                                </Border>
+                            </DockPanel>
+
+                            <!-- Right Tab 1: Sortable Spur Table -->
+                            <DataGrid x:Name="SpurTable" Grid.Row="1" IsReadOnly="True" CanUserSortColumns="True"
+                                      RowHeight="NaN" MinRowHeight="31" ColumnHeaderHeight="NaN"
+                                      HorizontalScrollBarVisibility="Auto" SelectionChanged="SpurTable_SelectionChanged">
+                                <DataGrid.Resources>
+                                    <Style x:Key="SpurValue" TargetType="TextBlock">
+                                        <Setter Property="TextWrapping" Value="Wrap" />
+                                        <Setter Property="VerticalAlignment" Value="Center" />
+                                        <Setter Property="Padding" Value="0,3" />
+                                    </Style>
+                                </DataGrid.Resources>
+                                <DataGrid.CellStyle>
+                                    <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                                        <Setter Property="Padding" Value="4,0" />
+                                    </Style>
+                                </DataGrid.CellStyle>
+                                <DataGrid.ColumnHeaderStyle>
+                                    <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                        <Setter Property="Padding" Value="4,3" />
+                                        <Setter Property="ContentTemplate">
+                                            <Setter.Value>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </DataGrid.ColumnHeaderStyle>
+                                <DataGrid.RowStyle>
+                                    <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                                        <Setter Property="ToolTip" Value="{Binding DetailTip}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsDesired}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                <Setter Property="FontWeight" Value="Bold" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding VerdictSeverity}" Value="2">
+                                                <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding VerdictSeverity}" Value="1">
+                                                <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+                                            </DataTrigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource SelectedRowBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGrid.RowStyle>
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{loc:Tr Freq.SpurCol.Order}" Binding="{Binding OrderTag}" Width="0.48*" MinWidth="38" FontWeight="Bold" ElementStyle="{StaticResource SpurValue}" />
+                                    <DataGridTextColumn Header="{loc:Tr Freq.SpurCol.Formula}" Binding="{Binding Formula}" Width="1.1*" MinWidth="68" FontWeight="Bold" ElementStyle="{StaticResource SpurValue}" />
+                                    <DataGridTextColumn x:Name="SpurBandColumn" Header="{loc:Tr Freq.SpurCol.Band}" Binding="{Binding Band}" Width="1.2*" MinWidth="68" ElementStyle="{StaticResource SpurValue}" />
+                                    <DataGridTextColumn Header="{loc:Tr Freq.SpurCol.Level}" Binding="{Binding Dbc}" SortMemberPath="LevelDbcVal" Width="0.76*" MinWidth="54" FontWeight="Bold" ElementStyle="{StaticResource SpurValue}" />
+                                    <DataGridTextColumn Header="{loc:Tr Freq.SpurCol.MarginVerdict}" Binding="{Binding MarginVerdict}" SortMemberPath="MarginDbVal" Width="1.4*" MinWidth="76" FontWeight="Bold" ElementStyle="{StaticResource SpurValue}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+
+                            <!-- Right Tab 2: m×n Mixer Spur Matrix -->
+                            <Grid x:Name="SpurMatrixPanel" Grid.Row="1" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" MinHeight="30" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="Auto" MinHeight="30" />
+                                    <RowDefinition Height="6" />
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="5" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="6" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{loc:Tr Freq.Matrix.ModelLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <ComboBox x:Name="SpurPresetCombo" Grid.Column="2" SelectionChanged="SpurPresetCombo_Changed" />
+                                    <Button Grid.Column="4" Content="{loc:Tr Freq.Matrix.ResetDefault}" Style="{StaticResource MiniPillButton}" Click="ResetSpurMatrix_Click" />
+                                </Grid>
+
+                                <WrapPanel Grid.Row="2" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,8,1">
+                                        <TextBlock Text="{loc:Tr Freq.Matrix.ViewLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <ComboBox x:Name="SpurMatrixModeCombo" MinWidth="96" SelectionChanged="SpurMatrixModeCombo_Changed">
+                                            <ComboBoxItem Content="{loc:Tr Freq.Matrix.ViewBase}" />
+                                            <ComboBoxItem Content="{loc:Tr Freq.Matrix.ViewOp}" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,6,1">
+                                        <TextBlock Text="{loc:Tr Freq.Matrix.RefRfLbl}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                        <TextBox x:Name="RefRfBox" Width="46" Padding="3,0" TextAlignment="Center"
+                                                 PreviewKeyDown="RefPowerBox_KeyDown" LostKeyboardFocus="RefPowerBox_LostFocus" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,1">
+                                        <TextBlock Text="LO(dBm):" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                        <TextBox x:Name="RefLoBox" Width="44" Padding="3,0" TextAlignment="Center"
+                                                 PreviewKeyDown="RefPowerBox_KeyDown" LostKeyboardFocus="RefPowerBox_LostFocus" />
+                                    </StackPanel>
+                                </WrapPanel>
+
+                                <Border Grid.Row="4" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                                        <ctrl:SpurMatrixControl x:Name="SpurMatrix" MinWidth="340" CellRowHeight="26" HeaderRowHeight="25" />
+                                    </ScrollViewer>
+                                </Border>
+
+                                <Border x:Name="SpurMatrixLinkBar" Grid.Row="5" Visibility="Collapsed" Margin="0,6,0,0" Padding="8,5"
+                                        Background="{DynamicResource GlassSubtleBrush}"
+                                        BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                                        CornerRadius="{StaticResource RadiusSm}">
+                                    <DockPanel VerticalAlignment="Center">
+                                        <Button x:Name="LocateMatrixCellBtn" DockPanel.Dock="Right" Content="{loc:Tr Freq.Matrix.LocateBtn}"
+                                                Style="{StaticResource MiniPillButton}" Visibility="Collapsed"
+                                                Margin="8,0,0,0" Click="LocateMatrixCellBtn_Click"
+                                                ToolTip="{loc:Tr Freq.Matrix.LocateTip}" />
+                                        <TextBlock x:Name="SpurMatrixLinkText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                   Typography.NumeralAlignment="Tabular" />
+                                    </DockPanel>
+                                </Border>
+
+                                <WrapPanel Grid.Row="6" Margin="0,5,0,0" VerticalAlignment="Center">
+                                    <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegFail}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegWarn}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource SuccessSoftBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegPass}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource DangerBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegInBand}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegOnChart}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <Border Width="8" Height="8" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource HairlineStrongBrush}" BorderThickness="0.5" Margin="0,0,3,0" VerticalAlignment="Center">
+                                        <Polygon Points="0,0 5.5,0 0,5.5" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    </Border>
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegEdited}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                </WrapPanel>
+                            </Grid>
+
+                            <!-- Right Tab 3: Embedded Cascaded Image & Feedthrough Breakdown -->
+                            <views:CascadedImagePage x:Name="CascadedSubPage" Grid.Row="1" EmbeddedMode="True" Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

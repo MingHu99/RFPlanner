@@ -1,0 +1,30 @@
+# .NET / C# / Visual Studio build artifacts
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.tmp
+
+# Runtime user data, local SQLite component library & assets
+library/*.db
+library/*.db-wal
+library/*.db-shm
+library/components.json
+library/assets/
+library/packages/
+config/
+projects/
+exports/
+
+# Release distribution packages (portable & offline installer)
+/dist/
+
+# Temporary test, screenshot scratch & log files
+*.log
+tools/_*
+
+# OS junk
+.DS_Store
+Thumbs.db

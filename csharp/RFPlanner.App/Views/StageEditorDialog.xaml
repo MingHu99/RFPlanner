@@ -1,0 +1,788 @@
+<Window x:Class="RFPlanner.App.Views.StageEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+        xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+        Title="{loc:Tr StgEd.Title}"
+        Width="960" Height="640" MinWidth="760" MaxWidth="1220" MinHeight="520" MaxHeight="840"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="CanResizeWithGrip"
+        FontFamily="Segoe UI, Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.ClearTypeHint="Enabled"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header with Live Vector RF Symbol + Compact Library Picker Trigger -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,12">
+            <DockPanel>
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                    <Button x:Name="OpenLibPickerBtn" Style="{StaticResource ActivePillButton}"
+                            Click="OpenLibPicker_Click" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="Cpu" Size="12.5" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Tr StgEd.PickLib}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <CheckBox x:Name="BypassCheck" Content="{loc:Tr StgEd.Bypass}" VerticalAlignment="Center"
+                              FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Checked="Preview_Changed" Unchecked="Preview_Changed" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusMd}" Padding="6,4" Margin="0,0,12,0">
+                        <ctrl:RfSymbolIcon x:Name="PreviewSymbol" Width="54" Height="36" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="DialogTitleText" Text="S1" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock x:Name="DialogKindText" Text="" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Compact Single-Row Impact Bar (Used in SwitchFilterBank mode so 10-col table gets full body width!) -->
+        <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Border x:Name="ImpactCompactBar" Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,6" Margin="0,0,0,10" Visibility="Collapsed">
+                <DockPanel VerticalAlignment="Center">
+                    <TextBlock DockPanel.Dock="Left" Text="{loc:Tr StgEd.ImpactPrefix}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <WrapPanel x:Name="ImpactCompactPanel" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
+            <!-- 2-Column Body: Scrollable Parameter Form | Right Live Cascade Impact Card (204px) -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="ImpactGapCol" Width="10" />
+                    <ColumnDefinition x:Name="ImpactCol" Width="204" />
+                </Grid.ColumnDefinitions>
+
+            <!-- Scrollable Form -->
+            <ScrollViewer x:Name="EditorFormScroll" Grid.Column="0" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+            <StackPanel>
+                <!-- Section 1: Identity -->
+                <Grid x:Name="SecIdentity" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.2*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="1.05*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="0.9*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="0.85*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{loc:Tr StgEd.Name}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="NameBox" TextChanged="NameOrPart_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{loc:Tr StgEd.Part}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="PartBox" TextChanged="NameOrPart_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr StgEd.Vendor}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="VendorBox" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="{loc:Tr LibEd.Group}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="GroupBox" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Section 2 (Type-Specific Right Below Identity — M5 Pin 2): Mixer Frequency Planner -->
+                <Border x:Name="MixerSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,7">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button x:Name="MixSsbBtn" Content="{loc:Tr StgEd.Mix.Ssb}" Style="{StaticResource CompactPillButton}" Click="MixSsb_Click" Margin="0,0,4,0" />
+                                <Button x:Name="MixDsbBtn" Content="{loc:Tr StgEd.Mix.Dsb}" Style="{StaticResource CompactPillButton}" Click="MixDsb_Click" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Tr StgEd.Mix.Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="8,6" Margin="0,0,0,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="1.45*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MixDiagramInLbl" Text="RF In" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
+                                    <TextBlock x:Name="MixDiagramInVal" Text="10.00 GHz" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="──▶" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0" />
+                                <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MixDiagramFormulaText" Text="IF = LO − RF" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" TextAlignment="Center" />
+                                    <TextBlock x:Name="MixDiagramLoVal" Text="LO 11.20 GHz" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                                <TextBlock Grid.Column="3" Text="──▶" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0" />
+                                <StackPanel Grid.Column="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock x:Name="MixDiagramOutLbl" Text="IF Out" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
+                                    <TextBlock x:Name="MixDiagramOutVal" Text="1.20 GHz" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" TextAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="1.2*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="78" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr StgEd.Mix.Mode}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <ComboBox x:Name="MixerModeCombo" SelectionChanged="MixerModeCombo_Changed">
+                                    <ComboBoxItem Content="{loc:Tr StgEd.Mix.HighLo}" />
+                                    <ComboBoxItem Content="{loc:Tr StgEd.Mix.LowLo}" />
+                                    <ComboBoxItem Content="{loc:Tr StgEd.Mix.UpConv}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr StgEd.Mix.SpurModel}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <ComboBox x:Name="MixerSpurPresetCombo" SelectionChanged="MixerSpurPresetCombo_Changed" />
+                            </StackPanel>
+                            <Button x:Name="EditSpurTableBtn" Grid.Column="4" Style="{StaticResource ActivePillButton}"
+                                    VerticalAlignment="Bottom" Height="28" Padding="8,0" FontSize="12" Click="EditSpurTable_Click">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <ctrl:LucideIcon Icon="Table" Size="12" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
+                                    <TextBlock Text="{loc:Tr StgEd.Mix.SpurTableBtn}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="{loc:Tr StgEd.Mix.LoDrive}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="MixerLoDriveBox" TextChanged="LiveValidateAndImpact_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,7">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="MixerInFreqLbl" Text="RF In (MHz)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="MixerInFreqBox" IsReadOnly="True" Background="{DynamicResource InputReadOnlyBgBrush}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock x:Name="MixerLoLbl" Text="LO (MHz)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="MixerLoBox" TextChanged="MixerLoBox_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock x:Name="MixerTargetIfLbl" Text="IF (MHz)" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                <TextBox x:Name="MixerTargetIfBox" TextChanged="MixerTargetIfBox_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <DockPanel Margin="0,0,0,7">
+                            <TextBlock Text="{loc:Tr StgEd.Mix.QuickIf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <WrapPanel VerticalAlignment="Center">
+                                <Button Content="70M" Style="{StaticResource CompactPillButton}" Tag="70" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="140M" Style="{StaticResource CompactPillButton}" Tag="140" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="300M" Style="{StaticResource CompactPillButton}" Tag="300" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="750M" Style="{StaticResource CompactPillButton}" Tag="750" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="1.2G" Style="{StaticResource CompactPillButton}" Tag="1200" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="2.4G" Style="{StaticResource CompactPillButton}" Tag="2400" Click="QuickIf_Click" Margin="0,0,4,0" />
+                                <Button Content="3.6G" Style="{StaticResource CompactPillButton}" Tag="3600" Click="QuickIf_Click" />
+                            </WrapPanel>
+                        </DockPanel>
+
+                        <CheckBox x:Name="MixerAutoTrackCheck" Content="{loc:Tr StgEd.Mix.TrackLo}"
+                                  FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                  ToolTip="{loc:Tr StgEd.Mix.TrackLoTip}"
+                                  Checked="MixerAutoTrack_Changed" Unchecked="MixerAutoTrack_Changed" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Detailed Filter Specification (Single-Elevation White Panel on Dialog Canvas — ZERO Nested Grey Boxes!) -->
+                <Border x:Name="FilterTypeSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <!-- Row 0: Topology Title + LPF/HPF/BPF/BSF Pills -->
+                        <DockPanel>
+                            <TextBlock x:Name="FilterSectionTitleText" Text="BPF" FontSize="12" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <UniformGrid Columns="4">
+                                <Button x:Name="FtLpfBtn" Content="{loc:Tr LibEd.Flt.Lpf}" Style="{StaticResource MiniPillButton}" Click="FtLpf_Click" Margin="0,0,4,0" />
+                                <Button x:Name="FtHpfBtn" Content="{loc:Tr LibEd.Flt.Hpf}" Style="{StaticResource MiniPillButton}" Click="FtHpf_Click" Margin="0,0,4,0" />
+                                <Button x:Name="FtBpfBtn" Content="{loc:Tr LibEd.Flt.Bpf}" Style="{StaticResource ActivePillButton}" Click="FtBpf_Click" Margin="0,0,4,0" />
+                                <Button x:Name="FtBsfBtn" Content="{loc:Tr LibEd.Flt.Bsf}" Style="{StaticResource MiniPillButton}" Click="FtBsf_Click" />
+                            </UniformGrid>
+                        </DockPanel>
+
+                        <!-- Row 1: Topology-Adaptive Primary Frequency + Default Stopband Rejection + Order -->
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="FilterStartCol" Width="*" />
+                                <ColumnDefinition x:Name="FilterStartGapCol" Width="8" />
+                                <ColumnDefinition x:Name="FilterStopCol" Width="*" />
+                                <ColumnDefinition x:Name="FilterStopGapCol" Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="72" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="FilterStartPanel" Grid.Column="0">
+                                <TextBlock x:Name="FilterStartLbl" Text="{loc:Tr LibEd.FltStart}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="FilterStartBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed" />
+                            </StackPanel>
+                            <StackPanel x:Name="FilterStopPanel" Grid.Column="2">
+                                <TextBlock x:Name="FilterStopLbl" Text="{loc:Tr LibEd.FltStop}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="FilterStopBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock x:Name="FilterRejLbl" Text="{loc:Tr LibEd.FltRej}" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                <TextBox x:Name="FilterRejBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed" ToolTip="{loc:Tr StgEd.Flt.RejTip}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="{loc:Tr LibEd.FltOrder}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <ComboBox x:Name="FilterOrderCombo" SelectionChanged="FilterOrderCombo_Changed" ToolTip="{loc:Tr StgEd.Flt.OrderTip}">
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.2}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.3}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.4}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.5}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.6}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.7}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.8}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.9}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.10}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.11}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.12}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.13}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.14}" />
+                                    <ComboBoxItem Content="{loc:Tr Ed.Order.15}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 2 (BSF Only): Distinct Dual Outer Passband Shoulders -->
+                        <Border x:Name="FilterBsfPassRow" Visibility="Collapsed"
+                                Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}"
+                                BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="8,6" Margin="0,7,0,0">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfLow}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                        <TextBox x:Name="FilterBsfPassLowBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
+                                                 ToolTip="{loc:Tr StgEd.Flt.BsfLowTip}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfHigh}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                        <TextBox x:Name="FilterBsfPassHighBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
+                                                 ToolTip="{loc:Tr StgEd.Flt.BsfHighTip}" />
+                                    </StackPanel>
+                                </Grid>
+                                <TextBlock x:Name="FilterBsfSummaryText" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Row 3: Detailed In-Band Insertion Loss Profile -->
+                        <Grid Margin="0,7,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="1.15*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr StgEd.Flt.Ripple}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="FilterRippleBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
+                                         ToolTip="{loc:Tr StgEd.Flt.RippleTip}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr LibEd.FltEdge}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="FilterEdgeLossBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
+                                         ToolTip="{loc:Tr StgEd.Flt.EdgeTip}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr StgEd.Flt.LossRange}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <Border Height="28" Background="{DynamicResource InputReadOnlyBgBrush}" BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="8,0">
+                                    <TextBlock x:Name="FilterLossSummaryText" Text="2.0 dB" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
+                                               Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 4: Multi-Band Out-of-Band Stopband Rejection Segments -->
+                        <DockPanel Margin="0,8,0,3">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="{loc:Tr StgEd.Flt.AutoGen}" Style="{StaticResource CompactPillButton}"
+                                        Margin="0,0,5,0" Click="AutoGenStopbands_Click"
+                                        ToolTip="{loc:Tr StgEd.Flt.AutoGenTip}" />
+                                <Button Content="{loc:Tr StgEd.Flt.AddBand}" Style="{StaticResource CompactActivePillButton}"
+                                        Click="AddStopband_Click" ToolTip="{loc:Tr StgEd.Flt.AddBandTip}" />
+                            </StackPanel>
+                            <TextBlock x:Name="FilterStopbandListLbl" Text="{loc:Tr StgEd.Flt.StopbandList}" FontSize="12" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <Border x:Name="FilterStopbandsHost" Visibility="Collapsed"
+                                BorderBrush="{DynamicResource HairlineBrush}"
+                                BorderThickness="0,1,0,0" Padding="0,4,0,0" Margin="0,2,0,2">
+                            <ScrollViewer MaxHeight="104" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="FilterStopbandsPanel" />
+                            </ScrollViewer>
+                        </Border>
+
+                        <!-- Row 5: Live Cascade Response Coupling -->
+                        <CheckBox x:Name="FilterApplyOobCheck" Content="{loc:Tr StgEd.Flt.ApplyOob}"
+                                  FontSize="12" Margin="0,6,0,0"
+                                  Checked="FilterOobCheck_Changed" Unchecked="FilterOobCheck_Changed"
+                                  ToolTip="{loc:Tr StgEd.Flt.ApplyOobTip}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Equalizer Positive-Slope Tilt Configuration (only for Equalizer stages) -->
+                <Border x:Name="EqualizerSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock Text="{loc:Tr StgEd.Eq.Slope}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBox x:Name="EqSlopeBox" DockPanel.Dock="Right" Width="62" Text="1.8" TextAlignment="Center" IsUndoEnabled="False"
+                                 TextChanged="LiveValidateAndImpact_Changed"
+                                 Typography.NumeralAlignment="Tabular" Margin="6,0,0,0" ToolTip="{loc:Tr StgEd.Eq.SlopeTip}" />
+                        <UniformGrid Columns="4">
+                            <Button x:Name="EqSlope15Btn" Content="+1.5 dB" Style="{StaticResource MiniPillButton}" Click="EqSlope15_Click" Margin="0,0,4,0" />
+                            <Button x:Name="EqSlope30Btn" Content="+3.0 dB" Style="{StaticResource MiniPillButton}" Click="EqSlope30_Click" Margin="0,0,4,0" />
+                            <Button x:Name="EqSlope45Btn" Content="+4.5 dB" Style="{StaticResource MiniPillButton}" Click="EqSlope45_Click" Margin="0,0,4,0" />
+                            <Button x:Name="EqSlope60Btn" Content="+6.0 dB" Style="{StaticResource MiniPillButton}" Click="EqSlope60_Click" />
+                        </UniformGrid>
+                    </DockPanel>
+                </Border>
+
+                <!-- Directional Coupler Port & Coupling Degree (only for Coupler stages) -->
+                <Border x:Name="CouplerSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="{loc:Tr StgEd.Cpl.Path}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <UniformGrid Columns="2">
+                                <Button x:Name="CplThruBtn" Content="{loc:Tr StgEd.Cpl.Thru}" Style="{StaticResource ActivePillButton}" Click="CplThru_Click" Margin="0,0,4,0" />
+                                <Button x:Name="CplCoupledBtn" Content="{loc:Tr StgEd.Cpl.Coupled}" Style="{StaticResource MiniPillButton}" Click="CplCoupled_Click" />
+                            </UniformGrid>
+                        </DockPanel>
+                        <DockPanel Margin="0,7,0,0">
+                            <TextBlock Text="{loc:Tr StgEd.Cpl.Degree}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <UniformGrid Columns="5">
+                                <Button x:Name="Cpl6Btn" Content="6 dB" Style="{StaticResource MiniPillButton}" Click="Cpl6_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Cpl10Btn" Content="10 dB" Style="{StaticResource ActivePillButton}" Click="Cpl10_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Cpl15Btn" Content="15 dB" Style="{StaticResource MiniPillButton}" Click="Cpl15_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Cpl20Btn" Content="20 dB" Style="{StaticResource MiniPillButton}" Click="Cpl20_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Cpl30Btn" Content="30 dB" Style="{StaticResource MiniPillButton}" Click="Cpl30_Click" />
+                            </UniformGrid>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Coaxial Cable Length × Loss/m Quick Estimator (only for Cable stages) -->
+                <Border x:Name="CableSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="8" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="{loc:Tr StgEd.Cbl.Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{loc:Tr StgEd.Cbl.Len}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox x:Name="CableLenBox" Width="56" Text="0.5" TextAlignment="Center" IsUndoEnabled="False" TextChanged="CableCalcInput_Changed" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="dB/m" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox x:Name="CableAttnBox" Width="56" Text="1.6" TextAlignment="Center" IsUndoEnabled="False" TextChanged="CableCalcInput_Changed" />
+                        </StackPanel>
+                        <Button Grid.Column="6" Content="{loc:Tr StgEd.Cbl.Apply}" Style="{StaticResource CompactActivePillButton}"
+                                Click="CableApplyCalc_Click" ToolTip="{loc:Tr StgEd.Cbl.ApplyTip}" />
+                    </Grid>
+                </Border>
+
+                <!-- Splitter Type Selector (only for Splitter stages) -->
+                <Border x:Name="SplitterTypeSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock Text="{loc:Tr StgEd.Sp.Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <UniformGrid Columns="4">
+                            <Button x:Name="SpWay2Btn" Content="{loc:Tr StgEd.Sp.Way2}" Style="{StaticResource ActivePillButton}" Click="SpWay2_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SpWay3Btn" Content="{loc:Tr StgEd.Sp.Way3}" Style="{StaticResource MiniPillButton}" Click="SpWay3_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SpWay4Btn" Content="{loc:Tr StgEd.Sp.Way4}" Style="{StaticResource MiniPillButton}" Click="SpWay4_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SpWay8Btn" Content="{loc:Tr StgEd.Sp.Way8}" Style="{StaticResource MiniPillButton}" Click="SpWay8_Click" />
+                        </UniformGrid>
+                    </DockPanel>
+                </Border>
+
+                <!-- Switch Type Selector (only for Switch stages) -->
+                <Border x:Name="SwitchTypeSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <DockPanel>
+                        <TextBlock Text="{loc:Tr StgEd.Sw.Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <UniformGrid Columns="4">
+                            <Button x:Name="SwSpstBtn" Content="{loc:Tr StgEd.Sw.Spst}" Style="{StaticResource MiniPillButton}" Click="SwSpst_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SwSpdtBtn" Content="{loc:Tr StgEd.Sw.Spdt}" Style="{StaticResource ActivePillButton}" Click="SwSpdt_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SwSp4tBtn" Content="{loc:Tr StgEd.Sw.Sp4t}" Style="{StaticResource MiniPillButton}" Click="SwSp4t_Click" Margin="0,0,4,0" />
+                            <Button x:Name="SwSp6tBtn" Content="{loc:Tr StgEd.Sw.Sp6t}" Style="{StaticResource MiniPillButton}" Click="SwSp6t_Click" />
+                        </UniformGrid>
+                    </DockPanel>
+                </Border>
+
+                <!-- Attenuator Type & Step Selector (only for Attenuator stages) -->
+                <Border x:Name="AttenuatorTypeSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
+                    <StackPanel>
+                        <DockPanel>
+                            <TextBlock Text="{loc:Tr StgEd.Att.Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <UniformGrid Columns="3">
+                                <Button x:Name="AttDsaBtn" Content="{loc:Tr StgEd.Att.Dsa}" Style="{StaticResource ActivePillButton}" Click="AttDsa_Click" Margin="0,0,4,0" />
+                                <Button x:Name="AttVvaBtn" Content="{loc:Tr StgEd.Att.Vva}" Style="{StaticResource MiniPillButton}" Click="AttVva_Click" Margin="0,0,4,0" />
+                                <Button x:Name="AttFixBtn" Content="{loc:Tr StgEd.Att.Fixed}" Style="{StaticResource MiniPillButton}" Click="AttFix_Click" />
+                            </UniformGrid>
+                        </DockPanel>
+                        <DockPanel x:Name="AttenStepRow" Margin="0,8,0,0">
+                            <TextBlock Text="{loc:Tr StgEd.Att.Step}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBox x:Name="AttenStepBox" DockPanel.Dock="Right" Width="62" Text="1.0" TextAlignment="Center"
+                                     TextChanged="LiveValidateAndImpact_Changed"
+                                     Typography.NumeralAlignment="Tabular" Margin="6,0,0,0" />
+                            <UniformGrid Columns="4">
+                                <Button x:Name="Step025Btn" Content="0.25" Style="{StaticResource MiniPillButton}" Click="Step025_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Step05Btn" Content="0.5" Style="{StaticResource MiniPillButton}" Click="Step05_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Step10Btn" Content="1.0" Style="{StaticResource ActivePillButton}" Click="Step10_Click" Margin="0,0,4,0" />
+                                <Button x:Name="Step20Btn" Content="2.0" Style="{StaticResource MiniPillButton}" Click="Step20_Click" />
+                            </UniformGrid>
+                        </DockPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Multi-Channel Switch Filter Bank Editor (Single-Elevation White Panel — ZERO Nested Grey Boxes!) -->
+                <Border x:Name="FilterBankSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr StgEd.Sfb.Title}" FontSize="12" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="{loc:Tr StgEd.Sfb.P4}" Style="{StaticResource MiniPillButton}" Click="SfbPreset4_Click" Margin="0,0,5,4" ToolTip="{loc:Tr StgEd.Sfb.P4Tip}" />
+                            <Button Content="{loc:Tr StgEd.Sfb.P6}" Style="{StaticResource MiniPillButton}" Click="SfbPreset6_Click" Margin="0,0,5,4" ToolTip="{loc:Tr StgEd.Sfb.P6Tip}" />
+                            <Button Content="{loc:Tr StgEd.Sfb.AddBand}" Style="{StaticResource ActivePillButton}" Click="SfbAddBand_Click" Margin="0,0,5,4" />
+                            <Button Content="{loc:Tr StgEd.Sfb.AddThru}" Style="{StaticResource MiniPillButton}" Click="SfbAddThru_Click" Margin="0,0,0,4" />
+                        </WrapPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <CheckBox x:Name="SfbAutoFreqCheck" Content="{loc:Tr StgEd.Sfb.AutoFreq}" FontSize="12"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,16,0"
+                                      Checked="SfbMode_Changed" Unchecked="SfbMode_Changed" />
+                            <CheckBox x:Name="SfbOobRejCheck" Content="{loc:Tr StgEd.Sfb.OobRej}" FontSize="12"
+                                      Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                      Checked="SfbMode_Changed" Unchecked="SfbMode_Changed" />
+                        </StackPanel>
+
+                        <!-- Proportional Column Headers (Matches BuildSfbChannelRows 1:1 — zero horizontal clipping!) -->
+                        <Grid Margin="2,0,2,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="46" />
+                                <ColumnDefinition Width="30" />
+                                <ColumnDefinition Width="0.95*" MinWidth="54" />
+                                <ColumnDefinition Width="1.15*" MinWidth="68" />
+                                <ColumnDefinition Width="1.0*" MinWidth="58" />
+                                <ColumnDefinition Width="1.0*" MinWidth="58" />
+                                <ColumnDefinition Width="0.82*" MinWidth="46" />
+                                <ColumnDefinition Width="0.72*" MinWidth="42" />
+                                <ColumnDefinition Width="0.82*" MinWidth="48" />
+                                <ColumnDefinition Width="28" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{loc:Tr StgEd.Sfb.Col.Active}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{loc:Tr StgEd.Sfb.Col.En}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Text="{loc:Tr StgEd.Sfb.Col.Name}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="3" Text="{loc:Tr StgEd.Sfb.Col.Type}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="4" Text="{loc:Tr StgEd.Sfb.Col.Start}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="5" Text="{loc:Tr StgEd.Sfb.Col.Stop}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="6" Text="{loc:Tr StgEd.Sfb.Col.Il}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="7" Text="{loc:Tr StgEd.Sfb.Col.Rip}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" ToolTip="{loc:Tr StgEd.Flt.RippleTip}" />
+                            <TextBlock Grid.Column="8" Text="{loc:Tr StgEd.Sfb.Col.Rej}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" />
+                            <TextBlock Grid.Column="9" Text="" FontSize="12" />
+                        </Grid>
+
+                        <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+                            <ScrollViewer MaxHeight="188" VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="SfbChannelsPanel" />
+                            </ScrollViewer>
+                        </Border>
+
+                        <!-- Active Channel Detailed In-Band Roll-Off, Order, BSF Passband Shoulders & Stopband Segments -->
+                        <Border x:Name="SfbActiveDetailCard" Visibility="Collapsed"
+                                BorderBrush="{DynamicResource HairlineBrush}"
+                                BorderThickness="0,1,0,0" Padding="0,8,0,0" Margin="0,6,0,0">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,5">
+                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                        <Button Content="{loc:Tr StgEd.Sfb.AutoStop}" Style="{StaticResource CompactPillButton}"
+                                                Margin="0,0,4,0" Click="SfbAutoStopbands_Click" />
+                                        <Button Content="{loc:Tr StgEd.Sfb.AddStop}" Style="{StaticResource CompactActivePillButton}"
+                                                Click="SfbAddStopband_Click" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="SfbDetailHeaderText" Text="{loc:Tr StgEd.Sfb.DetailTitle}" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="74" />
+                                        <ColumnDefinition x:Name="SfbBsfGapCol" Width="0" />
+                                        <ColumnDefinition x:Name="SfbBsfLowCol" Width="0" />
+                                        <ColumnDefinition x:Name="SfbBsfMidGapCol" Width="0" />
+                                        <ColumnDefinition x:Name="SfbBsfHighCol" Width="0" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{loc:Tr LibEd.FltEdge}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                        <TextBox x:Name="SfbActiveEdgeBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveEdge_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr LibEd.FltOrder}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                        <ComboBox x:Name="SfbActiveOrderCombo" Height="24" FontSize="12" SelectionChanged="SfbActiveOrder_Changed">
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.2}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.3}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.4}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.5}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.6}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.7}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.8}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.9}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.10}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.11}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.12}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.13}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.14}" />
+                                            <ComboBoxItem Content="{loc:Tr Ed.Order.15}" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SfbActiveBsfLowPanel" Grid.Column="4" Visibility="Collapsed">
+                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfLow}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
+                                        <TextBox x:Name="SfbActiveBsfLowBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveBsfEdge_Changed" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="SfbActiveBsfHighPanel" Grid.Column="6" Visibility="Collapsed">
+                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfHigh}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
+                                        <TextBox x:Name="SfbActiveBsfHighBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveBsfEdge_Changed" />
+                                    </StackPanel>
+                                </Grid>
+                                <Border x:Name="SfbActiveStopbandsHost" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="0,1,0,0" Padding="0,5,0,0" Margin="0,6,0,0">
+                                    <ScrollViewer MaxHeight="84" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="SfbActiveStopbandsPanel" />
+                                    </ScrollViewer>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Section 3: Gain & NF -->
+                <Grid x:Name="SecRfCore" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="GainLbl" Text="{loc:Tr LibEd.Gain}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="GainBox" TextChanged="GainBox_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="NfLbl" Text="{loc:Tr LibEd.Nf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="NfBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Nonlinear Reference Toggle + IP3 / IP2 / P1dB -->
+                <DockPanel Margin="0,2,0,4">
+                    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                        <Button x:Name="RefOutBtn" Content="{loc:Tr StgEd.Lin.RefOut}" Style="{StaticResource ActivePillButton}" Height="24" Padding="8,0" FontSize="12" Click="RefOut_Click" Margin="0,0,4,0" />
+                        <Button x:Name="RefInBtn" Content="{loc:Tr StgEd.Lin.RefIn}" Style="{StaticResource MiniPillButton}" Height="24" Padding="8,0" FontSize="12" Click="RefIn_Click" />
+                    </StackPanel>
+                    <TextBlock Text="{loc:Tr StgEd.Lin.Title}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" ToolTip="{loc:Tr StgEd.Lin.Tip}" />
+                </DockPanel>
+
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="Ip3Lbl" Text="OIP3 (dBm)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="Oip3Box" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock x:Name="Ip2Lbl" Text="OIP2 (dBm)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="Oip2Box" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock x:Name="P1Lbl" Text="OP1dB (dBm)" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="Op1Box" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Section 4: Model Source & Measured S2P Binding + Frequency Coverage Check (matches Left Nav #4!) -->
+                <Border x:Name="SecS2p" Style="{StaticResource GlassPanel}" Padding="10,8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <DockPanel VerticalAlignment="Center">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button Content="{loc:Tr StgEd.S2p.Bind}" Style="{StaticResource CompactPillButton}" Click="BindStageS2p_Click" Margin="0,0,4,0"
+                                        ToolTip="{loc:Tr StgEd.S2p.BindTip}" />
+                                <Button x:Name="ClearStageS2pBtn" Content="{loc:Tr StgEd.S2p.Clear}" Style="{StaticResource CompactPillButton}" Click="ClearStageS2p_Click" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="S2P: " FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="StageS2pStatusText" Text="{loc:Tr StgEd.S2p.Unbound}" FontSize="12" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                            </StackPanel>
+                        </DockPanel>
+                        <TextBlock x:Name="StageS2pCoverageText" FontSize="12" Margin="0,4,0,0" Visibility="Collapsed" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Section 5: VSWR + Tolerances (matches Left Nav #5!) -->
+                <Grid x:Name="SecSwap" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="VSWR In" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="VswrInBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="VSWR Out" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="VswrOutBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="{loc:Tr StgEd.Tol.Gain}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="GainTolBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="{loc:Tr StgEd.Tol.Nf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="NfTolBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="8">
+                        <TextBlock Text="±OIP3" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="Oip3TolBox" TextChanged="LiveValidateAndImpact_Changed" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Power Handling & SWaP-C (Max Pin / DC Supply / Unit Cost) -->
+                <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="DcVoltGapCol" Width="8" />
+                        <ColumnDefinition x:Name="DcVoltCol" Width="*" />
+                        <ColumnDefinition x:Name="DcCurrGapCol" Width="8" />
+                        <ColumnDefinition x:Name="DcCurrCol" Width="*" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock x:Name="MaxPinLbl" Text="{loc:Tr LibEd.MaxPin}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="MaxPinBox" TextChanged="LiveValidateAndImpact_Changed" ToolTip="{loc:Tr StgEd.MaxPinTip}" />
+                    </StackPanel>
+                    <StackPanel x:Name="DcVoltPanel" Grid.Column="2">
+                        <TextBlock Text="{loc:Tr LibEd.Vdc}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="DcVoltBox" TextChanged="LiveValidateAndImpact_Changed" ToolTip="{loc:Tr StgEd.VdcTip}" />
+                    </StackPanel>
+                    <StackPanel x:Name="DcCurrPanel" Grid.Column="4">
+                        <TextBlock Text="{loc:Tr LibEd.Idc}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="DcCurrBox" TextChanged="LiveValidateAndImpact_Changed" ToolTip="{loc:Tr StgEd.IdcTip}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="6">
+                        <TextBlock Text="{loc:Tr LibEd.UnitCost}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                        <TextBox x:Name="UnitCostBox" TextChanged="LiveValidateAndImpact_Changed" ToolTip="{loc:Tr StgEd.CostTip}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Per-State Delta Override (shown only when editing a non-nominal Operating State) -->
+                <Border x:Name="StateDeltaSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,8">
+                    <StackPanel>
+                        <TextBlock x:Name="StateDeltaTitle" Text="{loc:Tr StgEd.StateDeltaTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="10" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr StgEd.StateDeltaGain}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="StateDeltaGainBox" TextChanged="LiveValidateAndImpact_Changed" />
+                            </StackPanel>
+                            <StackPanel x:Name="StateDeltaNfCol" Grid.Column="2">
+                                <TextBlock Text="{loc:Tr StgEd.StateDeltaNf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="StateDeltaNfBox" TextChanged="LiveValidateAndImpact_Changed" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+            </ScrollViewer>
+
+            <!-- Right Side Panel: Live Cascade Impact Comparison Card -->
+            <Border x:Name="ImpactSideBorder" Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="11,10" VerticalAlignment="Stretch">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr StgEd.ImpactTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,8" />
+                        <StackPanel x:Name="ImpactSidePanel" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            </Grid>
+        </Grid>
+
+        <!-- Footer: Validation/Clamp Alert + Action Buttons -->
+        <StackPanel Grid.Row="2" Margin="0,10,0,0">
+            <Border x:Name="ValidationBanner" Visibility="Collapsed" Margin="0,0,0,8" Padding="10,6" CornerRadius="{StaticResource RadiusMd}"
+                    Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1">
+                <TextBlock x:Name="ValidationBannerText" FontSize="12" Foreground="{DynamicResource DangerTextBrush}" TextWrapping="Wrap" />
+            </Border>
+            <DockPanel>
+                <Button x:Name="DeleteStageButton" DockPanel.Dock="Left" Style="{StaticResource DangerButton}" Click="Delete_Click" Padding="10,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ctrl:LucideIcon Icon="Trash" Size="13" StrokeBrush="{DynamicResource DangerButtonFgBrush}" Margin="0,0,5,0" />
+                        <TextBlock Text="{loc:Tr StgEd.DeleteBtn}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="{loc:Tr Common.Cancel}" IsCancel="True" Style="{StaticResource GlassButton}" Width="76" Margin="0,0,8,0" />
+                    <Button x:Name="SaveBtn" Content="{loc:Tr StgEd.SaveBtn}" Style="{StaticResource AccentButton}" MinWidth="92" Padding="12,0" Click="Save_Click" ToolTip="{loc:Tr StgEd.SaveTip}" />
+                </StackPanel>
+            </DockPanel>
+        </StackPanel>
+    </Grid>
+</Window>
