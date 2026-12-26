@@ -168,18 +168,41 @@ When $f_{\text{off}} \le B/2$, the blocker falls inside the signal passband and 
 ## 6. Monte Carlo Tolerance & Sensitivity (`MonteCarloEngine.cs`)
 
 - Runs 100–20,000 deterministic-seed parallel trials perturbing each active stage's Gain, NF, and OIP3 tolerances (Gaussian $3\sigma = \pm\text{tol}$ or Uniform $[-\text{tol}, +\text{tol}]$).
-- Reports Nominal, Mean, Standard Deviation $\sigma$, P5/P50/P95, analytical Worst-Case bounds, $C_{pk}$ (guarded for zero-tolerance/non-finite edges), joint & per-spec Yield %, and one-at-a-time orthogonal stage sensitivity shares normalized to $100\%$.
+- Reports Nominal, Mean, Standard Deviation $\sigma$, P5/P50/P95, analytical Worst-Case bounds, $C_{pk}$ (guarded for zero-tolerance/non-finite edges), joint & per-spec Yield % (including cascaded OP1dB yield), and one-at-a-time orthogonal stage sensitivity shares normalized to $100\%$.
 
 ---
 
-## 7. Model Applicability & Known Limitations
+## 7. Modulation-Aware Link EVM & Quasi-Static Constellation (`EvmEngine.cs`, `EvmEngine.Constellation.cs`)
+
+### 7.1 Six-Source RSS Link EVM Budget
+RFPlanner synthesizes total RMS EVM across six orthogonal quasi-static RF impairment mechanisms plus an optional input-source floor:
+
+$$\text{EVM}_{\text{total}} = \sqrt{\text{EVM}_{\text{src}}^2 + \text{EVM}_{\text{th}}^2 + \text{EVM}_{\text{NL}}^2 + \text{EVM}_{\text{PN}}^2 + \text{EVM}_{\text{spur}}^2 + \text{EVM}_{\text{ripple}}^2}$$
+
+1. **Thermal Noise & Blocker Desense**: $\text{EVM}_{\text{th}} = 10^{-(\text{SNR}_{\text{out}} - \Delta\text{MDS}_{\text{blk}})/20}$.
+2. **Nonlinear Distortion (IM3/NPR + PAPR Clipping + AM-PM)**: combines wideband 3rd-order NPR scaling with a deterministic 64-point Bussgang envelope-power quadrature (whose $99.99\%$ CCDF matches the selected modulation's PAPR) propagated through every active stage's Rapp AM-AM ($p = 2$) / PIN limiter clamping and AM-PM conversion ($\text{°/dB}$), using $\max(\text{EVM}_{\text{IM3}}, \text{EVM}_{\text{clip}})$ to avoid double-counting cubic compression.
+3. **Integrated LO Phase Noise**: analytically integrates every active mixer's SSB phase noise over $[f_{\text{PN,low}}, B/2]$ (with modulation-aware lower offset reflecting carrier-tracking / subcarrier spacing).
+4. **In-Band Mixer Spurs**: power-sums single-stage and cascaded multi-mixer in-band spurs falling inside the final passband.
+5. **Passband Amplitude Ripple & Group Delay**: evaluates RMS $|S_{21}|$ ripple and residual phase deviation from linear-phase regression across the passband, with an optional digital equalizer (EQ) attenuation factor.
+
+### 7.2 Quasi-Static Symbol-Level I/Q Constellation
+To visualize impairment geometry alongside scalar EVM, `EvmEngine.SynthesizeConstellation` generates a deterministic stratified square-QAM symbol set ($M \in \{4, 16, 64, 256, 1024, 4096\}$, normalized to $\mathbb{E}[|s|^2] = 1$) applying:
+- **Single-Carrier (QPSK / 16-QAM SC)**: per-symbol instantaneous Rapp AM-AM corner compression and amplitude-dependent AM-PM spiral rotation.
+- **OFDM (64–4096-QAM)**: Bussgang frequency-domain equivalent nonlinear spread matching Gaussian time-domain envelopes.
+- **LO Phase Noise, Spurs, Ripple & AWGN**: tangential phase jitter $e^{j\Delta\phi}$, constant-envelope random-phase spur rings $r_s e^{j\theta}$, passband dispersion, and isotropic complex Gaussian noise.
+- **Demodulator Complex Gain Normalization**: removes common AGC/carrier rotation via $\hat{g} = \frac{\sum s_k^* y_k}{\sum |s_k|^2}$ and closes the finite-sample RMS EVM to `LinkEvmResult.TotalEvmPct`, reporting estimated MER (dB) and hard-decision SER.
+
+---
+
+## 8. Model Applicability & Known Limitations
 
 RFPlanner is engineered for **system-level RF architecture design, frequency planning, link budgeting, and rapid design-review documentation**. Engineers should keep the following scope boundaries in mind:
 
 | Area | What RFPlanner Models | When to Use Full Circuit / EM Simulators (ADS, AWR, HFSS) |
 |---|---|---|
 | **Cascade Budget vs. S-Parameters** | Cascade Gain/NF/IP3 use matched $50\ \Omega$ scalar parameters (plus optional `.s2p` $|S_{21}|$ and 5-column NF); vector ripple & VSWR mismatch are analyzed separately in the S-Parameter module. | Exact load-pull / source-pull noise-circle interaction ($F_{\min}, \Gamma_{\text{opt}}, R_n$) under severe mismatch. |
-| **Nonlinear Compression** | Single-tone Rapp AM-AM soft compression ($p = 2$) and hard PIN limiter clamping; scalar 2-tone IP3/IP2 cascades. | Multi-tone ACPR/EVM with AM-PM distortion, memory effects, Doherty/DPD PA load modulation, or harmonic balance. |
+| **Nonlinear Compression** | Single-tone Rapp AM-AM soft compression ($p = 2$) and hard PIN limiter clamping; scalar 2-tone IP3/IP2 cascades. | Multi-tone ACPR with dynamic PA memory effects, Doherty/DPD load modulation, or harmonic balance. |
+| **Modulation EVM & Constellation** | System-level quasi-static behavioral EVM budget (6-source RSS, Bussgang PAPR clipping/AM-PM) and deterministic I/Q constellation visualization for architecture trade-offs, PA backoff, and phase-noise bottleneck diagnosis. | Full baseband/RF co-simulation with RRC pulse shaping, digital predistortion (DPD), PA thermal/electrical memory effects, I/Q modulator imbalance, or FEC BER/BLER curves. |
 | **Mixers & Spurs** | Datasheet `m×n` tables and Henderson scaling with scalar RF/LO levels; frequency-converting segments split S-parameter cascades. | Port-to-port LO leakage nonlinear re-mixing, time-varying conversion matrices, or exact mixer impedance pull. |
 | **Filters & SFBs** | Behavioral analytical slopes + custom stopband markers, or measured `.s2p` linear interpolation (extrapolation triggers explicit warnings). | Cavity/microstrip coupling synthesis, waveguide modes, or out-of-band parasitic re-entrant resonances beyond `.s2p` range. |
 | **Reciprocal Mixing** | Analytical integral of LO phase noise across passband with cumulative filter rejection; warns when blocker offset $\le B/2$. | Co-channel / in-band blocker compression, ADC quantization/clock jitter co-simulation, or AGC dynamic attack/release loops. |

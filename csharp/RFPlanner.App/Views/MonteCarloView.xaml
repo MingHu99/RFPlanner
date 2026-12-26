@@ -71,6 +71,10 @@
                             <TextBox x:Name="TgtPoutBox" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
                             <TextBlock Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
                         </StackPanel>
+
+                        <TextBlock Text="OP1dB ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="14,0,4,0" />
+                        <TextBox x:Name="TgtOp1Box" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
+                        <TextBlock Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
                     </StackPanel>
                 </Border>
             </StackPanel>

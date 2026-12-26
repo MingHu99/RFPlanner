@@ -415,6 +415,13 @@ public sealed class ProjectAnalysisSettings
     [JsonPropertyName("pinned_callouts")]
     public List<PinnedCalloutRecord> PinnedCallouts { get; set; } = new();
 
+    [JsonPropertyName("blockers")]
+    public List<BlockerSource>? Blockers { get; set; }
+
+    [JsonPropertyName("modulation_evm")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModulationEvmConfig? ModulationEvm { get; set; }
+
     public ProjectAnalysisSettings Clone() => new()
     {
         SelectedMixerListIdx = SelectedMixerListIdx,
@@ -445,7 +452,9 @@ public sealed class ProjectAnalysisSettings
         PnSelectedLoIdx = PnSelectedLoIdx,
         EnableCascadedImages = EnableCascadedImages,
         McUseTempTargets = McUseTempTargets,
-        PinnedCallouts = PinnedCallouts?.Where(c => c != null).Select(c => c.Clone()).ToList() ?? new List<PinnedCalloutRecord>()
+        PinnedCallouts = PinnedCallouts?.Where(c => c != null).Select(c => c.Clone()).ToList() ?? new List<PinnedCalloutRecord>(),
+        Blockers = Blockers?.Where(b => b != null).Select(b => b.Clone()).ToList(),
+        ModulationEvm = ModulationEvm?.Clone()
     };
 }
 

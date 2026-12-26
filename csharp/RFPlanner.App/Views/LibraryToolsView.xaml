@@ -117,6 +117,8 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <StackPanel x:Name="LibRightToolbar" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="MatchActiveStageBtn" Content="{loc:Tr Lib.MatchStageBtn}" Style="{StaticResource CompactPillButton}"
+                                Click="MatchActiveStage_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Lib.MatchStageTip}" />
                         <Button Style="{StaticResource MiniPillButton}" Click="NewEntry_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Lib.NewTip}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="Plus" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
@@ -235,6 +237,7 @@
                                 Padding="12,0">
                             <DockPanel VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button x:Name="QuickReplaceBtn" Content="{loc:Tr Lib.QuickReplace}" MinWidth="78" Style="{StaticResource AccentButton}" Margin="0,0,6,0" Click="DrawerReplaceStage_Click" />
                                     <Button x:Name="QuickPdfBtn" Content="{loc:Tr Lib.QuickPdf}" MinWidth="78" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenPdf_Click" />
                                     <Button x:Name="QuickS2pBtn" Content="{loc:Tr Lib.QuickS2p}" MinWidth="82" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenS2p_Click" />
                                     <Button x:Name="ToggleDrawerBtn" Content="{loc:Tr Lib.ToggleDrawerOpen}" MinWidth="92" Style="{StaticResource MiniPillButton}" Margin="0,0,8,0" Click="ToggleDrawer_Click" />
@@ -295,13 +298,17 @@
                                     </StackPanel>
                                 </Border>
 
-                                <!-- S2P Model Files -->
+                                <!-- S2P Model Files + Mini S21/S11 Curve Preview -->
                                 <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,10">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,6">
                                             <Button Content="{loc:Tr Lib.Drawer.BindS2p}" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}" Click="BindS2p_Click" />
                                             <TextBlock Text="{loc:Tr Lib.Drawer.S2pTitle}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                                         </DockPanel>
+                                        <StackPanel x:Name="DrawerS2pPreviewHost" Visibility="Collapsed" Margin="0,0,0,7">
+                                            <ctrl:S2pMiniPreviewCanvas x:Name="DrawerS2pPreview" Height="124" />
+                                            <TextBlock x:Name="DrawerS2pPreviewMeta" FontSize="11" Margin="2,4,2,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                                        </StackPanel>
                                         <StackPanel x:Name="DrawerS2pList" />
                                     </StackPanel>
                                 </Border>
@@ -383,18 +390,23 @@
                 </Popup>
 
                 <Popup x:Name="FreqFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
-                    <Border Style="{StaticResource PopupGlassCard}" Width="168">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="188">
                         <StackPanel>
                             <Button Content="{loc:Tr Lib.Pop.FreqAll}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqAll_Click" />
                             <Button Content="{loc:Tr Lib.Pop.FreqLow}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqLowIf_Click" />
                             <Button Content="{loc:Tr Lib.Pop.FreqWide}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqWide_Click" />
                             <Button Content="{loc:Tr Lib.Pop.FreqHigh}" Style="{StaticResource PopupMenuItemBtn}" Click="FreqHigh_Click" />
+                            <Separator Margin="4,4" />
+                            <DockPanel Margin="4,2,4,2">
+                                <Button Content="{loc:Tr Lib.Pop.CustomApply}" DockPanel.Dock="Right" Style="{StaticResource CompactActivePillButton}" Margin="4,0,0,0" Click="ApplyCustomFreqCover_Click" />
+                                <TextBox x:Name="CustomFreqCoverBox" Style="{StaticResource CompactField}" ToolTip="{loc:Tr Lib.Pop.FreqAtPh}" PreviewKeyDown="CustomFreqCoverBox_KeyDown" />
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </Popup>
 
                 <Popup x:Name="GainFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
-                    <Border Style="{StaticResource PopupGlassCard}" Width="162">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="184">
                         <StackPanel>
                             <Button Content="{loc:Tr Lib.Pop.GainDesc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortGainDesc_Click" />
                             <Button Content="{loc:Tr Lib.Pop.GainAsc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortGainAsc_Click" />
@@ -403,12 +415,17 @@
                             <Button Content="{loc:Tr Lib.Pop.GainActive}" Style="{StaticResource PopupMenuItemBtn}" Click="GainActive_Click" />
                             <Button Content="{loc:Tr Lib.Pop.GainPassive}" Style="{StaticResource PopupMenuItemBtn}" Click="GainPassive_Click" />
                             <Button Content="{loc:Tr Lib.Pop.GainAll}" Style="{StaticResource PopupMenuItemBtn}" Click="GainAll_Click" />
+                            <Separator Margin="4,4" />
+                            <DockPanel Margin="4,2,4,2">
+                                <Button Content="{loc:Tr Lib.Pop.CustomApply}" DockPanel.Dock="Right" Style="{StaticResource CompactActivePillButton}" Margin="4,0,0,0" Click="ApplyCustomMinGain_Click" />
+                                <TextBox x:Name="CustomMinGainBox" Style="{StaticResource CompactField}" ToolTip="{loc:Tr Lib.Pop.MinGainPh}" PreviewKeyDown="CustomMinGainBox_KeyDown" />
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </Popup>
 
                 <Popup x:Name="NfFilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
-                    <Border Style="{StaticResource PopupGlassCard}" Width="158">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="180">
                         <StackPanel>
                             <Button Content="{loc:Tr Lib.Pop.NfAsc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortNfAsc_Click" />
                             <Button Content="{loc:Tr Lib.Pop.NfDesc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortNfDesc_Click" />
@@ -416,18 +433,28 @@
                             <Button Content="NF ≤ 2.5 dB" Style="{StaticResource PopupMenuItemBtn}" Click="NfLe25_Click" />
                             <Button Content="NF ≤ 5.0 dB" Style="{StaticResource PopupMenuItemBtn}" Click="NfLe50_Click" />
                             <Button Content="{loc:Tr Lib.Pop.NfAll}" Style="{StaticResource PopupMenuItemBtn}" Click="NfAll_Click" />
+                            <Separator Margin="4,4" />
+                            <DockPanel Margin="4,2,4,2">
+                                <Button Content="{loc:Tr Lib.Pop.CustomApply}" DockPanel.Dock="Right" Style="{StaticResource CompactActivePillButton}" Margin="4,0,0,0" Click="ApplyCustomMaxNf_Click" />
+                                <TextBox x:Name="CustomMaxNfBox" Style="{StaticResource CompactField}" ToolTip="{loc:Tr Lib.Pop.MaxNfPh}" PreviewKeyDown="CustomMaxNfBox_KeyDown" />
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </Popup>
 
                 <Popup x:Name="Oip3FilterPopup" StaysOpen="False" Placement="Bottom" AllowsTransparency="True" PopupAnimation="Fade">
-                    <Border Style="{StaticResource PopupGlassCard}" Width="158">
+                    <Border Style="{StaticResource PopupGlassCard}" Width="180">
                         <StackPanel>
                             <Button Content="{loc:Tr Lib.Pop.Oip3Desc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortOip3Desc_Click" />
                             <Button Content="{loc:Tr Lib.Pop.Oip3Asc}" Style="{StaticResource PopupMenuItemBtn}" Click="SortOip3Asc_Click" />
                             <Separator Margin="4,4" />
                             <Button Content="OIP3 ≥ 30 dBm" Style="{StaticResource PopupMenuItemBtn}" Click="Oip3Ge30_Click" />
                             <Button Content="{loc:Tr Lib.Pop.Oip3All}" Style="{StaticResource PopupMenuItemBtn}" Click="Oip3All_Click" />
+                            <Separator Margin="4,4" />
+                            <DockPanel Margin="4,2,4,2">
+                                <Button Content="{loc:Tr Lib.Pop.CustomApply}" DockPanel.Dock="Right" Style="{StaticResource CompactActivePillButton}" Margin="4,0,0,0" Click="ApplyCustomMinOip3_Click" />
+                                <TextBox x:Name="CustomMinOip3Box" Style="{StaticResource CompactField}" ToolTip="{loc:Tr Lib.Pop.MinOip3Ph}" PreviewKeyDown="CustomMinOip3Box_KeyDown" />
+                            </DockPanel>
                         </StackPanel>
                     </Border>
                 </Popup>

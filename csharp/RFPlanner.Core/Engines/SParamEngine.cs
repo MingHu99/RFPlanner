@@ -309,7 +309,7 @@ public static partial class SParamEngine
                 && ts.Points.Count > 0)
             {
                 var pt = ts.SampleAt(freqMhz);
-                return (Math.Min(pt.S11.Magnitude, 0.99), Math.Min(pt.S22.Magnitude, 0.99));
+                return (Math.Min(pt.S11.Magnitude, 0.999), Math.Min(pt.S22.Magnitude, 0.999));
             }
 
             if (st.Kind == StageKind.SwitchFilterBank && st.FilterBank != null)
@@ -598,8 +598,8 @@ public static partial class SParamEngine
             double s21Db = S2pPoint.ComplexDb(pt.S21);
             double s11Db = S2pPoint.ComplexDb(pt.S11);
             double s22Db = S2pPoint.ComplexDb(pt.S22);
-            double gIn = Math.Min(pt.S11.Magnitude, 0.99);
-            double gOut = Math.Min(pt.S22.Magnitude, 0.99);
+            double gIn = Math.Min(pt.S11.Magnitude, 0.999);
+            double gOut = Math.Min(pt.S22.Magnitude, 0.999);
             double vswrIn = (1.0 + gIn) / Math.Max(1.0 - gIn, 1e-4);
             double vswrOut = (1.0 + gOut) / Math.Max(1.0 - gOut, 1e-4);
             double mu = ComputeStabilityMu(pt);
@@ -741,8 +741,8 @@ public static partial class SParamEngine
             double ms21 = S2pPoint.ComplexDb(mPt.S21);
             double ms11 = S2pPoint.ComplexDb(mPt.S11);
             double ms22 = S2pPoint.ComplexDb(mPt.S22);
-            double mgIn = Math.Min(mPt.S11.Magnitude, 0.99);
-            double mgOut = Math.Min(mPt.S22.Magnitude, 0.99);
+            double mgIn = Math.Min(mPt.S11.Magnitude, 0.999);
+            double mgOut = Math.Min(mPt.S22.Magnitude, 0.999);
             double mvIn = (1.0 + mgIn) / Math.Max(1.0 - mgIn, 1e-4);
             double mvOut = (1.0 + mgOut) / Math.Max(1.0 - mgOut, 1e-4);
             double mMu = ComputeStabilityMu(mPt);

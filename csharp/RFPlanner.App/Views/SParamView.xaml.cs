@@ -29,16 +29,21 @@ public partial class SParamView : UserControl
     private bool _userRailOverride;
     private bool _sweepStartDirty;
     private bool _sweepStopDirty;
+    private readonly System.Windows.Threading.DispatcherTimer _sweepDebounceTimer;
 
     public SParamView(AppController app, bool initialRefresh = true)
     {
         _app = app;
         InitializeComponent();
+        _sweepDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _sweepDebounceTimer.Tick += (_, _) => { _sweepDebounceTimer.Stop(); Refresh(); };
         SParamCurveSelector.SelectionChanged += () => Refresh();
         _app.RegisterChartCalloutSync("sparam", () => SParamChart.ExportPinnedCallouts("sparam"), SParamChart.ImportPinnedCallouts);
         SParamChart.PinnedCalloutsChanged += _app.NotifyChartCalloutsMutated;
         SweepStartBox.LostKeyboardFocus += SweepRange_LostFocus;
         SweepStopBox.LostKeyboardFocus += SweepRange_LostFocus;
+        SweepStartBox.PreviewKeyDown += SweepRange_KeyDown;
+        SweepStopBox.PreviewKeyDown += SweepRange_KeyDown;
         SizeChanged += (_, _) => ApplyResponsiveRail();
         _syncing = false;
         if (initialRefresh) Refresh();
@@ -670,7 +675,26 @@ public partial class SParamView : UserControl
         if (changed)
         {
             _app.MarkAnalysisSettingsChanged();
+            if ((s as TextBox)?.IsKeyboardFocused == true)
+            {
+                _sweepDebounceTimer.Stop();
+                _sweepDebounceTimer.Start();
+            }
+            else
+            {
+                _sweepDebounceTimer.Stop();
+                Refresh();
+            }
+        }
+    }
+
+    private void SweepRange_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter)
+        {
+            _sweepDebounceTimer.Stop();
             Refresh();
+            e.Handled = true;
         }
     }
 
@@ -680,6 +704,8 @@ public partial class SParamView : UserControl
         if (ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, SweepStartBox)
             || ReferenceEquals(System.Windows.Input.Keyboard.FocusedElement, SweepStopBox))
             return;
+        bool hadPending = _sweepDebounceTimer.IsEnabled;
+        _sweepDebounceTimer.Stop();
         _sweepStartDirty = false;
         _sweepStopDirty = false;
         _syncing = true;
@@ -688,5 +714,6 @@ public partial class SParamView : UserControl
         SweepStartBox.Tag = null;
         SweepStopBox.Tag = null;
         _syncing = false;
+        if (hadPending) Refresh();
     }
 }

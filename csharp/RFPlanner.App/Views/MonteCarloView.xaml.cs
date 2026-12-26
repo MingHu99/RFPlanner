@@ -59,6 +59,7 @@ public partial class MonteCarloView : UserControl
             _app.McConfig.TargetMinIip3Dbm = _app.Project.Config.TargetMinIip3Dbm;
             _app.McConfig.TargetMinOip3Dbm = _app.Project.Config.TargetMinOip3Dbm;
             _app.McConfig.TargetMinPoutDbm = _app.Project.Config.TargetMinPoutDbm;
+            _app.McConfig.TargetMinOp1dbDbm = _app.Project.Config.TargetMinOp1dbDbm;
         }
 
         UpdateStalePill();
@@ -85,6 +86,7 @@ public partial class MonteCarloView : UserControl
         double? ip3CfgTarget = isTx ? _app.McConfig.TargetMinOip3Dbm : _app.McConfig.TargetMinIip3Dbm;
         SetIfDiff(TgtIip3Box, ip3CfgTarget?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
         SetIfDiff(TgtPoutBox, _app.McConfig.TargetMinPoutDbm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
+        SetIfDiff(TgtOp1Box, _app.McConfig.TargetMinOp1dbDbm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
         SetIfDiff(McSeedBox, _app.McConfig.Seed.ToString(CultureInfo.InvariantCulture));
         _syncing = false;
 
@@ -138,6 +140,10 @@ public partial class MonteCarloView : UserControl
                         : Pick($"{ip3Name} 空链路", $"{ip3Name} Empty"));
         if (mc.TargetMinPoutDbm.HasValue)
             subParts.Add($"Pout {mc.PoutYieldPct:F0}%");
+        if (mc.TargetMinOp1dbDbm.HasValue)
+            subParts.Add(mc.HasIncompleteOp1db
+                ? Pick($"OP1dB {mc.Op1dbYieldPct:F0}% (缺OP1dB)", $"OP1dB {mc.Op1dbYieldPct:F0}% (No OP1dB)")
+                : $"OP1dB {mc.Op1dbYieldPct:F0}%");
         McYieldSub.Text = string.Join(" · ", subParts);
         string gainTipText = snapMinGain.HasValue ? $"{mc.GainYieldPct:F1}%" : Pick("不限（未设门限）", "No limit");
         string nfTipText = snapMaxNf.HasValue ? $"{mc.NfYieldPct:F1}%" : Pick("不限（未设门限）", "No limit");
@@ -153,9 +159,14 @@ public partial class MonteCarloView : UserControl
         string poutTipLine = mc.TargetMinPoutDbm.HasValue
             ? Pick($"\n• 输出功率达标率：{mc.PoutYieldPct:F1}%", $"\n• Pout Yield: {mc.PoutYieldPct:F1}%")
             : "";
+        string op1TipLine = mc.TargetMinOp1dbDbm.HasValue
+            ? (mc.HasIncompleteOp1db
+                ? Pick($"\n• OP1dB 达标率：{mc.Op1dbYieldPct:F1}%（存在未填 OP1dB 的有源/限幅级）", $"\n• OP1dB Yield: {mc.Op1dbYieldPct:F1}% (some active/limiter stages missing OP1dB)")
+                : Pick($"\n• OP1dB 达标率：{mc.Op1dbYieldPct:F1}%", $"\n• OP1dB Yield: {mc.Op1dbYieldPct:F1}%"))
+            : "";
         string yieldTip = Pick(
-            $"联合良率 {mc.YieldPct:F2}%（{mc.PassCount}/{mc.Iterations} 次达标，耗时 {mc.ElapsedMs:F0} ms）\n• 增益达标率：{gainTipText}\n• 噪声系数达标率：{nfTipText}\n• {ip3Name} 达标率：{ip3TipText}{poutTipLine}",
-            $"Joint Yield {mc.YieldPct:F2}% ({mc.PassCount}/{mc.Iterations} passed in {mc.ElapsedMs:F0} ms)\n• Gain Yield: {gainTipText}\n• NF Yield: {nfTipText}\n• {ip3Name} Yield: {ip3TipText}{poutTipLine}");
+            $"联合良率 {mc.YieldPct:F2}%（{mc.PassCount}/{mc.Iterations} 次达标，耗时 {mc.ElapsedMs:F0} ms）\n• 增益达标率：{gainTipText}\n• 噪声系数达标率：{nfTipText}\n• {ip3Name} 达标率：{ip3TipText}{poutTipLine}{op1TipLine}",
+            $"Joint Yield {mc.YieldPct:F2}% ({mc.PassCount}/{mc.Iterations} passed in {mc.ElapsedMs:F0} ms)\n• Gain Yield: {gainTipText}\n• NF Yield: {nfTipText}\n• {ip3Name} Yield: {ip3TipText}{poutTipLine}{op1TipLine}");
         McYieldVal.ToolTip = yieldTip;
         McYieldSub.ToolTip = yieldTip;
 
@@ -316,6 +327,7 @@ public partial class MonteCarloView : UserControl
             _app.McConfig.TargetMinIip3Dbm = _app.Project.Config.TargetMinIip3Dbm;
             _app.McConfig.TargetMinOip3Dbm = _app.Project.Config.TargetMinOip3Dbm;
             _app.McConfig.TargetMinPoutDbm = _app.Project.Config.TargetMinPoutDbm;
+            _app.McConfig.TargetMinOp1dbDbm = _app.Project.Config.TargetMinOp1dbDbm;
             _app.McDirty = true;
         }
         _app.MarkAnalysisSettingsChanged();
@@ -343,6 +355,7 @@ public partial class MonteCarloView : UserControl
         var (okI, iVal) = ParseOpt(TgtIip3Box, -150.0, 150.0);
         bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
         var (okP, pVal) = isTx ? ParseOpt(TgtPoutBox, -150.0, 150.0) : (true, (double?)null);
+        var (okOp1, op1Val) = ParseOpt(TgtOp1Box, -150.0, 150.0);
         if (!isTx) TgtPoutBox.Tag = null;
 
         // P0-09: Only update temporary MC targets; NEVER silently overwrite global Project.Config.Target*!
@@ -356,6 +369,7 @@ public partial class MonteCarloView : UserControl
             else if (!isTx && _app.McConfig.TargetMinIip3Dbm != iVal) { _app.McConfig.TargetMinIip3Dbm = iVal; changed = true; }
         }
         if (isTx && okP && _app.McConfig.TargetMinPoutDbm != pVal) { _app.McConfig.TargetMinPoutDbm = pVal; changed = true; }
+        if (okOp1 && _app.McConfig.TargetMinOp1dbDbm != op1Val) { _app.McConfig.TargetMinOp1dbDbm = op1Val; changed = true; }
         if (changed)
         {
             _app.McDirty = true;

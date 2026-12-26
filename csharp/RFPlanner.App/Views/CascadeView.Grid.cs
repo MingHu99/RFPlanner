@@ -29,7 +29,8 @@ public partial class CascadeView
         private string _idxLabel = "", _nameAndPart = "", _group = "", _gain = "", _nf = "";
         private string _cumGain = "", _cumNf = "", _cumIip3 = "", _cumIip2 = "", _cumOp1 = "";
         private string _pin = "", _pout = "", _backoff = "", _freqIn = "", _freqOut = "";
-        private string _nfPct = "", _nfDb = "", _iip3Pct = "", _stageOip3 = "", _stageOp1 = "", _statusText = "", _reason = "";
+        private string _nfPct = "", _nfDb = "", _iip3Pct = "", _stageOip3 = "", _stageOp1 = "", _statusText = "", _statusTip = "", _reason = "";
+        private int _statusLevel;
         private Visibility _attenTuneVisibility = Visibility.Collapsed;
         private bool _attenTuneEnabled = true;
         private string _attenInputText = "", _attenMinusTip = "", _attenPlusTip = "", _attenBoxTip = "";
@@ -55,6 +56,12 @@ public partial class CascadeView
         public string StageOip3 { get => _stageOip3; set => Set(ref _stageOip3, value); }
         public string StageOp1 { get => _stageOp1; set => Set(ref _stageOp1, value); }
         public string StatusText { get => _statusText; set => Set(ref _statusText, value); }
+        public string StatusTip { get => _statusTip; set => Set(ref _statusTip, value); }
+        public int StatusLevel
+        {
+            get => _statusLevel;
+            set { if (_statusLevel != value) { _statusLevel = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(StatusLevel))); } }
+        }
         public string Reason { get => _reason; set => Set(ref _reason, value); }
 
         // Numeric sort backing properties so DataGrid header clicks sort numerically instead of lexicographically.
@@ -66,6 +73,7 @@ public partial class CascadeView
         public double SortCumNf { get; private set; }
         public double SortCumIip3 { get; private set; }
         public double SortCumIip2 { get; private set; }
+        public double SortCumOp1 { get; private set; }
         public double SortPin { get; private set; }
         public double SortPout { get; private set; }
         public double SortBackoff { get; private set; }
@@ -74,6 +82,7 @@ public partial class CascadeView
         public double SortNfPct { get; private set; }
         public double SortNfDb { get; private set; }
         public double SortIip3Pct { get; private set; }
+        public int SortStatus { get; private set; }
 
         public Visibility AttenTuneVisibility
         {
@@ -131,6 +140,7 @@ public partial class CascadeView
             SortCumNf = s.CumNfDb;
             SortCumIip3 = (isTx ? s.CumOip3Dbm : s.CumIip3Dbm) ?? double.PositiveInfinity;
             SortCumIip2 = (isTx ? s.CumOip2Dbm : s.CumIip2Dbm) ?? double.PositiveInfinity;
+            SortCumOp1 = s.CumOp1dbDbm ?? double.PositiveInfinity;
             SortPin = s.PinDbm;
             SortPout = s.PoutDbm;
             SortBackoff = s.BackoffToP1db ?? double.PositiveInfinity;
@@ -140,11 +150,17 @@ public partial class CascadeView
             SortNfDb = s.NfContributionDb;
             SortIip3Pct = s.Iip3ContributionPct;
             StatusText = ResolveStageStatusLabel(s, shortForm: false);
+            StatusLevel = s.Bypassed ? 1
+                : (s.ArchitectureWarning != null || s.SfbAllDisabled || s.Status == LevelStatus.Overloaded) ? 3
+                : (s.LimiterClamped || s.Status == LevelStatus.NearCompression || s.SfbOutOfBand) ? 2
+                : 0;
+            SortStatus = StatusLevel;
             Reason = s.StatusReason ?? (s.NfContributionPct >= 30.0
                 ? Pick("主导噪声贡献级", "Dominant NF contributor")
                 : s.Iip3ContributionPct >= 30.0
                     ? Pick("主导三阶交调级", "Dominant IMD3 contributor")
                     : Pick("正常", "OK"));
+            StatusTip = string.IsNullOrWhiteSpace(s.StatusReason) ? StatusText : $"{StatusText} · {s.StatusReason}";
 
             bool tunableAtt = s.Kind == StageKind.Attenuator && s.EffectiveAttenuatorType.IsTunable();
             AttenTuneVisibility = tunableAtt ? Visibility.Visible : Visibility.Collapsed;
@@ -170,15 +186,133 @@ public partial class CascadeView
         }
     }
 
-    private DataGrid? ActiveStageGrid => _app.ShowStateCompare
-        ? null
-        : _app.TableMode switch
+    internal static readonly string[] DefaultDetailColumnKeys =
+    [
+        "gain", "nf", "nf_pct", "op1", "oip3", "ip3_pct", "pout"
+    ];
+
+    private sealed record DetailColumnSpec(string Key, DataGridColumn Column, Func<string> Label);
+    private List<DetailColumnSpec> _detailColumns = new();
+    private readonly HashSet<string> _visibleDetailColumnKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    private void InitDetailColumnSelector()
+    {
+        _detailColumns =
+        [
+            new("gain", ColPanGain, () => Pick("增益 G", "Gain (G)")),
+            new("nf", ColPanNf, () => Pick("噪声系数 NF", "Noise Figure (NF)")),
+            new("nf_pct", ColDetNfPct, () => Pick("NF 影响度", "NF Impact %")),
+            new("op1", ColPanStageOp1, () => Pick("输出 P-1 (OP1dB)", "OP1dB")),
+            new("oip3", ColPanOip3, () => Pick("输出三阶截点 OIP3", "OIP3")),
+            new("ip3_pct", ColDetIp3Pct, () => Pick("IP3 影响度", "IP3 Impact %")),
+            new("pout", ColDetPout, () => Pick("输出功率 Pout", "Output Pout")),
+            new("pin", ColDetPin, () => Pick("输入功率 Pin", "Input Pin")),
+            new("p1_margin", ColDetBackoff, () => Pick("P1 裕量", "P1 Margin")),
+            new("cum_gain", ColDetCumGain, () => Pick("级联 ∑G", "Cascade ∑G")),
+            new("cum_nf", ColDetCumNf, () => Pick("级联 ∑NF", "Cascade ∑NF")),
+            new("cum_ip3", ColCumIip3, () => Pick("级联 ∑IP3", "Cascade ∑IP3")),
+            new("cum_ip2", ColCumIip2, () => Pick("级联 ∑IP2", "Cascade ∑IP2")),
+            new("cum_op1", ColDetCumOp1, () => Pick("级联 ∑OP1dB", "Cascade ∑OP1dB")),
+            new("nf_db", ColDetNfDb, () => Pick("NF 恶化 ΔNF", "NF Delta (ΔNF)")),
+            new("freq_in", ColDetFreqIn, () => Pick("输入频率", "Freq In")),
+            new("freq_out", ColDetFreqOut, () => Pick("输出频率", "Freq Out")),
+            new("group", ColDetGroup, () => Pick("分组", "Group")),
+            new("reason", ColDetReason, () => Pick("诊断说明", "Diagnostics"))
+        ];
+
+        _visibleDetailColumnKeys.Clear();
+        var saved = _app.Preferences.CascadeDetailColumns;
+        if (saved != null && saved.Count > 0)
         {
-            TableViewMode.Panoramic or TableViewMode.CoreCascade => GridPanoramic,
-            TableViewMode.MarginAndFreq => GridMargin,
-            TableViewMode.Bottleneck => GridBottleneck,
-            _ => null
-        };
+            foreach (var k in saved)
+            {
+                if (_detailColumns.Any(c => string.Equals(c.Key, k, StringComparison.OrdinalIgnoreCase)))
+                    _visibleDetailColumnKeys.Add(k);
+            }
+        }
+        if (_visibleDetailColumnKeys.Count == 0)
+        {
+            foreach (var k in DefaultDetailColumnKeys)
+                _visibleDetailColumnKeys.Add(k);
+        }
+
+        ApplyDetailColumnVisibility();
+        RebuildDetailColumnCheckboxes();
+    }
+
+    internal void SetDetailColumnVisible(string key, bool visible, bool persist = true)
+    {
+        if (visible) _visibleDetailColumnKeys.Add(key);
+        else _visibleDetailColumnKeys.Remove(key);
+        ApplyDetailColumnVisibility();
+        if (persist) PersistDetailColumnSelection();
+    }
+
+    private void ApplyDetailColumnVisibility()
+    {
+        foreach (var spec in _detailColumns)
+            spec.Column.Visibility = _visibleDetailColumnKeys.Contains(spec.Key) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void PersistDetailColumnSelection()
+    {
+        _app.Preferences.CascadeDetailColumns = _detailColumns
+            .Where(c => _visibleDetailColumnKeys.Contains(c.Key))
+            .Select(c => c.Key)
+            .ToList();
+        _app.Preferences.Save();
+    }
+
+    private void RebuildDetailColumnCheckboxes()
+    {
+        if (DetailColumnsCheckGrid == null) return;
+        DetailColumnsCheckGrid.Children.Clear();
+        foreach (var spec in _detailColumns)
+        {
+            string key = spec.Key;
+            var cb = new CheckBox
+            {
+                Content = spec.Label(),
+                IsChecked = _visibleDetailColumnKeys.Contains(key),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 3, 6, 3),
+                VerticalContentAlignment = VerticalAlignment.Center
+            };
+            cb.SetResourceReference(ForegroundProperty, "TextPrimaryBrush");
+            cb.Checked += (_, _) => SetDetailColumnVisible(key, true);
+            cb.Unchecked += (_, _) => SetDetailColumnVisible(key, false);
+            DetailColumnsCheckGrid.Children.Add(cb);
+        }
+    }
+
+    private void DetailColumnsBtn_Click(object s, RoutedEventArgs e)
+    {
+        RebuildDetailColumnCheckboxes();
+        DetailColumnsPopup.IsOpen = !DetailColumnsPopup.IsOpen;
+    }
+
+    private void DetailColsResetDefault_Click(object s, RoutedEventArgs e)
+    {
+        _visibleDetailColumnKeys.Clear();
+        foreach (var k in DefaultDetailColumnKeys) _visibleDetailColumnKeys.Add(k);
+        ApplyDetailColumnVisibility();
+        RebuildDetailColumnCheckboxes();
+        _app.Preferences.CascadeDetailColumns = null;
+        _app.Preferences.Save();
+    }
+
+    private void DetailColsSelectAll_Click(object s, RoutedEventArgs e)
+    {
+        _visibleDetailColumnKeys.Clear();
+        foreach (var spec in _detailColumns) _visibleDetailColumnKeys.Add(spec.Key);
+        ApplyDetailColumnVisibility();
+        RebuildDetailColumnCheckboxes();
+        PersistDetailColumnSelection();
+    }
+
+    private DataGrid? ActiveStageGrid => _app.ShowStateCompare || _app.TableMode == TableViewMode.SystemSummary
+        ? null
+        : GridPanoramic;
 
     private void RefreshTableModeButtons()
     {
@@ -188,24 +322,19 @@ public partial class CascadeView
         var compactNorm = (Style)FindResource("CompactPillButton");
         bool showCmp = _app.ShowStateCompare;
         bool isSummary = !showCmp && _app.TableMode == TableViewMode.SystemSummary;
-        bool isPan = !showCmp && _app.TableMode is TableViewMode.Panoramic or TableViewMode.CoreCascade;
-        bool isMargin = !showCmp && _app.TableMode == TableViewMode.MarginAndFreq;
-        bool isBottle = !showCmp && _app.TableMode == TableViewMode.Bottleneck;
+        bool isDetail = !showCmp && !isSummary;
 
         TabSummaryBtn.Style = isSummary ? active : mini;
-        TabPanoramicBtn.Style = isPan ? active : mini;
-        TabMarginBtn.Style = isMargin ? active : mini;
-        TabBottleneckBtn.Style = isBottle ? active : mini;
+        TabPanoramicBtn.Style = isDetail ? active : mini;
         StateCompareToggleBtn.Style = showCmp ? compactAct : compactNorm;
+        DetailColumnsBtn.Visibility = isDetail ? Visibility.Visible : Visibility.Collapsed;
+        if (!isDetail) DetailColumnsPopup.IsOpen = false;
 
         static Visibility Vis(bool b) => b ? Visibility.Visible : Visibility.Collapsed;
 
-        // Instant single-pass visibility toggle across pre-built static-column DataGrids (zero column relayout lag!)
         StateCompareContainer.Visibility = Vis(showCmp);
         SystemSummaryScroll.Visibility = Vis(isSummary);
-        GridPanoramic.Visibility = Vis(isPan);
-        GridMargin.Visibility = Vis(isMargin);
-        GridBottleneck.Visibility = Vis(isBottle);
+        GridPanoramic.Visibility = Vis(isDetail);
     }
 
     private void SyncActiveStageGridSelection()
@@ -229,10 +358,10 @@ public partial class CascadeView
         }
     }
 
-    private bool IsGroupCol(DataGridColumn? col) => ReferenceEquals(col, ColMarGroup) || ReferenceEquals(col, ColBotGroup);
-    private bool IsGainCol(DataGridColumn? col) => ReferenceEquals(col, ColPanGain) || ReferenceEquals(col, ColMarGain) || ReferenceEquals(col, ColBotGain);
+    private bool IsGroupCol(DataGridColumn? col) => ReferenceEquals(col, ColDetGroup);
+    private bool IsGainCol(DataGridColumn? col) => ReferenceEquals(col, ColPanGain);
     private bool IsNfCol(DataGridColumn? col) => ReferenceEquals(col, ColPanNf);
-    private bool IsOip3Col(DataGridColumn? col) => ReferenceEquals(col, ColPanOip3) || ReferenceEquals(col, ColBotOip3);
+    private bool IsOip3Col(DataGridColumn? col) => ReferenceEquals(col, ColPanOip3);
     private bool IsOp1Col(DataGridColumn? col) => ReferenceEquals(col, ColPanStageOp1);
 
     private bool CanInlineEdit(int stageIdx, DataGridColumn? col)

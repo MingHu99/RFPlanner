@@ -7,6 +7,32 @@ public static partial class Loc
         // Top-level RF Tools tabs
         Register("RfTools.Tab.TLine", "微带线 / 传输线阻抗", "Microstrip & T-Line");
         Register("RfTools.Tab.Calculators", "射频工程计算器", "RF Calculators");
+        Register("RfTools.Tab.Matching", "阻抗匹配", "Impedance Match");
+        Register("Match.Preset", "阻抗预设", "Impedance preset");
+        Register("Match.Custom", "自定义", "Custom");
+        Register("Match.Pa", "50 Ω → 12 − j18 Ω (PA)", "50 Ω → 12 − j18 Ω (PA)");
+        Register("Match.High", "50 Ω → 200 Ω", "50 Ω → 200 Ω");
+        Register("Match.Lna", "50 Ω → 15 + j25 Ω (LNA)", "50 Ω → 15 + j25 Ω (LNA)");
+        Register("Match.Frequency", "设计频率 f₀", "Design frequency f₀");
+        Register("Match.Mhz", "MHz", "MHz");
+        Register("Match.Ghz", "GHz", "GHz");
+        Register("Match.Source", "源 ZS · R + jX (Ω)", "Source ZS · R + jX (Ω)");
+        Register("Match.Load", "负载 ZL · R + jX (Ω)", "Load ZL · R + jX (Ω)");
+        Register("Match.Reference", "圆图 Z₀ (Ω)", "Smith Z₀ (Ω)");
+        Register("Match.Topology", "拓扑", "Topology");
+        Register("Match.Auto", "自动 · 全部", "Auto · All");
+        Register("Match.L", "L 型", "L");
+        Register("Match.Pi", "Π 型", "Pi");
+        Register("Match.T", "T 型", "T");
+        Register("Match.Loaded", "负载 Q", "Loaded Q");
+        Register("Match.Inductor", "电感 QL", "Inductor QL");
+        Register("Match.Capacitor", "电容 QC", "Capacitor QC");
+        Register("Match.Ideal", "留空或 ∞ 表示理想元件", "Blank or ∞ for ideal parts");
+        Register("Match.Smith", "史密斯圆图", "Smith chart");
+        Register("Match.Response", "频率响应", "Response");
+        Register("Match.Grid", "导纳网格", "Y grid");
+        Register("Match.Candidates", "匹配方案 · 负载 → 源", "Solutions · Load → Source");
+        Register("Match.Bandwidth", "带宽 · S11 ≤ −10 dB", "BW · S11 ≤ −10 dB");
         Register("RfTools.Subtitle", "独立工程工具箱 · 无需修改当前链路即可随时计算", "Standalone RF utilities — compute anytime without modifying the active chain");
 
         // Transmission Line Topologies

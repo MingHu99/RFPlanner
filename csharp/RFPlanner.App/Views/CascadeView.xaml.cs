@@ -65,8 +65,7 @@ public partial class CascadeView : UserControl
         InitializeComponent();
 
         GridPanoramic.ItemsSource = new System.Windows.Data.ListCollectionView(_gridRows);
-        GridMargin.ItemsSource = new System.Windows.Data.ListCollectionView(_gridRows);
-        GridBottleneck.ItemsSource = new System.Windows.Data.ListCollectionView(_gridRows);
+        InitDetailColumnSelector();
 
         double savedTop = _app.Preferences.CascadeTopHeight;
         if (double.IsFinite(savedTop) && savedTop >= 140 && savedTop <= 580)
@@ -228,6 +227,7 @@ public partial class CascadeView : UserControl
         {
             _lastLang = AppLanguage.Current;
             BuildComponentDock();
+            RebuildDetailColumnCheckboxes();
             _compactDockTiles = !_compactDockTiles;
             UpdateResponsiveDockTiles();
         }
@@ -423,6 +423,4 @@ public partial class CascadeView : UserControl
 
     private void TableModeSummary_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = false; _app.TableMode = TableViewMode.SystemSummary; RefreshTableModeButtons(); }
     private void TableModePanoramic_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = false; _app.TableMode = TableViewMode.Panoramic; RefreshTableModeButtons(); SyncActiveStageGridSelection(); }
-    private void TableModeMargin_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = false; _app.TableMode = TableViewMode.MarginAndFreq; RefreshTableModeButtons(); SyncActiveStageGridSelection(); }
-    private void TableModeBottleneck_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = false; _app.TableMode = TableViewMode.Bottleneck; RefreshTableModeButtons(); SyncActiveStageGridSelection(); }
 }

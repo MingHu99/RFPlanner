@@ -24,9 +24,14 @@ public static partial class Loc
         Register("Cascade.CompareTip", "同屏对比各工作状态核心指标", "Compare key metrics across all operating states");
         Register("Cascade.InspectorTip", "展开 / 收起右侧当前选中级检查器", "Show / hide right selected-stage inspector");
         Register("Cascade.Tab.Summary", "汇总", "Summary");
-        Register("Cascade.Tab.Panoramic", "逐级预算", "Stage Budget");
+        Register("Cascade.Tab.Panoramic", "详情", "Details");
         Register("Cascade.Tab.Margin", "功率与频率", "Power & Freq");
         Register("Cascade.Tab.Bottleneck", "贡献与告警", "Contributors");
+        Register("Cascade.DetailCols.Btn", "显示列 ▾", "Columns ▾");
+        Register("Cascade.DetailCols.Tip", "自定义详情表格显示的数据列", "Choose visible columns in the Details table");
+        Register("Cascade.DetailCols.Title", "显示数据列", "Visible Columns");
+        Register("Cascade.DetailCols.Default", "恢复默认", "Default");
+        Register("Cascade.DetailCols.All", "全选", "All");
 
         Register("Cascade.Col.StagePart", "器件 / 型号", "Stage / Part");
         Register("Cascade.Col.P1Margin", "P1裕量", "P1 Margin");
@@ -34,9 +39,9 @@ public static partial class Loc
         Register("Cascade.Col.Group", "分组 ✎", "Group ✎");
         Register("Cascade.Col.FreqIn", "输入频率", "Freq In");
         Register("Cascade.Col.FreqOut", "输出频率", "Freq Out");
-        Register("Cascade.Col.NfContrib", "NF贡献", "NF %");
+        Register("Cascade.Col.NfContrib", "NF影响", "NF %");
         Register("Cascade.Col.NfDegrade", "NF恶化", "ΔNF");
-        Register("Cascade.Col.Ip3Contrib", "IP3贡献", "IP3 %");
+        Register("Cascade.Col.Ip3Contrib", "IP3影响", "IP3 %");
         Register("Cascade.Col.Reason", "诊断说明", "Diagnostics");
         Register("Cascade.Col.StateName", "工作状态", "State");
         Register("Cascade.Col.Freq", "频率", "Freq");

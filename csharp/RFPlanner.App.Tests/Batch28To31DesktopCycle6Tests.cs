@@ -25,15 +25,15 @@ internal static class Batch28To31DesktopCycle6Tests
             app.LoadPreset(0);
             var cv = new CascadeView(app);
 
-            // 1. JumpToBottleneckStage while ShowStateCompare == true must exit compare mode and show GridBottleneck
+            // 1. JumpToBottleneckStage while ShowStateCompare == true must exit compare mode and show unified Details grid
             app.ShowStateCompare = true;
             cv.Refresh();
             assert(cv.StateCompareContainer.Visibility == Visibility.Visible, "Compare container should be visible");
             var jumpMethod = typeof(CascadeView).GetMethod("JumpToBottleneckStage", BindingFlags.Instance | BindingFlags.NonPublic)!;
             jumpMethod.Invoke(cv, [0]);
             assert(!app.ShowStateCompare, "JumpToBottleneckStage must clear ShowStateCompare");
-            assert(cv.GridBottleneck.Visibility == Visibility.Visible && cv.StateCompareContainer.Visibility == Visibility.Collapsed,
-                "JumpToBottleneckStage must reveal GridBottleneck and collapse StateCompareContainer");
+            assert(cv.GridPanoramic.Visibility == Visibility.Visible && cv.StateCompareContainer.Visibility == Visibility.Collapsed,
+                "JumpToBottleneckStage must reveal unified Details grid and collapse StateCompareContainer");
 
             // 2. Inspector inline TextBox captures Stage.Id (not stale selIdx), so inserting before selected stage commits to original stage!
             app.LoadPreset(3); // starter LNA at index 0 (+18 dB)

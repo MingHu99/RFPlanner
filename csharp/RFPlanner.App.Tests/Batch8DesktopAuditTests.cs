@@ -300,9 +300,9 @@ internal static class Batch8DesktopAuditTests
 
             var sp = new SParamView(app);
             LayoutHeadless(sp, 1020, 720);
-            var s2pHdr = findTextBlocks(sp).FirstOrDefault(t => t.Text == "S2P 挂接");
+            var s2pHdr = findTextBlocks(sp).FirstOrDefault(t => t.Text == "关联 S2P");
             assert(s2pHdr != null && s2pHdr.ReadLocalValue(TextBlock.ForegroundProperty) != DependencyProperty.UnsetValue,
-                "SParam 'S2P 挂接' header must bind Foreground to TextPrimaryBrush for Dark Mode");
+                "SParam '关联 S2P' header must bind Foreground to TextPrimaryBrush for Dark Mode");
             var smithOpts = FindNamed<StackPanel>(sp, "SmithTraceOptions")!;
             assert(smithOpts.Parent is WrapPanel, "SParam SmithTraceOptions must sit inside WrapPanel to prevent tab clipping");
 

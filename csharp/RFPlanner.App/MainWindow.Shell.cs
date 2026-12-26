@@ -543,10 +543,35 @@ public partial class MainWindow
         _app.Notify();
     }
 
+    private static string ShortSpecMetricLabel(SpecMetric metric, string fallbackName) => metric switch
+    {
+        SpecMetric.Gain => AppLanguage.Pick("增益 (Gain)", "Gain"),
+        SpecMetric.NoiseFigure => AppLanguage.Pick("噪声系数 (NF)", "NF"),
+        SpecMetric.Compression => "OP1dB",
+        SpecMetric.Iip3 => "IIP3",
+        SpecMetric.Oip3 => "OIP3",
+        SpecMetric.Pout => AppLanguage.Pick("输出功率 (Pout)", "Pout"),
+        SpecMetric.Vswr => AppLanguage.Pick("端口驻波", "VSWR"),
+        SpecMetric.Spur => AppLanguage.Pick("带内杂散", "Spurs"),
+        SpecMetric.Sfdr => AppLanguage.Pick("动态范围 (SFDR)", "SFDR"),
+        SpecMetric.DcPower => AppLanguage.Pick("直流功耗", "DC Power"),
+        _ => fallbackName
+    };
+
+    private static string CompactSpecActual(SpecCheckItem c)
+    {
+        if (c.Metric == SpecMetric.Spur && c.Passed && !c.MissingData
+            && (c.ActualText.Contains("无带内杂散", StringComparison.Ordinal) || c.ActualText.Contains("Spur-Free", StringComparison.OrdinalIgnoreCase)))
+        {
+            return AppLanguage.Pick("无杂散", "Clean");
+        }
+        return c.ActualText;
+    }
+
     private void TopSpec_Click(object s, RoutedEventArgs e)
     {
         if (UiHelpers.ConsumePopupToggleClose(TopSpecPopup, TopSpecBtn)) return;
-        TopSpecPopup.HorizontalOffset = Math.Min(0.0, TopSpecBtn.ActualWidth - 336.0);
+        TopSpecPopup.HorizontalOffset = Math.Min(0.0, TopSpecBtn.ActualWidth - 388.0);
         TopSpecPopupPanel.Children.Clear();
         var eval = _app.GetCachedEval();
         var checks = _app.EvaluateCurrentSpecs(eval);
@@ -575,34 +600,125 @@ public partial class MainWindow
         }
         else
         {
+            static Grid BuildSpecGrid()
+            {
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SpecName" });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SpecTarget" });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "SpecActual" });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                return g;
+            }
+
+            // Compact aligned column header
+            var colHdrGrid = BuildSpecGrid();
+            colHdrGrid.Margin = new Thickness(6, 0, 6, 4);
+            (string Text, HorizontalAlignment Align, Thickness Margin)[] hdrCols =
+            [
+                (AppLanguage.Pick("指标", "Metric"), HorizontalAlignment.Left, new Thickness(0, 0, 12, 0)),
+                (AppLanguage.Pick("目标", "Goal"), HorizontalAlignment.Right, new Thickness(0, 0, 12, 0)),
+                (AppLanguage.Pick("当前", "Actual"), HorizontalAlignment.Right, new Thickness(0, 0, 12, 0)),
+                (AppLanguage.Pick("判定 / 裕量", "Status"), HorizontalAlignment.Right, new Thickness(0))
+            ];
+            for (int ci = 0; ci < hdrCols.Length; ci++)
+            {
+                var hTb = new TextBlock
+                {
+                    Text = hdrCols[ci].Text,
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    HorizontalAlignment = hdrCols[ci].Align,
+                    Margin = hdrCols[ci].Margin
+                };
+                hTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+                Grid.SetColumn(hTb, ci);
+                colHdrGrid.Children.Add(hTb);
+            }
+            var hdrBorder = new Border
+            {
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Margin = new Thickness(0, 0, 0, 4),
+                Child = colHdrGrid
+            };
+            hdrBorder.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            TopSpecPopupPanel.Children.Add(hdrBorder);
+
             foreach (var c in checks)
             {
+                string shortName = ShortSpecMetricLabel(c.Metric, c.Name);
                 string statusText = c.MissingData ? Loc.Get("SpecPopup.Pending")
                     : c.Passed ? Loc.Format("SpecPopup.Pass", c.MarginText)
                     : Loc.Format("SpecPopup.Fail", c.MarginText);
-                string metricText = Loc.Format("SpecPopup.RowFormat", c.Name, c.RequirementText, c.ActualText);
-                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3), ToolTip = $"{metricText}  |  {statusText}" };
+                string fullTip = $"{c.Name} ({c.RequirementText}) · {c.ActualText}  |  {statusText}";
+
+                var row = BuildSpecGrid();
+
+                var nameTb = new TextBlock
+                {
+                    Text = shortName,
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 12, 0)
+                };
+                nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                Grid.SetColumn(nameTb, 0);
+                row.Children.Add(nameTb);
+
+                var reqTb = new TextBlock
+                {
+                    Text = c.RequirementText,
+                    FontSize = 11.5,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 0, 12, 0)
+                };
+                System.Windows.Documents.Typography.SetNumeralAlignment(reqTb, FontNumeralAlignment.Tabular);
+                reqTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+                Grid.SetColumn(reqTb, 1);
+                row.Children.Add(reqTb);
+
+                var actTb = new TextBlock
+                {
+                    Text = CompactSpecActual(c),
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Margin = new Thickness(0, 0, 12, 0)
+                };
+                System.Windows.Documents.Typography.SetNumeralAlignment(actTb, FontNumeralAlignment.Tabular);
+                actTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                Grid.SetColumn(actTb, 2);
+                row.Children.Add(actTb);
+
                 var stTb = new TextBlock
                 {
                     Text = statusText,
-                    FontSize = 12, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(10, 0, 0, 0)
+                    FontSize = 12,
+                    FontWeight = FontWeights.Bold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    HorizontalAlignment = HorizontalAlignment.Right
                 };
+                System.Windows.Documents.Typography.SetNumeralAlignment(stTb, FontNumeralAlignment.Tabular);
                 stTb.SetResourceReference(TextBlock.ForegroundProperty, c.MissingData ? "WarningTextBrush" : c.Passed ? "SuccessTextBrush" : "DangerTextBrush");
-                DockPanel.SetDock(stTb, Dock.Right);
+                Grid.SetColumn(stTb, 3);
                 row.Children.Add(stTb);
-                var nTb = new TextBlock
+
+                if (c.Passed)
                 {
-                    Text = metricText,
-                    FontSize = 12, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap
-                };
-                nTb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-                row.Children.Add(nTb);
-                if (c.Passed) TopSpecPopupPanel.Children.Add(row);
+                    var passBox = new Border { Padding = new Thickness(6, 4, 6, 4), Child = row, ToolTip = fullTip };
+                    TopSpecPopupPanel.Children.Add(passBox);
+                }
                 else
                 {
-                    var link = new Button { Content = row, Style = (Style)FindResource("MicroIconButton"),
-                        HorizontalContentAlignment = HorizontalAlignment.Stretch, ToolTip = Loc.Get("SpecPopup.LocateTip") };
+                    var link = new Button
+                    {
+                        Content = row,
+                        Style = (Style)FindResource("MicroIconButton"),
+                        Padding = new Thickness(6, 4, 6, 4),
+                        HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                        ToolTip = $"{fullTip}\n{Loc.Get("SpecPopup.LocateTip")}"
+                    };
                     link.Click += (_, _) => RevealSpec(c);
                     TopSpecPopupPanel.Children.Add(link);
                 }

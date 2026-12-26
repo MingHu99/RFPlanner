@@ -54,6 +54,7 @@ public sealed class SpurMatrixControl : Grid
     private int _activeMaxOrder = 7;
     private double _rfPinDbm = -30.0;
     private double _loDriveDbm = 13.0;
+    private double? _conversionGainDb;
     private bool _editBaseline = true;
     private bool _isUpConvert;
     private double _thresholdDbc = -65.0;
@@ -273,7 +274,8 @@ public sealed class SpurMatrixControl : Grid
         IReadOnlyDictionary<(int M, int N), SpurCellLinkInfo>? cellLinks = null,
         string? linkContextSig = null,
         FreqDisplayUnit freqUnit = FreqDisplayUnit.Mhz,
-        bool isUpConvert = false)
+        bool isUpConvert = false,
+        double? conversionGainDb = null)
     {
         EnsurePoolInitialized();
 
@@ -285,6 +287,7 @@ public sealed class SpurMatrixControl : Grid
         _activeMaxOrder = clampedOrder;
         _rfPinDbm = rfPinDbm;
         _loDriveDbm = loDriveDbm;
+        _conversionGainDb = conversionGainDb;
         _editBaseline = editBaseline;
         _isUpConvert = isUpConvert;
         _thresholdDbc = thresholdDbc;
@@ -296,7 +299,8 @@ public sealed class SpurMatrixControl : Grid
 
         string hiSig = _highlightedCell.HasValue ? $"{_highlightedCell.Value.M},{_highlightedCell.Value.N}" : "";
         bool isDark = ThemeManager.IsDark;
-        string sig = $"{AppLanguage.CurrentTag}|{(isDark ? "D" : "L")}|{(isUpConvert ? "U" : "D")}|{_activeMaxOrder}|{editBaseline}|{rfPinDbm:F1}|{loDriveDbm:F1}|{thresholdDbc:F1}|{hiSig}|{(int)_freqUnit}|{linkContextSig ?? ""}|{table.ComputeSignature()}";
+        string cgSig = conversionGainDb.HasValue ? conversionGainDb.Value.ToString("F2") : "";
+        string sig = $"{AppLanguage.CurrentTag}|{(isDark ? "D" : "L")}|{(isUpConvert ? "U" : "D")}|{_activeMaxOrder}|{editBaseline}|{rfPinDbm:F1}|{loDriveDbm:F1}|{cgSig}|{thresholdDbc:F1}|{hiSig}|{(int)_freqUnit}|{linkContextSig ?? ""}|{table.ComputeSignature()}";
         if (!forceRefresh && _lastRenderSig == sig) return;
         _lastRenderSig = sig;
         _lastThemeDark = isDark;
@@ -401,7 +405,7 @@ public sealed class SpurMatrixControl : Grid
                 }
 
                 double baseDbc = _table.GetBaseDbc(m, n);
-                double opDbc = _table.EvaluateOperatingDbc(m, n, _rfPinDbm, _loDriveDbm);
+                double opDbc = _table.EvaluateOperatingDbc(m, n, _rfPinDbm, _loDriveDbm, _conversionGainDb);
                 bool isCustomCell = _table.CustomOverrides.ContainsKey(MixerSpurTable.CellKey(m, n));
                 bool isHighlighted = _highlightedCell.HasValue && _highlightedCell.Value.M == m && _highlightedCell.Value.N == n;
                 double critThr = _thresholdDbc;

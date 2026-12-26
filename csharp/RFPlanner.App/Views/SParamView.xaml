@@ -24,7 +24,7 @@
                     <TextBox x:Name="SweepStartBox" Style="{StaticResource CompactField}" Width="60" TextChanged="SweepRange_Changed" />
                     <TextBlock Text="~" VerticalAlignment="Center" Margin="4,0" Foreground="{DynamicResource TextMutedBrush}" />
                     <TextBox x:Name="SweepStopBox" Style="{StaticResource CompactField}" Width="60" TextChanged="SweepRange_Changed" Margin="0,0,4,0" />
-                    <TextBlock x:Name="SweepUnitTag" Text="MHz" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="SweepUnitTag" Text="MHz" Width="30" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button x:Name="SParamRailToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
                             Click="ToggleSParamRail_Click" ToolTip="{loc:Tr SParam.RailTip}">
                         <ctrl:LucideIcon Icon="PanelRight" Size="12.5" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />

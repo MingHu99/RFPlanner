@@ -1059,6 +1059,8 @@ void CheckViews()
     RFPlanner.App.Tests.Batch47To49UiAuditDesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.UnifiedFreqWorkbenchDesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.V110DesktopTests.RunAll(Check, Assert, FindTextBlocks);
+    RFPlanner.App.Tests.V120BlockerLibraryDesktopTests.RunAll(Check, Assert, FindTextBlocks);
+    RFPlanner.App.Tests.ImpedanceMatchDesktopTests.RunAll(Check, Assert);
     RFPlanner.App.Tests.LocalizationDesktopTests.RunAll(Check, Assert);
 
     application.Shutdown();

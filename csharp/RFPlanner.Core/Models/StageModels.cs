@@ -496,11 +496,17 @@ public sealed class MixerSpurTable
             : Math.Clamp(l13 + delta, -145.0, -5.0);
     }
 
+    /// <summary>Reference conversion gain (dB) assumed by the baseline preset table for m=0 LO-leakage decoupling.</summary>
+    public double ReferenceConversionGainDb() =>
+        Preset == MixerSpurTablePreset.ActiveGilbertCell ? 0.0 : -8.0;
+
     /// <summary>
     /// Computes operating spur suppression (dBc relative to 1×1 desired output) at actual (rfInputDbm, loDriveDbm)
     /// using the Marki / Mini-Circuits / Henderson harmonic power scaling laws.
+    /// For m=0 (LO leakage), supplying actual <paramref name="conversionGainDb"/> decouples physical LO-IF isolation
+    /// from desired-signal conversion gain so changing mixer conversion gain does not distort absolute LO leakage power.
     /// </summary>
-    public double EvaluateOperatingDbc(int mAbs, int nAbs, double rfInputDbm, double loDriveDbm)
+    public double EvaluateOperatingDbc(int mAbs, int nAbs, double rfInputDbm, double loDriveDbm, double? conversionGainDb = null)
     {
         if (mAbs == 1 && nAbs == 1) return 0.0;
         double baseDbc = GetBaseDbc(mAbs, nAbs);
@@ -508,9 +514,12 @@ public sealed class MixerSpurTable
 
         if (mAbs == 0)
         {
-            // Fixed LO-to-IF leakage scales 1:1 with LO drive and inversely with desired RF level without artificial clamps
+            // Fixed LO-to-IF leakage scales 1:1 with LO drive and inversely with desired output level (RF + CG)
             double dRfUnclamped = rfInputDbm - RefRfPinDbm;
-            return Math.Clamp(baseDbc + dLoUnclamped - dRfUnclamped, -140.0, 80.0);
+            double dCg = conversionGainDb is double cg && double.IsFinite(cg)
+                ? cg - ReferenceConversionGainDb()
+                : 0.0;
+            return Math.Clamp(baseDbc + dLoUnclamped - dRfUnclamped - dCg, -140.0, 80.0);
         }
 
         double dLo = Math.Clamp(dLoUnclamped, -12.0, 10.0);

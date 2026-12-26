@@ -282,6 +282,7 @@ public sealed partial class AppController
         bool isTx = Project.Config.Direction == ChainDirection.Transmit;
         if (McResult.TargetMinGainDb != Project.Config.TargetMinGainDb) return null;
         if (McResult.TargetMaxNfDb != Project.Config.TargetMaxNfDb) return null;
+        if (McResult.TargetMinOp1dbDbm != Project.Config.TargetMinOp1dbDbm) return null;
         if (isTx)
         {
             if (McResult.TargetMinOip3Dbm != Project.Config.TargetMinOip3Dbm) return null;

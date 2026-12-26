@@ -57,6 +57,18 @@ public static partial class CascadeEngine
                 stageIndex = i;
             }
         }
+
+        // Also check multi-stage cascaded spurs (upstream mixer products surviving interstage filters
+        // and translating into a downstream mixer's output passband).
+        if (hasActiveMixer)
+        {
+            var cascadedHits = SpurEngine.AnalyzeCascadedChainSpurs(project, eval, ord, targetMaxSpurDbc);
+            if (cascadedHits.Count > 0 && (!worst.HasValue || cascadedHits[0].LevelDbc > worst.Value))
+            {
+                worst = cascadedHits[0].LevelDbc;
+                stageIndex = cascadedHits[0].TargetStageIndex;
+            }
+        }
         return (hasActiveMixer, worst, stageIndex);
     }
 

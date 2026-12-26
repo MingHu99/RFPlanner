@@ -155,6 +155,14 @@ public sealed class EngineeringReportSnapshot
                         ? Math.Max(worstInBandSpur.Value, sp.WorstInBandDbc.Value)
                         : sp.WorstInBandDbc.Value;
             }
+            if (activeMixers.Count >= 2)
+            {
+                var cascadedHits = SpurEngine.AnalyzeCascadedChainSpurs(project, eval, spurOrd, targetSpurDbc);
+                if (cascadedHits.Count > 0)
+                    worstInBandSpur = worstInBandSpur.HasValue
+                        ? Math.Max(worstInBandSpur.Value, cascadedHits[0].LevelDbc)
+                        : cascadedHits[0].LevelDbc;
+            }
             spurEvaluated = true;
 
             if (activeMixers.Count > 0)
@@ -191,6 +199,7 @@ public sealed class EngineeringReportSnapshot
             effMcCfg.TargetMinIip3Dbm = project.Config.TargetMinIip3Dbm;
             effMcCfg.TargetMinOip3Dbm = project.Config.TargetMinOip3Dbm;
             effMcCfg.TargetMinPoutDbm = project.Config.TargetMinPoutDbm;
+            effMcCfg.TargetMinOp1dbDbm = project.Config.TargetMinOp1dbDbm;
             mc = precomputedMc ?? MonteCarloEngine.Run(analysisProject, effMcCfg, s2pMap);
         }
         else if (targetSpurDbc.HasValue && activeMixers.Count > 0)

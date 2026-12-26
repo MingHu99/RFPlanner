@@ -45,17 +45,35 @@ internal static class Batch47To49UiAuditDesktopTests
             assert(colSens.MinWidth >= 86.0, $"Expected ColStateSensOrPae MinWidth >= 86, got {colSens.MinWidth}");
 
             var gPan = (DataGrid)cascade.FindName("GridPanoramic")!;
-            var gMar = (DataGrid)cascade.FindName("GridMargin")!;
-            var gBot = (DataGrid)cascade.FindName("GridBottleneck")!;
-            assert(gPan.ItemsSource is ListCollectionView && gMar.ItemsSource is ListCollectionView && gBot.ItemsSource is ListCollectionView,
-                "Expected each Cascade DataGrid to bind an independent ListCollectionView");
-            assert(!ReferenceEquals(gPan.ItemsSource, gMar.ItemsSource) && !ReferenceEquals(gPan.ItemsSource, gBot.ItemsSource),
-                "Cascade DataGrids must not share the same ItemsSource view");
+            assert(gPan.ItemsSource is ListCollectionView,
+                "Expected unified Cascade Details DataGrid to bind a ListCollectionView");
+            // Unified 2-tab Details grid: default shows #, Stage/Part, G, NF, NF%, OP1dB, OIP3, IP3%, Pout, Status (10 cols)
+            app.Preferences.CascadeDetailColumns = null;
+            var cascadeFresh = new CascadeView(app);
+            cascadeFresh.Refresh();
+            var gFresh = (DataGrid)cascadeFresh.FindName("GridPanoramic")!;
+            int defaultVisibleCount = gFresh.Columns.Count(c => c.Visibility == Visibility.Visible);
+            assert(defaultVisibleCount == 10, $"Expected 10 default visible Details columns, got {defaultVisibleCount}");
+            assert(((DataGridColumn)cascadeFresh.FindName("ColPanGain")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColPanNf")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetNfPct")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColPanStageOp1")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColPanOip3")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetIp3Pct")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetPout")!).Visibility == Visibility.Visible
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetStatus")!).Visibility == Visibility.Visible,
+                "Default Details table must show G, NF, NF%, OP1dB, OIP3, IP3%, Pout, and Status");
+            assert(((DataGridColumn)cascadeFresh.FindName("ColDetCumGain")!).Visibility == Visibility.Collapsed
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetFreqIn")!).Visibility == Visibility.Collapsed
+                && ((DataGridColumn)cascadeFresh.FindName("ColDetReason")!).Visibility == Visibility.Collapsed,
+                "Optional columns must default to collapsed in Details table");
 
-            ((ListCollectionView)gPan.ItemsSource).SortDescriptions.Add(new SortDescription("Index", ListSortDirection.Descending));
-            assert(((ListCollectionView)gMar.ItemsSource).SortDescriptions.Count == 0
-                && ((ListCollectionView)gBot.ItemsSource).SortDescriptions.Count == 0,
-                "Sorting GridPanoramic must not leak into GridMargin or GridBottleneck");
+            cascadeFresh.SetDetailColumnVisible("freq_in", true, persist: false);
+            assert(((DataGridColumn)cascadeFresh.FindName("ColDetFreqIn")!).Visibility == Visibility.Visible,
+                "Column chooser must toggle optional column visibility on");
+            cascadeFresh.SetDetailColumnVisible("freq_in", false, persist: false);
+            assert(((DataGridColumn)cascadeFresh.FindName("ColDetFreqIn")!).Visibility == Visibility.Collapsed,
+                "Column chooser must toggle optional column visibility off");
 
             // S-06: TX bypass preview shows OIP3 instead of IIP3
             app.LoadPreset(1); // DualConversionTx

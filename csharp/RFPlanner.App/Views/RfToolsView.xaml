@@ -10,17 +10,167 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Single-Row Top Header: Transmission Line Impedance vs RF Unit Calculators -->
+        <!-- RF tools -->
         <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="48" Padding="12,6" Margin="0,0,0,10">
             <DockPanel VerticalAlignment="Center">
                 <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="TabTLineBtn" Content="{loc:Tr RfTools.Tab.TLine}" Style="{StaticResource SegmentedBtnActive}" Click="TabTLine_Click" />
                         <Button x:Name="TabCalcBtn" Content="{loc:Tr RfTools.Tab.Calculators}" Style="{StaticResource SegmentedBtn}" Click="TabCalc_Click" />
+                        <Button x:Name="TabMatchBtn" Content="{loc:Tr RfTools.Tab.Matching}" Style="{StaticResource SegmentedBtn}" Click="TabMatch_Click" />
                     </StackPanel>
                 </Border>
             </DockPanel>
         </Border>
+
+        <Grid x:Name="MatchPanel" Grid.Row="1" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="276" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource GlassPanel}" Padding="12,10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Match.Preset}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                        <ComboBox x:Name="MatchPreset" SelectedIndex="1" SelectionChanged="MatchPreset_Changed" Margin="0,0,0,8">
+                            <ComboBoxItem Content="{loc:Tr Match.Custom}" />
+                            <ComboBoxItem Content="{loc:Tr Match.Pa}" />
+                            <ComboBoxItem Content="{loc:Tr Match.High}" />
+                            <ComboBoxItem Content="{loc:Tr Match.Lna}" />
+                        </ComboBox>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Frequency}" />
+                        <DockPanel Margin="0,0,0,7">
+                            <ComboBox x:Name="MatchUnit" DockPanel.Dock="Right" Width="86" Margin="6,0,0,0"
+                                      SelectedIndex="0" SelectionChanged="MatchUnit_Changed">
+                                <ComboBoxItem Content="{loc:Tr Match.Mhz}" />
+                                <ComboBoxItem Content="{loc:Tr Match.Ghz}" />
+                            </ComboBox>
+                            <TextBox x:Name="MatchFrequency" Text="1000" TextChanged="MatchingInput_Changed" />
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Source}" />
+                        <UniformGrid Columns="2" Margin="0,0,0,7">
+                            <TextBox x:Name="MatchRs" Text="50" Margin="0,0,3,0" TextChanged="MatchPort_Changed" />
+                            <TextBox x:Name="MatchXs" Text="0" Margin="3,0,0,0" TextChanged="MatchPort_Changed" />
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Load}" />
+                        <UniformGrid Columns="2" Margin="0,0,0,7">
+                            <TextBox x:Name="MatchRl" Text="12" Margin="0,0,3,0" TextChanged="MatchPort_Changed" />
+                            <TextBox x:Name="MatchXl" Text="-18" Margin="3,0,0,0" TextChanged="MatchPort_Changed" />
+                        </UniformGrid>
+                        <UniformGrid Columns="2" Margin="0,0,0,7">
+                            <StackPanel Margin="0,0,3,0">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Reference}" />
+                                <TextBox x:Name="MatchZ0" Text="50" TextChanged="MatchingInput_Changed" />
+                            </StackPanel>
+                            <StackPanel Margin="3,0,0,0">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Topology}" />
+                                <ComboBox x:Name="MatchTopologyBox" SelectedIndex="0" SelectionChanged="MatchingInput_Changed">
+                                    <ComboBoxItem Content="{loc:Tr Match.Auto}" />
+                                    <ComboBoxItem Content="{loc:Tr Match.L}" />
+                                    <ComboBoxItem Content="{loc:Tr Match.Pi}" />
+                                    <ComboBoxItem Content="{loc:Tr Match.T}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </UniformGrid>
+                        <DockPanel>
+                            <TextBlock x:Name="MatchMinimum" DockPanel.Dock="Right" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Loaded}" />
+                        </DockPanel>
+                        <TextBox x:Name="MatchQ" Text="3" TextChanged="MatchingInput_Changed" Margin="0,0,0,7" />
+                        <UniformGrid Columns="2">
+                            <StackPanel Margin="0,0,3,0">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Inductor}" />
+                                <TextBox x:Name="MatchQl" Text="∞" TextChanged="MatchingInput_Changed" />
+                            </StackPanel>
+                            <StackPanel Margin="3,0,0,0">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Capacitor}" />
+                                <TextBox x:Name="MatchQc" Text="∞" TextChanged="MatchingInput_Changed" />
+                            </StackPanel>
+                        </UniformGrid>
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="{loc:Tr Match.Ideal}" Margin="0,4,0,0" />
+                        <TextBlock x:Name="MatchStatus" Foreground="{DynamicResource DangerTextBrush}" FontSize="12"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Border Style="{StaticResource GlassPanel}" Padding="10,8" Margin="0,0,0,8">
+                    <StackPanel>
+                        <DockPanel Margin="2,0,2,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{loc:Tr Match.Bandwidth}" Style="{StaticResource FieldLabel}" />
+                            <TextBlock Text="{loc:Tr Match.Candidates}" Style="{StaticResource CardTitle}" />
+                        </DockPanel>
+                        <ListBox x:Name="MatchCandidates" Background="Transparent" BorderThickness="0" Height="108"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False"
+                                 SelectionChanged="MatchCandidate_Changed">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Card" CornerRadius="5" Padding="8,5" Margin="0,1"
+                                                        BorderThickness="1" BorderBrush="{DynamicResource HairlineBrush}"
+                                                        Background="{DynamicResource GlassSubtleBrush}">
+                                                    <ContentPresenter />
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource HoverSurfaceBrush}" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Metrics}" FontSize="12"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12"
+                                                       Foreground="{DynamicResource AccentTextBrush}" />
+                                        </DockPanel>
+                                        <TextBlock Text="{Binding Schematic}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                                   FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="8">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
+                            <Button x:Name="MatchExport" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}"
+                                    Content="{loc:Tr Plots.ExportBtn}" Click="MatchExport_Click" />
+                            <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="MatchSmithBtn" Content="{loc:Tr Match.Smith}" Style="{StaticResource SegmentedBtnActive}" Click="MatchPlot_Click" />
+                                    <Button x:Name="MatchResponseBtn" Content="{loc:Tr Match.Response}" Style="{StaticResource SegmentedBtn}" Click="MatchPlot_Click" />
+                                </StackPanel>
+                            </Border>
+                            <CheckBox x:Name="MatchGrid" Content="{loc:Tr Match.Grid}" IsChecked="True" Margin="12,0,0,0"
+                                      VerticalAlignment="Center" Click="MatchGrid_Click" />
+                        </DockPanel>
+                        <TextBlock x:Name="MatchReadout" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="4,4,4,0" />
+                        <ctrl:RfChartCanvas x:Name="MatchChart" ClipToBounds="True" />
+                    </DockPanel>
+                </Border>
+            </Grid>
+        </Grid>
 
         <!-- TAB 1: Microstrip & Planar Transmission Line Impedance Calculator -->
         <Grid x:Name="TLinePanel" Grid.Row="1">

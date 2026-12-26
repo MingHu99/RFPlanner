@@ -81,6 +81,14 @@ public static partial class Loc
         Register("Lib.Pop.AssetS2p", "含实测 S2P", "With Measured S2P");
         Register("Lib.Pop.AssetPdf", "含规格书 PDF", "With Datasheet PDF");
         Register("Lib.Pop.AssetMatch", "含阻抗匹配", "With Matching Notes");
+        Register("Lib.MatchStageBtn", "匹配当前级", "Match Stage");
+        Register("Lib.MatchStageTip", "按链路中当前选中级的器件类型与工作频点一键筛选匹配器件", "Filter components matching active stage type and operating frequency");
+        Register("Lib.QuickReplace", "替换当前级", "Replace Stage");
+        Register("Lib.Pop.CustomApply", "应用", "Apply");
+        Register("Lib.Pop.FreqAtPh", "覆盖频点 MHz", "Cover MHz");
+        Register("Lib.Pop.MinGainPh", "最小 Gain dB", "Min Gain dB");
+        Register("Lib.Pop.MaxNfPh", "最大 NF dB", "Max NF dB");
+        Register("Lib.Pop.MinOip3Ph", "最小 OIP3 dBm", "Min OIP3 dBm");
 
         // RF Calculators XAML
         Register("Calc.Power.Title", "功率 / 电压换算", "Power / Voltage Converter");

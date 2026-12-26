@@ -183,7 +183,8 @@ public partial class FreqWorkbenchView
             cellLinks: _lastMatrixLinks,
             linkContextSig: linkSig,
             freqUnit: _app.SpurFreqUnit,
-            isUpConvert: isUp);
+            isUpConvert: isUp,
+            conversionGainDb: cfg.ConversionGainDb);
 
         UpdateMatrixLinkBanner(tbl, cfg);
     }
@@ -260,7 +261,7 @@ public partial class FreqWorkbenchView
                     continue;
                 }
 
-                double opDbc = tbl.EvaluateOperatingDbc(m, n, cfg.RfInputDbm, cfg.LoDriveDbm);
+                double opDbc = tbl.EvaluateOperatingDbc(m, n, cfg.RfInputDbm, cfg.LoDriveDbm, cfg.ConversionGainDb);
                 (double nearF, string nearFormula) = ComputeNearestNonDesiredProduct(m, n, rfMid, cfg.LoFreqMhz, cfg.IfCenterMhz, cfg.Mode);
                 map[key] = new SpurCellLinkInfo(false, false, false, false, nearF, nearFormula, opDbc, null, null);
             }

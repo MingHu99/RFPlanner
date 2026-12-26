@@ -148,9 +148,12 @@ public partial class CascadeView
         string dcVal = installedDcW > sum.TotalDcPowerW + 0.01
             ? Pick($"{sum.TotalDcPowerW:F2} W (额定 {installedDcW:F2} W)", $"{sum.TotalDcPowerW:F2} W (Rated {installedDcW:F2} W)")
             : $"{sum.TotalDcPowerW:F2} W";
+        bool paeOver100 = isTx && sum.PaePct.HasValue && sum.PaePct.Value > 100.0;
         if (isTx && sum.PaePct.HasValue)
-            dcVal += $" · PAE {sum.PaePct.Value:F1}%";
-        AddMetricRow(SummaryCol2, Pick("直流功耗", "DC Power"), dcVal);
+            dcVal += paeOver100 ? $" · PAE {sum.PaePct.Value:F1}% (!)" : $" · PAE {sum.PaePct.Value:F1}%";
+        AddMetricRow(SummaryCol2, Pick("直流功耗", "DC Power"), dcVal,
+            valueBrushKey: paeOver100 ? "WarningTextBrush" : "TextPrimaryBrush",
+            tooltip: paeOver100 ? Pick("PAE 超过 100%，请核对各级直流功耗与输入/输出功率设置", "PAE exceeds 100%; verify stage DC power and RF Pin/Pout settings") : null);
         AddMetricRow(SummaryCol2, Pick("带宽 / 架构", "BW / Arch"),
             Pick(
                 $"{CascadeEngine.FormatFreq(sum.EffectiveBandwidthMhz)} · {(isTx ? "TX" : "RX")} ({activeStageCount}/{eval.Stages.Count}级) · {sum.EffectiveTempK - 273.15:0.#}°C",

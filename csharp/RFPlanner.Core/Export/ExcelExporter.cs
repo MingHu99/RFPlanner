@@ -340,7 +340,9 @@ public static class ExcelExporter
             double idc = res.Bypassed ? 0.0 : SanPos(st.DcCurrentMa);
             double cost = SanPos(st.UnitCost);
 
-            string nfCell = isActivePassive
+            bool passiveUsesS2pThermalSep = isActivePassive
+                && Math.Abs(res.StageNfDb - CascadeEngine.ComputePassiveEffectiveNfDb(-res.StageGainDb, sum.EffectiveTempK)) > 1e-4;
+            string nfCell = isActivePassive && !passiveUsesS2pThermalSep
                 ? FormulaCell(8, r, $"10*LOG10(1+(10^(MAX(-({gExpr}),0)/10)-1)*(MAX($H$2,1)/290))", res.StageNfDb, SNum2)
                 : NumCell(8, r, res.StageNfDb, SNum2);
 
@@ -417,7 +419,9 @@ public static class ExcelExporter
             }
 
             string totOp1Cell;
-            if ((smoothOp1Rows.Count > 0 || limiterOp1Rows.Count > 0) && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
+            bool exactRappSolved = project.Config.EnableCompressionPropagation
+                && (smoothOp1Rows.Count >= 2 || (smoothOp1Rows.Count >= 1 && limiterOp1Rows.Count >= 1));
+            if (!exactRappSolved && (smoothOp1Rows.Count > 0 || limiterOp1Rows.Count > 0) && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
             {
                 var terms = new List<string>();
                 if (smoothOp1Rows.Count > 0)

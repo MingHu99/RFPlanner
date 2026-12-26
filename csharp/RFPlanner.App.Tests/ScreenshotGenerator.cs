@@ -18,6 +18,7 @@ internal static class ScreenshotGenerator
     public static void CaptureAll(string outDir)
     {
         Directory.CreateDirectory(outDir);
+        MainWindow.DisableStartupUpdateCheckForTests = true;
 
         var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         foreach (var theme in new[] { "LightPrecisionPalette", "LightGlassTheme" })
@@ -96,6 +97,34 @@ internal static class ScreenshotGenerator
                 typeof(DiagramView).GetMethod("ZoomFit_Click", flags)?.Invoke(diagView, [diagView, new RoutedEventArgs()]);
                 SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-diagram-light.png"));
             }
+
+            ThemeManager.Apply(AppThemeMode.Light, persist: false);
+
+            // Shot 5: Out-of-Band Blocker & Desense Analysis (Light)
+            app.ActiveNav = NavSection.Plots;
+            app.ActiveChartMetric = ChartMetric.BlockerDesense;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-blocker-light.png"));
+
+            // Shot 6: Modulation EVM & Vector I/Q Constellation (Light)
+            app.ActiveChartMetric = ChartMetric.ModulationEvm;
+            app.EvmConfig.ApplyPreset(RFPlanner.Core.Engines.ModulationPreset.Qam256Ofdm);
+            app.EvmSubViewMode = 3;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-evm-constellation-light.png"));
+
+            // Shot 7: Sidebar RF Tools — L/Pi/T Impedance Matching + Smith Chart Trajectory (Light)
+            app.ActiveNav = NavSection.RfTools;
+            app.Notify();
+            var toolsView = (RfToolsView)typeof(MainWindow).GetField("_rfToolsView", flags)!.GetValue(mw)!;
+            if (!includeSParamAndDiagram)
+            {
+                // Also capture Microstrip / Transmission Line Impedance Workbench in ZH
+                toolsView.TabTLineBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-rftools-tline-light.png"));
+            }
+            toolsView.TabMatchBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-matching-light.png"));
         }
         finally
         {

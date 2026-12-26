@@ -1,4 +1,5 @@
 using System.Globalization;
+using Complex = System.Numerics.Complex;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -16,6 +17,9 @@ namespace RFPlanner.App.Controls;
 public sealed partial class RfChartCanvas
 {
     private SParamSweepResult? _smithSweep;
+    private ImpedanceMatchSolution? _smithMatch;
+    private double _smithZ0;
+    private bool _admittanceGrid;
     private bool _smithShowS11 = true;
     private bool _smithShowS22 = true;
     private string? _emptyTitle;
@@ -57,12 +61,37 @@ public sealed partial class RfChartCanvas
         SwitchChartMode(Mode.Smith);
         _title = title;
         _smithSweep = sweep;
+        _smithMatch = null;
         _useGhz = useGhz;
         _smithShowS11 = showS11;
         _smithShowS22 = showS22;
         Cursor = System.Windows.Input.Cursors.Arrow;
         InvalidateVisual();
     }
+
+    public void SetSmithMatchingChart(string title, ImpedanceMatchSolution solution,
+        double z0Ohm = 50.0, bool showAdmittanceGrid = true)
+    {
+        ArgumentNullException.ThrowIfNull(solution);
+        if (z0Ohm <= 0 || !double.IsFinite(z0Ohm)) throw new ArgumentOutOfRangeException(nameof(z0Ohm));
+        SwitchChartMode(Mode.Smith);
+        _title = title;
+        _smithSweep = null;
+        _smithMatch = solution;
+        _smithZ0 = z0Ohm;
+        _admittanceGrid = showAdmittanceGrid;
+        Cursor = System.Windows.Input.Cursors.Arrow;
+        InvalidateVisual();
+    }
+
+    private Complex MatchGamma(Complex z) => (z - _smithZ0) / (z + _smithZ0);
+
+    private Color StepColor(int index) => ThemeSeriesColor(index switch
+    {
+        0 => Color.FromRgb(0x03, 0x69, 0xA1),
+        1 => Color.FromRgb(0xBE, 0x12, 0x3C),
+        _ => Color.FromRgb(0x04, 0x78, 0x57)
+    });
 
     /// <summary>Opens this chart's built-in Copy/PNG/CSV export ContextMenu anchored cleanly under a header Export button.</summary>
     public void OpenExportMenu(FrameworkElement anchor)
@@ -110,6 +139,26 @@ public sealed partial class RfChartCanvas
 
     private void AppendSmithCsv(StringBuilder sb)
     {
+        if (_smithMatch is { } match)
+        {
+            sb.AppendLine("Freq(MHz),Z0(Ohm),Step,Kind,Value,Unit,Arc,Sample,R(Ohm),X(Ohm),Gamma_Re,Gamma_Im");
+            void Row(int index, string component, int sample, Complex z)
+            {
+                var g = MatchGamma(z);
+                sb.AppendLine(FormattableString.Invariant(
+                    $"{match.Input.FrequencyMhz},{_smithZ0},{index},{component},{sample},{z.Real},{z.Imaginary},{g.Real},{g.Imaginary}"));
+            }
+            if (match.Steps.Count == 0) Row(0, "Direct,,,", 0, match.Input.LoadOhm);
+            for (int i = 0; i < match.Steps.Count; i++)
+            {
+                var step = match.Steps[i];
+                var e = step.Element;
+                string component = FormattableString.Invariant($"{e.Kind},{e.Value},{e.Unit},{step.Arc}");
+                for (int j = 0; j < step.Points.Count; j++) Row(i + 1, component, j, step.Points[j].Z);
+            }
+            if (HasMatchLoss(match)) Row(0, "ActualZin,,,", 0, match.DesignPoint.ZinOhm);
+            return;
+        }
         if (_smithSweep == null) return;
         var inv = CultureInfo.InvariantCulture;
         sb.AppendLine("Freq(MHz),S11_Re,S11_Im,S11_dB,VSWR_In,S22_Re,S22_Im,S22_dB,VSWR_Out");
@@ -141,9 +190,17 @@ public sealed partial class RfChartCanvas
             dc.DrawLine(GetPen(c, 2.2), new Point(legX, 16.5), new Point(legX + 12, 16.5));
             legX -= 12;
         }
-        DrawLeg("VSWR=2", vswrCol);
-        if (_smithShowS22) DrawLeg(compactLeg ? "S22" : Pick("S22 (输出端口)", "S22 (Output)"), s22Col);
-        if (_smithShowS11) DrawLeg(compactLeg ? "S11" : Pick("S11 (输入端口)", "S11 (Input)"), s11Col);
+        if (_smithMatch is { } network)
+        {
+            for (int i = network.Steps.Count - 1; i >= 0; i--)
+                DrawLeg($"{i + 1}  {StepLabel(network.Steps[i].Element)}", StepColor(i));
+        }
+        else
+        {
+            DrawLeg("VSWR=2", vswrCol);
+            if (_smithShowS22) DrawLeg(compactLeg ? "S22" : Pick("S22 (输出端口)", "S22 (Output)"), s22Col);
+            if (_smithShowS11) DrawLeg(compactLeg ? "S11" : Pick("S11 (输入端口)", "S11 (Input)"), s11Col);
+        }
 
         var titleFt = MakeText(_title, 12.5, InkPrimaryBrush, bold: true);
         titleFt.MaxTextWidth = Math.Max(legX - 18.0, 48.0);
@@ -152,7 +209,7 @@ public sealed partial class RfChartCanvas
         dc.DrawText(titleFt, new Point(12, 8));
 
         double topM = 36.0;
-        double botM = 18.0;
+        double botM = _smithMatch == null ? 18.0 : 34.0;
         double sideM = 28.0;
         double availW = Math.Max(w - sideM * 2, 120.0);
         double availH = Math.Max(h - topM - botM, 120.0);
@@ -195,11 +252,26 @@ public sealed partial class RfChartCanvas
             dc.DrawEllipse(null, p, new Point(cx + rad, cy + xr * rad), xr * rad, xr * rad);
         }
 
+        if (_smithMatch != null && _admittanceGrid)
+        {
+            // The admittance grid is the impedance grid rotated by 180 degrees.
+            var gridY = GetPen(dark ? Color.FromArgb(135, 0x42, 0x84, 0x89) :
+                Color.FromArgb(130, 0x6B, 0xA1, 0xA6), 0.9, dashKind: 3);
+            foreach (double g in rVals)
+            {
+                double radius = rad / (1 + g);
+                dc.DrawEllipse(null, gridY, new Point(cx - g * radius, cy), radius, radius);
+                dc.DrawEllipse(null, gridY, new Point(cx - rad, cy + rad / g), rad / g, rad / g);
+                dc.DrawEllipse(null, gridY, new Point(cx - rad, cy - rad / g), rad / g, rad / g);
+            }
+        }
+
         // Horizontal real axis (x = 0)
         dc.DrawLine(gridPenMajor, new Point(cx - rad, cy), new Point(cx + rad, cy));
 
         // Constant VSWR = 2.0 reference circle (|Gamma| = 1/3)
-        dc.DrawEllipse(null, vswrPen, new Point(cx, cy), rad / 3.0, rad / 3.0);
+        if (_smithMatch == null)
+            dc.DrawEllipse(null, vswrPen, new Point(cx, cy), rad / 3.0, rad / 3.0);
 
         // Center 50 Ohm match crosshair dot
         dc.DrawEllipse(InkMutedBrush, null, new Point(cx, cy), 2.5, 2.5);
@@ -270,6 +342,12 @@ public sealed partial class RfChartCanvas
             var ftNeg = MakeText($"-j{x:0.#}", 10.0, InkMutedBrush, mono: true);
             var pNeg = new Point(cx + re * (rad + 14) - ftNeg.Width * 0.5, cy + im * (rad + 11) - ftNeg.Height * 0.5);
             dc.DrawText(ftNeg, pNeg);
+        }
+
+        if (_smithMatch != null)
+        {
+            DrawMatchingSteps(dc, _smithMatch, w, h, cx, cy, rad);
+            return;
         }
 
         var z0Ft = MakeText(Pick("Z₀ = 50 Ω  ·  ● 起点  ■ 终点", "Z₀ = 50 Ω  ·  ● Start  ■ Stop"), 10, InkMutedBrush);
@@ -350,5 +428,94 @@ public sealed partial class RfChartCanvas
                 }
             }
         }
+    }
+    private static bool HasMatchLoss(ImpedanceMatchSolution match) =>
+        match.Steps.Any(s => double.IsFinite(s.Element.IsInductor ? match.Input.InductorQ : match.Input.CapacitorQ));
+
+    internal static string StepLabel(MatchElement element) =>
+        (element.IsSeries ? Pick("串联", "Series") : Pick("并联", "Shunt")) + (element.IsInductor ? " L" : " C");
+
+    private void DrawMatchingSteps(DrawingContext dc, ImpedanceMatchSolution match,
+        double w, double h, double cx, double cy, double radius)
+    {
+        Point Map(Complex z)
+        {
+            Complex gamma = MatchGamma(z);
+            return new(cx + gamma.Real * radius, cy - gamma.Imaginary * radius);
+        }
+
+        double bestDistance = 22;
+        (Complex Z, string Label, Color Color)? hit = null;
+        void Consider(Complex z, string label, Color color)
+        {
+            if (_hoverPt is not Point mouse) return;
+            double distance = (Map(z) - mouse).Length;
+            if (distance >= bestDistance) return;
+            bestDistance = distance;
+            hit = (z, label, color);
+        }
+
+        for (int i = 0; i < match.Steps.Count; i++)
+        {
+            var step = match.Steps[i];
+            var color = StepColor(i);
+            var label = $"{i + 1}  {StepLabel(step.Element)}  {step.Element.EngineeringValue}";
+            var geometry = new StreamGeometry();
+            using (var path = geometry.Open())
+            {
+                path.BeginFigure(Map(step.Start.Z), false, false);
+                foreach (var sample in step.Points)
+                {
+                    path.LineTo(Map(sample.Z), true, true);
+                    Consider(sample.Z, label, color);
+                }
+            }
+            geometry.Freeze();
+            dc.DrawGeometry(null, GetPen(color, 2.6), geometry);
+            int mid = step.Points.Count / 2;
+            Point tip = Map(step.Points[mid].Z);
+            Vector forward = tip - Map(step.Points[mid - 1].Z);
+            if (forward.Length > 0.45)
+            {
+                forward.Normalize();
+                var normal = new Vector(-forward.Y, forward.X);
+                var pen = GetPen(color, 2.4);
+                dc.DrawLine(pen, tip, tip - forward * 7 + normal * 4);
+                dc.DrawLine(pen, tip, tip - forward * 7 - normal * 4);
+            }
+            if (i + 1 < match.Steps.Count)
+                dc.DrawEllipse(GetBrush(color), WhiteDotRingPen, Map(step.End.Z), 4, 4);
+        }
+
+        var load = Map(match.Input.LoadOhm);
+        var target = Map(Complex.Conjugate(match.Input.SourceOhm));
+        dc.DrawEllipse(GetBrush(StepColor(0)), WhiteDotRingPen, load, 5, 5);
+        dc.DrawRectangle(null, GetPen(InkPrimaryColor, 2), new Rect(target.X - 6, target.Y - 6, 12, 12));
+        string caption = $"Z₀ = {_smithZ0:G6} Ω    ● ZL    □ ZS*";
+        if (HasMatchLoss(match))
+        {
+            var actual = Map(match.DesignPoint.ZinOhm);
+            var pen = GetPen(InkPrimaryColor, 2);
+            dc.DrawLine(pen, actual - new Vector(4, 4), actual + new Vector(4, 4));
+            dc.DrawLine(pen, actual - new Vector(4, -4), actual + new Vector(4, -4));
+            Consider(match.DesignPoint.ZinOhm, Pick("实际 Zin", "Actual Zin"), InkPrimaryColor);
+            caption += Pick("    × 实际 Zin", "    × Actual Zin");
+        }
+        if (match.Steps.Count == 0) Consider(match.Input.LoadOhm, "ZL = ZS*", InkPrimaryColor);
+        dc.DrawText(MakeText(caption, 12, InkPrimaryBrush), new Point(12, h - 22));
+
+        if (hit is not { } hovered) return;
+        static string Format(Complex value) =>
+            $"{value.Real:G5} {(value.Imaginary < 0 ? "−" : "+")} j{Math.Abs(value.Imaginary):G5}";
+        Point anchor = Map(hovered.Z);
+        double mag = MatchGamma(hovered.Z).Magnitude;
+        dc.DrawEllipse(GetBrush(hovered.Color), WhiteDotRingPen, anchor, 5, 5);
+        DrawGlassTooltip(dc, w, h, anchor.X, anchor.Y,
+        [
+            (hovered.Label, hovered.Color),
+            ($"Z = {Format(hovered.Z)} Ω", InkPrimaryColor),
+            ($"Y = {Format(1000 / hovered.Z)} mS", InkPrimaryColor),
+            ($"|Γ| = {mag:F4}    VSWR = {(1 + Math.Min(mag, 1.0 - 1e-6)) / Math.Max(1 - mag, 1e-6):F3}", InkPrimaryColor)
+        ]);
     }
 }

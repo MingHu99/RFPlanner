@@ -107,6 +107,8 @@ public partial class LibraryToolsView
         QuickPdfBtn.IsEnabled = hasSel;
         QuickS2pBtn.IsEnabled = hasSel;
         ToggleDrawerBtn.IsEnabled = hasSel;
+        UpdateQuickReplaceButton(entry);
+        MatchActiveStageBtn.IsEnabled = _app.SelectedStageIndex >= 0 && _app.SelectedStageIndex < _app.Project.Stages.Count;
 
         var activePill = (Style)FindResource("ActivePillButton");
         var miniPill = (Style)FindResource("MiniPillButton");
@@ -167,8 +169,9 @@ public partial class LibraryToolsView
             QuickS2pBtn.ToolTip = Pick("选择本地 .s2p 实测文件归档并设为默认模型", "Select a local measured .s2p file to archive and set as default");
         }
 
-        // When right detail drawer is docked open, hide duplicate PDF/S2P/Drawer buttons in table footer
+        // When right detail drawer is docked open, hide duplicate PDF/S2P/Drawer/Replace buttons in table footer
         var quickVis = _drawerOpen && hasSel ? Visibility.Collapsed : Visibility.Visible;
+        QuickReplaceBtn.Visibility = quickVis;
         QuickPdfBtn.Visibility = quickVis;
         QuickS2pBtn.Visibility = quickVis;
         ToggleDrawerBtn.Visibility = quickVis;
@@ -291,7 +294,8 @@ public partial class LibraryToolsView
 
         // PDF list
         PopulateAssetList(DrawerPdfList, entry, LibraryAssetKind.DatasheetPdf, Pick("未绑定规格书 PDF", "No datasheet PDF linked"));
-        // S2P list
+        // S2P list + mini vector preview
+        UpdateDrawerS2pPreview(entry);
         PopulateAssetList(DrawerS2pList, entry, LibraryAssetKind.S2p, Pick("未绑定实测 .s2p", "No measured .s2p linked"));
         // Matching notes & files (preserve unsaved draft when refreshing the same entry)
         string savedNotes = PresetTextLocalizer.Localize(entry.MatchingNotes ?? "");
@@ -312,7 +316,7 @@ public partial class LibraryToolsView
             _drawerLastSavedNotes = savedNotes;
             DrawerMatchNotesBox.Text = savedNotes;
         }
-        PopulateAssetList(DrawerMatchFilesList, entry, LibraryAssetKind.MatchingFile, Pick("未挂接匹配文件", "No matching files linked"));
+        PopulateAssetList(DrawerMatchFilesList, entry, LibraryAssetKind.MatchingFile, Pick("未关联匹配文件", "No matching files linked"));
     }
 
     private void PopulateAssetList(StackPanel host, LibraryEntry entry, LibraryAssetKind kind, string emptyText)
@@ -499,7 +503,7 @@ public partial class LibraryToolsView
     {
         var entry = GetSelectedEntry();
         if (entry == null) return;
-        BindAssetDialog(entry, LibraryAssetKind.MatchingFile, Pick($"为 {entry.Stage.PartNumber} 挂接阻抗匹配文件", $"Attach Matching File for {entry.Stage.PartNumber}"),
+        BindAssetDialog(entry, LibraryAssetKind.MatchingFile, Pick($"为 {entry.Stage.PartNumber} 关联阻抗匹配文件", $"Attach Matching File for {entry.Stage.PartNumber}"),
             Pick("所有支持文件 (*.s2p;*.pdf;*.png;*.jpg;*.txt;*.csv)|*.s2p;*.pdf;*.png;*.jpg;*.txt;*.csv|所有文件 (*.*)|*.*", "Supported Files (*.s2p;*.pdf;*.png;*.jpg;*.txt;*.csv)|*.s2p;*.pdf;*.png;*.jpg;*.txt;*.csv|All Files (*.*)|*.*"),
             WorkspacePaths.LibraryAssetSubDir("matching"));
     }

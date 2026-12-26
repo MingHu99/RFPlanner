@@ -515,7 +515,7 @@ public partial class LibraryToolsView : UserControl
 
         _hdrPartBtn.Style = _query.SortField == LibrarySortField.PartNumber ? active : normal;
         _hdrKindBtn.Style = _selectedKinds.Count < AllFilterKinds.Length ? active : normal;
-        _hdrFreqBtn.Style = _query.FreqFilter != LibraryFreqFilter.All ? active : normal;
+        _hdrFreqBtn.Style = (_query.FreqFilter != LibraryFreqFilter.All || _query.CoverFreqMhz.HasValue) ? active : normal;
         _hdrGainBtn.Style = (_query.MinGainDb.HasValue || _query.MaxGainDb.HasValue || _query.SortField == LibrarySortField.Gain) ? active : normal;
         _hdrNfBtn.Style = (_query.MaxNfDb.HasValue || _query.SortField == LibrarySortField.Nf) ? active : normal;
         _hdrOip3Btn.Style = (_query.MinOip3Dbm.HasValue || _query.SortField == LibrarySortField.Oip3) ? active : normal;
@@ -545,6 +545,8 @@ public partial class LibraryToolsView : UserControl
             };
             specs.Add((fl, () => _query.FreqFilter = LibraryFreqFilter.All));
         }
+        if (_query.CoverFreqMhz.HasValue)
+            specs.Add((Pick($"覆盖 {CascadeEngine.FormatFreq(_query.CoverFreqMhz.Value)}", $"Covers {CascadeEngine.FormatFreq(_query.CoverFreqMhz.Value)}"), () => _query.CoverFreqMhz = null));
         if (_query.MinGainDb.HasValue) specs.Add(($"Gain ≥ {_query.MinGainDb.Value:0.#} dB", () => _query.MinGainDb = null));
         if (_query.MaxGainDb.HasValue) specs.Add(($"Gain ≤ {_query.MaxGainDb.Value:0.#} dB", () => _query.MaxGainDb = null));
         if (_query.MaxNfDb.HasValue) specs.Add(($"NF ≤ {_query.MaxNfDb.Value:0.#} dB", () => _query.MaxNfDb = null));
@@ -729,10 +731,10 @@ public partial class LibraryToolsView : UserControl
     private void SortPartDesc_Click(object s, RoutedEventArgs e) { PartSortPopup.IsOpen = false; _query.SortField = LibrarySortField.PartNumber; _query.SortDescending = true; ApplyQueryAndRefresh(); }
     private void SortDefault_Click(object s, RoutedEventArgs e) { PartSortPopup.IsOpen = false; _query.SortField = LibrarySortField.Default; _query.SortDescending = false; ApplyQueryAndRefresh(); }
 
-    private void FreqAll_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.All; ApplyQueryAndRefresh(); }
-    private void FreqLowIf_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.LowAndIf; ApplyQueryAndRefresh(); }
-    private void FreqWide_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.Broadband2To18; ApplyQueryAndRefresh(); }
-    private void FreqHigh_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.MicrowaveHigh; ApplyQueryAndRefresh(); }
+    private void FreqAll_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.All; _query.CoverFreqMhz = null; ApplyQueryAndRefresh(); }
+    private void FreqLowIf_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.LowAndIf; _query.CoverFreqMhz = null; ApplyQueryAndRefresh(); }
+    private void FreqWide_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.Broadband2To18; _query.CoverFreqMhz = null; ApplyQueryAndRefresh(); }
+    private void FreqHigh_Click(object s, RoutedEventArgs e) { FreqFilterPopup.IsOpen = false; _query.FreqFilter = LibraryFreqFilter.MicrowaveHigh; _query.CoverFreqMhz = null; ApplyQueryAndRefresh(); }
 
     private void SortGainDesc_Click(object s, RoutedEventArgs e) { GainFilterPopup.IsOpen = false; _query.SortField = LibrarySortField.Gain; _query.SortDescending = true; ApplyQueryAndRefresh(); }
     private void SortGainAsc_Click(object s, RoutedEventArgs e) { GainFilterPopup.IsOpen = false; _query.SortField = LibrarySortField.Gain; _query.SortDescending = false; ApplyQueryAndRefresh(); }
@@ -763,6 +765,7 @@ public partial class LibraryToolsView : UserControl
         _query.Vendor = null;
         _query.OnlyWithS2pScope = false;
         _query.FreqFilter = LibraryFreqFilter.All;
+        _query.CoverFreqMhz = null;
         _query.MinGainDb = null;
         _query.MaxGainDb = null;
         _query.MaxNfDb = null;

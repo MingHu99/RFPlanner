@@ -30,18 +30,23 @@
 
 ### 2. Cascade Link Budget Workbench
 - **11 RF stage types**: Amplifier (LNA / Driver / PA), Filter (`LPF` / `HPF` / `BPF` / `BRF` with custom stopband markers), Switch Filter Bank (`SFB`), Mixer (`SSB` / `DSB` image noise), Attenuator (`DSA` / `VVA` / Fixed), Slope Equalizer, RF Switch, Power Splitter, Directional Coupler, PIN Limiter, and Coaxial Cable.
-- **System cascade physics**: Cumulative Gain, Friis Noise Figure (with physical passive temperature scaling and measured S2P noise parameters), IIP3/OIP3 & IIP2/OIP2 (switchable Coherent Voltage vs. Non-Coherent RSS), Rapp soft compression & P1dB backoff tracking, MDS, Receiver Sensitivity, Output SNR, SFDR, TX PAE, and DC power/BOM cost rollups.
-- Multi-operating-state comparison (Nominal / Temp corners / Attenuation states), inline editing, stage bypass preview (`ΔΣ`), spec compliance tracking, and full undo/redo.
+- **System cascade physics**: Cumulative Gain, Friis Noise Figure (with physical passive temperature scaling, IEEE/Bosma dissipative S2P noise separation, and 5-column noise parameters), IIP3/OIP3 & IIP2/OIP2 (switchable Coherent Voltage vs. Non-Coherent RSS), exact binary-search Rapp soft compression & P1dB backoff tracking, MDS, Receiver Sensitivity, Output SNR, SFDR, TX PAE, and DC power/BOM cost rollups.
+- Consolidated **Summary | Details** two-tab workspace with customizable detail column chooser, color-coded status column, multi-operating-state comparison (Nominal / Temp corners / Attenuation states), inline editing, stage bypass preview (`ΔΣ`), aligned 4-column spec compliance popup, and full undo/redo.
 
-### 3. Multi-Dimensional Sweeps, S-Parameters & LO Phase Noise
-- **Sweeps**: Stage-by-stage cumulative curves, Input Power (`Pin`) compression sweep, Broadband Frequency sweep, and AGC attenuation sweep with dual-axis unit separation and draggable pinned callouts.
+### 3. Multi-Dimensional Sweeps, Modulation EVM & Constellation, Blocker & Desense, S-Parameters & LO Phase Noise
+- **Modulation-Aware Link EVM & Vector I/Q Constellation**: Evaluates 6 physical error sources via RSS (thermal noise + optional blocker desense, wideband IM3/NPR + 64-point Bussgang PAPR clipping & AM-PM, integrated LO phase noise, single/cascaded in-band spurs, and passband S21 ripple/group delay with EQ toggle) across `QPSK` through `4096-QAM` with 4 views: **Pin Bathtub Curve**, **Per-Stage Progression**, **6-Source Breakdown**, and a **1:1 Vector I/Q Constellation** (MER, analytical/empirical SER, SC corner compression/AM-PM vs. OFDM Bussgang spread, hover cluster EVM, and 2× PNG / CSV export).
+- **Sweeps & Out-of-Band Blocker / Desense**: Stage-by-stage cumulative curves, Input Power (`Pin`) compression sweep, Broadband Frequency sweep (with explicit TX output-RF/input-IF and SFB auto/lock toggles), discrete-step AGC sweep (with recommended step callout), and **Out-of-Band Blocker & Desense analysis** (per-stage residual blocker levels, small-signal `B1dB` compression NF degradation, two-tone `2f1 − f2` in-band IM3, and LO reciprocal mixing).
 - **S-Parameters**: Native Touchstone `.s2p` parser (`RI` / `MA` / `DB`, arbitrary $Z_0$ renormalization, 5-column noise parameters), exact 2-port **Redheffer star-product** cascade, in-band flatness, VSWR, Group Delay, Edwards-Sinsky $\mu_1$ & Rollett $K$ stability factors, **Smith Chart**, and interstage mismatch uncertainty bounds.
 - **LO Phase Noise**: Multi-LO profiles and RSS synthesis, analytical piecewise-log integration, RMS phase error, RMS timing jitter (`fs`), EVM noise floor, and adjacent-channel blocker reciprocal mixing desensitization.
+
+![RFPlanner Modulation EVM & Vector I/Q Constellation](docs/screenshots/en-evm-constellation-light.png)
+
+![RFPlanner Out-of-Band Blocker & Desense Analysis](docs/screenshots/en-blocker-light.png)
 
 ![RFPlanner S-Parameter & Mismatch Analysis](docs/screenshots/en-sparam-light.png)
 
 ### 4. Multi-Threaded Monte Carlo Tolerance & Sensitivity
-- Parallel 100–20,000 trial Gaussian/Uniform Monte Carlo simulation for Gain, NF, and IIP3.
+- Parallel 100–20,000 trial Gaussian/Uniform Monte Carlo simulation for Gain, NF, IIP3/OIP3, Pout, and cascaded OP1dB.
 - Histograms, P5/P50/P95 intervals, worst-case bounds, process capability ($C_{pk}$), joint & per-metric Yield %, and orthogonal stage sensitivity breakdown.
 
 ### 5. IEEE Block Diagrams, Freeform Schematic Editor & Engineering Reports
@@ -56,9 +61,14 @@
 
 ![RFPlanner Detailed Engineering Block Diagram](docs/screenshots/en-diagram-light.png)
 
-### 6. Offline SQLite Component Library & Sidebar RF Tools (Transmission Line + Calculators)
-- Slide-over offline SQLite component catalog with `.s2p` / PDF attachment vault, CSV & JSON import, and `.rfplib.zip` pack export/import.
-- Dedicated sidebar **RF Tools** module combining a bidirectional **Transmission Line Impedance Solver** (Microstrip, Stripline, Grounded CPWG with Hammerstad-Jensen / Cohn / Wadell synthesis, effective $\varepsilon_{\text{eff}}$, conductor/dielectric loss, wavelength & cross-section visualizer) with 8 offline RF calculators (dBm/V/W, VSWR/RL/Mismatch, Friis NF/Temp, Thermal Noise/MDS, FSPL, Attenuator Pads, Wavelength/Skin Depth, IMD/OIP3).
+### 6. Offline SQLite Component Library & Sidebar RF Tools (T-Line + L/Pi/T Matching + Calculators)
+- Slide-over offline SQLite component catalog with `.s2p` / PDF attachment vault, **inline S21/S11 vector mini-curve preview** with active operating-frequency coverage check, custom frequency/Gain/NF/OIP3 filtering, one-click **Match Stage** & **Replace Stage**, CSV/JSON import, and `.rfplib.zip` pack export/import.
+- Dedicated sidebar **RF Tools** module combining:
+  - **Transmission Line Impedance Solver**: Microstrip, Stripline, and Grounded CPWG analysis & synthesis ($\varepsilon_{\text{eff}}$, conductor/dielectric loss, wavelength & cross-section visualizer).
+  - **L / Pi / T Lumped Impedance Matching Synthesizer**: Complex-to-complex ($Z_S \to Z_L$) synthesis with loaded $Q$ / finite component $Q_L, Q_C$ loss, broadband $S_{11}/S_{21}$ sweep (`-10 dB` BW), and interactive **Smith Chart constant-R / constant-G trajectory** overlay.
+  - **8 Offline RF Calculators**: dBm/V/W, VSWR/RL/Mismatch, Friis NF/Temp, Thermal Noise/MDS, FSPL, Attenuator Pads, Wavelength/Skin Depth, IMD/OIP3.
+
+![RFPlanner L/Pi/T Impedance Matching with Smith Chart Trajectory](docs/screenshots/en-matching-light.png)
 
 ### 7. Native Bilingual UI, Dual Themes & Verified Updates
 - **English / Simplified Chinese (`简体中文`)**: Automatically follows Windows display language on first launch and switches live without restart via **File → Language** (`Follow System` / `简体中文` / `English`).
@@ -95,10 +105,10 @@ Two Windows x64 distributions are provided on GitHub Releases:
 # 1. Build Release solution
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. Run Core RF physics, storage & export tests (194 tests)
+# 2. Run Core RF physics, storage & export tests (204 tests)
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. Run Desktop WPF UI, layout & localization tests (148 tests)
+# 3. Run Desktop WPF UI, layout & localization tests (152 tests)
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. Run all 7 static UI, WCAG AA contrast & modularity quality gates
@@ -112,10 +122,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### Offline Packaging (Installer + Portable ZIP)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.2.0
 ```
 
-Outputs `RFPlanner_Setup_v1.1.0_win-x64.exe`, `RFPlanner_Portable_v1.1.0_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
+Outputs `RFPlanner_Setup_v1.2.0_win-x64.exe`, `RFPlanner_Portable_v1.2.0_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
 
 ---
 

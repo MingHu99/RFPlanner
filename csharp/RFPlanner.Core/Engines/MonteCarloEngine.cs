@@ -20,6 +20,7 @@ public sealed class MonteCarloConfig
     public double? TargetMinIip3Dbm { get; set; } = -10.0;
     public double? TargetMinOip3Dbm { get; set; }
     public double? TargetMinPoutDbm { get; set; }
+    public double? TargetMinOp1dbDbm { get; set; }
 
     public MonteCarloConfig Clone() => new()
     {
@@ -30,7 +31,8 @@ public sealed class MonteCarloConfig
         TargetMaxNfDb = TargetMaxNfDb,
         TargetMinIip3Dbm = TargetMinIip3Dbm,
         TargetMinOip3Dbm = TargetMinOip3Dbm,
-        TargetMinPoutDbm = TargetMinPoutDbm
+        TargetMinPoutDbm = TargetMinPoutDbm,
+        TargetMinOp1dbDbm = TargetMinOp1dbDbm
     };
 }
 
@@ -77,6 +79,7 @@ public sealed class MonteCarloResult
     public double Iip3YieldPct { get; init; } = 100.0;
     public double Oip3YieldPct { get; init; } = 100.0;
     public double PoutYieldPct { get; init; } = 100.0;
+    public double Op1dbYieldPct { get; init; } = 100.0;
     public int PassCount { get; init; }
     public MetricStats Gain { get; init; } = new();
     public MetricStats Nf { get; init; } = new();
@@ -85,6 +88,7 @@ public sealed class MonteCarloResult
     public MetricStats Pout { get; init; } = new();
     public bool Iip3Available { get; init; } = true;
     public bool HasIncompleteOip3 { get; init; }
+    public bool HasIncompleteOp1db { get; init; }
     public bool IsConfirmedLinearPassive { get; init; }
     public bool IsEmptyChain { get; init; }
     public double? TargetMinGainDb { get; init; }
@@ -92,6 +96,7 @@ public sealed class MonteCarloResult
     public double? TargetMinIip3Dbm { get; init; }
     public double? TargetMinOip3Dbm { get; init; }
     public double? TargetMinPoutDbm { get; init; }
+    public double? TargetMinOp1dbDbm { get; init; }
     public List<StageSensitivity> Sensitivities { get; init; } = new();
 }
 
@@ -433,15 +438,18 @@ public static class MonteCarloEngine
         var passIip3s = new bool[iters];
         var passOip3s = new bool[iters];
         var passPouts = new bool[iters];
+        var passOp1s = new bool[iters];
 
         var dist = cfg.Distribution;
         ulong seed = cfg.Seed;
         bool isTx = project.Config.Direction == ChainDirection.Transmit;
+        bool hasIncompleteOp1db = nomEval.Summary.HasIncompleteOp1dbData;
         double? tMinG = cfg.TargetMinGainDb is double tg && double.IsFinite(tg) ? tg : null;
         double? tMaxNf = cfg.TargetMaxNfDb is double tn && double.IsFinite(tn) ? tn : null;
         double? tMinI3 = !isTx && cfg.TargetMinIip3Dbm is double ti && double.IsFinite(ti) ? ti : null;
         double? tMinO3 = isTx && cfg.TargetMinOip3Dbm is double to3 && double.IsFinite(to3) ? to3 : null;
         double? tMinPout = isTx && cfg.TargetMinPoutDbm is double tp && double.IsFinite(tp) ? tp : null;
+        double? tMinOp1 = cfg.TargetMinOp1dbDbm is double top1 && double.IsFinite(top1) ? top1 : null;
 
         // Thread-local lightweight ChainProject eliminates 20,000 full project.Clone() allocations (M-3)
         Parallel.For(
@@ -479,7 +487,11 @@ public static class MonteCarloEngine
                 bool okO3 = !tMinO3.HasValue || (!hasIncompleteOip3 && (o3Opt.HasValue
                     ? o3Opt.Value >= tMinO3.Value - 1e-9
                     : isConfirmedLinearPassive));
+                double? op1Opt = r.Summary.TotalOp1dbDbm;
                 bool okPout = !tMinPout.HasValue || pout >= tMinPout.Value - 1e-9;
+                bool okOp1 = !tMinOp1.HasValue || (!hasIncompleteOp1db && (op1Opt.HasValue
+                    ? op1Opt.Value >= tMinOp1.Value - 1e-9
+                    : isConfirmedLinearPassive));
 
                 gains[trial] = g;
                 nfs[trial] = nf;
@@ -491,12 +503,13 @@ public static class MonteCarloEngine
                 passIip3s[trial] = okI3;
                 passOip3s[trial] = okO3;
                 passPouts[trial] = okPout;
-                passes[trial] = okG && okNf && okI3 && okO3 && okPout;
+                passOp1s[trial] = okOp1;
+                passes[trial] = okG && okNf && okI3 && okO3 && okPout && okOp1;
                 return p;
             },
             _ => { });
 
-        int passCount = 0, passGCount = 0, passNfCount = 0, passI3Count = 0, passO3Count = 0, passPoutCount = 0;
+        int passCount = 0, passGCount = 0, passNfCount = 0, passI3Count = 0, passO3Count = 0, passPoutCount = 0, passOp1Count = 0;
         for (int i = 0; i < iters; i++)
         {
             if (passes[i]) passCount++;
@@ -505,6 +518,7 @@ public static class MonteCarloEngine
             if (passIip3s[i]) passI3Count++;
             if (passOip3s[i]) passO3Count++;
             if (passPouts[i]) passPoutCount++;
+            if (passOp1s[i]) passOp1Count++;
         }
 
         sw.Stop();
@@ -518,6 +532,7 @@ public static class MonteCarloEngine
             Iip3YieldPct = (passI3Count / (double)iters) * 100.0,
             Oip3YieldPct = (passO3Count / (double)iters) * 100.0,
             PoutYieldPct = (passPoutCount / (double)iters) * 100.0,
+            Op1dbYieldPct = (passOp1Count / (double)iters) * 100.0,
             PassCount = passCount,
             Gain = SummarizeSamples(nomG, gains, wcGLow, wcGHigh, lsl: tMinG, usl: null),
             Nf = SummarizeSamples(nomNf, nfs, wcNfLow, wcNfHigh, lsl: null, usl: tMaxNf),
@@ -530,6 +545,7 @@ public static class MonteCarloEngine
             Pout = SummarizeSamples(nomPout, pouts, wcPoutLow, wcPoutHigh, lsl: tMinPout, usl: null),
             Iip3Available = iip3Available,
             HasIncompleteOip3 = hasIncompleteOip3,
+            HasIncompleteOp1db = hasIncompleteOp1db,
             IsConfirmedLinearPassive = isConfirmedLinearPassive,
             IsEmptyChain = project.Stages.Count == 0,
             TargetMinGainDb = tMinG,
@@ -537,6 +553,7 @@ public static class MonteCarloEngine
             TargetMinIip3Dbm = tMinI3,
             TargetMinOip3Dbm = tMinO3,
             TargetMinPoutDbm = tMinPout,
+            TargetMinOp1dbDbm = tMinOp1,
             Sensitivities = sensitivities
         };
     }

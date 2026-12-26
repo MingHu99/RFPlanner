@@ -67,6 +67,9 @@ public sealed class UserPreferences
     [JsonPropertyName("skipped_update_version")]
     public string SkippedUpdateVersion { get; set; } = "";
 
+    [JsonPropertyName("cascade_detail_columns")]
+    public List<string>? CascadeDetailColumns { get; set; }
+
     public AppLanguagePreference GetLanguagePreference() => AppLanguage.ParsePreference(UiLanguage);
 
     public void SetLanguagePreference(AppLanguagePreference preference) =>
@@ -118,6 +121,15 @@ public sealed class UserPreferences
         SkippedUpdateVersion = string.IsNullOrWhiteSpace(SkippedUpdateVersion)
             ? ""
             : SkippedUpdateVersion.Trim()[..Math.Min(SkippedUpdateVersion.Trim().Length, 64)];
+        if (CascadeDetailColumns != null)
+        {
+            CascadeDetailColumns = CascadeDetailColumns
+                .Where(k => !string.IsNullOrWhiteSpace(k))
+                .Select(k => k.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(32)
+                .ToList();
+        }
     }
 
     public void Save()

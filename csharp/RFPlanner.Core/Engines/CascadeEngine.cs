@@ -207,6 +207,19 @@ public static partial class CascadeEngine
         double iip2NonCoherentAcc = 0.0;
         double invIp1dbAcc = 0.0;
         double? minLimiterIp1dbDbm = null;
+        int smoothOp1Count = 0;
+        var compChain = enableCompression
+            ? new List<(StageKind Kind, double GainDb, double? Op1Dbm)>(project.Stages.Count)
+            : null;
+        int lastActiveStageIdx = -1;
+        for (int i = project.Stages.Count - 1; i >= 0; i--)
+        {
+            var st = project.Stages[i];
+            bool byp = activeState != null && activeState.StageBypassOverrides.TryGetValue(st.Id, out bool bypOv0)
+                ? bypOv0
+                : st.Bypassed;
+            if (!byp) { lastActiveStageIdx = i; break; }
+        }
 
         double currentFreqMhz = startFreqMhz;
         double currentPowerDbm = inputPinDbm;
@@ -307,6 +320,7 @@ public static partial class CascadeEngine
                     stageS2p = tsFound;
                 }
 
+                double? passiveS2pDissipativeLossDb = null;
                 if (stage.Kind == StageKind.SwitchFilterBank && fbSpec != null)
                 {
                     if (sfbAllDisabled || activeSfbCh == null)
@@ -336,6 +350,15 @@ public static partial class CascadeEngine
                         }
                         sampled = Touchstone2Port.EnforcePassiveSchur(sampled);
                         gDb = S2pPoint.ComplexDb(sampled.S21);
+                        // IEEE/Bosma passive 2-port thermal noise: separates reflection loss (1 - |S22|^2) from
+                        // dissipative ohmic loss L_diss = (1 - |S22|^2) / |S21|^2 >= 1 so lossless reflective networks have 0 dB NF.
+                        double s21Sq = sampled.S21.Magnitude * sampled.S21.Magnitude;
+                        double s22Sq = sampled.S22.Magnitude * sampled.S22.Magnitude;
+                        if (s21Sq > 1e-15)
+                        {
+                            double availGain = Math.Clamp(s21Sq / Math.Max(1.0 - s22Sq, 1e-12), 1e-15, 1.0);
+                            passiveS2pDissipativeLossDb = -10.0 * Math.Log10(availGain);
+                        }
                     }
                     else
                     {
@@ -400,8 +423,9 @@ public static partial class CascadeEngine
                 double baseNfDb;
                 if (stage.Kind.IsPassive() && gDb <= 0.0)
                 {
-                    // Passive lossy network at physical temperature T_phys: F_eff = 1 + (L - 1) * (T_phys / T0)
-                    baseNfDb = ComputePassiveEffectiveNfDb(-gDb, effTempK);
+                    // Passive lossy network at physical temperature T_phys: F_eff = 1 + (L_diss - 1) * (T_phys / T0)
+                    double thermalLossDb = passiveS2pDissipativeLossDb ?? -gDb;
+                    baseNfDb = ComputePassiveEffectiveNfDb(thermalLossDb, effTempK);
                 }
                 else if (stage.Mixer != null)
                 {
@@ -531,12 +555,16 @@ public static partial class CascadeEngine
                     double op1dbLinRefMw = DbToLin(effOp1db.Value + 1.0);
                     double ip1dbMw = op1dbLinRefMw / Math.Max(gLin, 1e-300);
                     invIp1dbAcc += prevGainLin / Math.Max(ip1dbMw, 1e-300);
+                    smoothOp1Count++;
                 }
             }
             else if (!bypassed && (!stage.Kind.IsPassive() || stage.Kind == StageKind.Limiter))
             {
                 missingOp1dbStageIds.Add(stage.Id);
             }
+
+            if (compChain != null && !bypassed)
+                compChain.Add((stage.Kind, effGainDb, effOp1db));
 
             double poutLinearDbm = pinDbm + effGainDb;
             double poutDbm = bypassed
@@ -581,6 +609,11 @@ public static partial class CascadeEngine
                 (null, double l1) => l1,
                 _ => null
             };
+            if (compChain != null && cumIp1dbDbm.HasValue && i >= lastActiveStageIdx
+                && (smoothOp1Count >= 2 || (smoothOp1Count >= 1 && minLimiterIp1dbDbm.HasValue)))
+            {
+                cumIp1dbDbm = SolveExactCascadeIp1dbDbm(compChain, cumGainDb, cumIp1dbDbm.Value, cfg.EnableLimiterClamping);
+            }
             double? cumOp1dbDbm = cumIp1dbDbm.HasValue ? cumIp1dbDbm.Value + cumGainDb - 1.0 : null;
             double p1LinThreshold = effOp1db.HasValue
                 ? (stage.Kind == StageKind.Limiter ? effOp1db.Value : effOp1db.Value + 1.0)
@@ -748,9 +781,12 @@ public static partial class CascadeEngine
         double snrOutDb = currentPowerDbm - outputNoiseFloorDbm;
         double? sfdrDb = totalIip3Dbm.HasValue ? (2.0 / 3.0) * (totalIip3Dbm.Value - mdsDbm) : null;
         double? sfdr2Db = totalIip2Dbm.HasValue ? 0.5 * (totalIip2Dbm.Value - mdsDbm) : null;
-        double? paePct = cfg.Direction == ChainDirection.Transmit && totalDcPowerW > 1e-6
-            ? Math.Clamp((DbmToWatts(currentPowerDbm) - DbmToWatts(inputPinDbm)) / totalDcPowerW * 100.0, 0.0, 100.0)
-            : null;
+        double? paePct = null;
+        if (cfg.Direction == ChainDirection.Transmit && totalDcPowerW > 1e-6)
+        {
+            double rawPae = (DbmToWatts(currentPowerDbm) - DbmToWatts(inputPinDbm)) / totalDcPowerW * 100.0;
+            if (double.IsFinite(rawPae)) paePct = rawPae;
+        }
 
         return new EvaluationResult
         {
@@ -836,6 +872,46 @@ public static partial class CascadeEngine
                 : poutLinearDbm - 5.0 * Math.Log10(1.0 + Math.Pow(10.0, 0.2 * deltaDb));
         }
         return poutLinearDbm;
+    }
+
+    /// <summary>
+    /// Solves the exact system IP1dB (dBm) where the actual stage-by-stage Rapp/hard-limiter transfer chain
+    /// compresses by exactly 1.0 dB relative to small-signal linear gain, matching SweepInputPower to &lt; 1e-6 dB.
+    /// </summary>
+    private static double SolveExactCascadeIp1dbDbm(
+        List<(StageKind Kind, double GainDb, double? Op1Dbm)> chain,
+        double totalSmallSignalGainDb,
+        double initialEstimateIp1dbDbm,
+        bool enableLimiterClamping)
+    {
+        double EvalCompressionDb(double pinDbm)
+        {
+            double p = pinDbm;
+            for (int k = 0; k < chain.Count; k++)
+            {
+                var st = chain[k];
+                p = ComputeStageCompressedOutputDbm(st.Kind, p + st.GainDb, st.Op1Dbm, enableLimiterClamping, enableCompression: true, out _);
+            }
+            return (pinDbm + totalSmallSignalGainDb) - p;
+        }
+
+        double lo = initialEstimateIp1dbDbm - 6.0;
+        double hi = initialEstimateIp1dbDbm + 6.0;
+        for (int expand = 0; expand < 12 && EvalCompressionDb(lo) >= 1.0; expand++)
+            lo -= 12.0;
+        for (int expand = 0; expand < 12 && EvalCompressionDb(hi) < 1.0; expand++)
+            hi += 12.0;
+
+        if (EvalCompressionDb(lo) >= 1.0 || EvalCompressionDb(hi) < 1.0)
+            return initialEstimateIp1dbDbm;
+
+        for (int iter = 0; iter < 38; iter++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (EvalCompressionDb(mid) < 1.0) lo = mid;
+            else hi = mid;
+        }
+        return 0.5 * (lo + hi);
     }
 
     public static OperatingState? ResolveEvalOperatingState(ChainProject project, EvaluationResult? eval)

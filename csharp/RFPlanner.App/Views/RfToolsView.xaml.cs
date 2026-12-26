@@ -10,12 +10,14 @@ namespace RFPlanner.App.Views;
 /// Dedicated sidebar RF Engineering Tools workbench combining:
 /// 1) Planar Transmission Line / Microstrip Impedance Analysis &amp; Synthesis
 /// 2) 8 Bidirectional RF Unit &amp; Link Engineering Calculators
+/// 3) Lumped-element impedance matching
 /// </summary>
 public partial class RfToolsView : UserControl
 {
     private readonly AppController _app;
     private bool _ready;
-    private bool _showCalculators;
+    private enum ToolsTab { TLine, Calculators, Matching }
+    private ToolsTab _tab;
     private bool _calcSyncing;
     private double _powerZ0 = 50.0;
     private UiLanguage _lastLang = AppLanguage.Current;
@@ -50,6 +52,7 @@ public partial class RfToolsView : UserControl
     private void OnThemeChanged(AppThemeMode _)
     {
         if (IsVisible) TlCrossSectionCanvas.InvalidateVisual();
+        MatchChart.InvalidateVisual();
     }
 
     public void Refresh()
@@ -64,14 +67,16 @@ public partial class RfToolsView : UserControl
 
         var segAct = (Style)FindResource("SegmentedBtnActive");
         var segNorm = (Style)FindResource("SegmentedBtn");
-        TabTLineBtn.Style = !_showCalculators ? segAct : segNorm;
-        TabCalcBtn.Style = _showCalculators ? segAct : segNorm;
-        TLinePanel.Visibility = !_showCalculators ? Visibility.Visible : Visibility.Collapsed;
-        CalcPanel.Visibility = _showCalculators ? Visibility.Visible : Visibility.Collapsed;
+        TabTLineBtn.Style = _tab == ToolsTab.TLine ? segAct : segNorm;
+        TabCalcBtn.Style = _tab == ToolsTab.Calculators ? segAct : segNorm;
+        TabMatchBtn.Style = _tab == ToolsTab.Matching ? segAct : segNorm;
+        TLinePanel.Visibility = _tab == ToolsTab.TLine ? Visibility.Visible : Visibility.Collapsed;
+        CalcPanel.Visibility = _tab == ToolsTab.Calculators ? Visibility.Visible : Visibility.Collapsed;
+        MatchPanel.Visibility = _tab == ToolsTab.Matching ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateResponsiveToolsLayout();
-        if (!_showCalculators)
-            RecomputeTLine();
+        if (_tab == ToolsTab.TLine) RecomputeTLine();
+        if (_tab == ToolsTab.Matching) RecomputeMatching();
     }
 
     private void UpdateResponsiveToolsLayout()
@@ -93,13 +98,14 @@ public partial class RfToolsView : UserControl
         }
     }
 
-    private void TabTLine_Click(object s, RoutedEventArgs e)
+    private void SelectToolsTab(ToolsTab tab)
     {
-        if (_showCalculators) { _showCalculators = false; Refresh(); }
+        if (_tab == tab) return;
+        _tab = tab;
+        Refresh();
     }
 
-    private void TabCalc_Click(object s, RoutedEventArgs e)
-    {
-        if (!_showCalculators) { _showCalculators = true; Refresh(); }
-    }
+    private void TabTLine_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.TLine);
+    private void TabCalc_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.Calculators);
+    private void TabMatch_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.Matching);
 }

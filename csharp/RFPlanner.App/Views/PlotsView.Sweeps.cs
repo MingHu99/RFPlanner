@@ -14,7 +14,7 @@ namespace RFPlanner.App.Views;
 public partial class PlotsView
 {
     private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<PinSweepPoint> Pts)? _pinSweepCache;
-    private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<FreqSweepPoint> Pts)? _freqSweepCache;
+    private ((ulong PRev, ulong SRev, double Start, double Stop, bool TxOut, bool AutoSfb) Key, List<FreqSweepPoint> Pts)? _freqSweepCache;
     private ((ulong PRev, ulong SRev, int? StageIdx, double MaxAtten, UiLanguage Lang) Key, (int AgcIdx, string Label, List<AgcSweepPoint> Pts) Res)? _agcSweepCache;
     private int _agcBestStageIdx = -1;
     private double _agcBestAttenDb;
@@ -32,9 +32,18 @@ public partial class PlotsView
 
     private List<FreqSweepPoint> GetCachedFreqSweep()
     {
-        var key = (_app.ProjectRev, _app.S2pRev, _app.FreqSweepStartMhz, _app.FreqSweepStopMhz);
+        bool? txOutOverride = _app.Project.Config.Direction == ChainDirection.Transmit ? _app.FreqSweepTxOutputBand : null;
+        var key = (_app.ProjectRev, _app.S2pRev, _app.FreqSweepStartMhz, _app.FreqSweepStopMhz, _app.FreqSweepTxOutputBand, _app.FreqSweepAutoTrackFilterBanks);
         if (_freqSweepCache is { } c && c.Key == key) return c.Pts;
-        var pts = CascadeEngine.SweepFrequency(_app.Project, key.FreqSweepStartMhz, key.FreqSweepStopMhz, 41, _app.S2pMap, autoTrackFilterBanks: true, includeBehavioralTilt: true);
+        var pts = CascadeEngine.SweepFrequency(
+            _app.Project,
+            key.FreqSweepStartMhz,
+            key.FreqSweepStopMhz,
+            41,
+            _app.S2pMap,
+            autoTrackFilterBanks: key.FreqSweepAutoTrackFilterBanks,
+            includeBehavioralTilt: true,
+            txSweepOutputBand: txOutOverride);
         SweepComputeCount++;
         _freqSweepCache = (key, pts);
         return pts;
@@ -626,23 +635,17 @@ public partial class PlotsView
             }
         }
 
-        if (series.Count == 0)
-            ChartCanvas.SetEmptyState(
-                Pick("未勾选显示曲线", "No Traces Selected"),
-                Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
-        else
-            ChartCanvas.SetLineChart(Pick($"AGC 衰减扫描 — {agcLabel}", $"AGC Attenuation Sweep — {agcLabel}"), assign.LeftUnit, xLabels, series, refLines,
-                showPointValues: showVals, rightYUnit: assign.RightUnit,
-                xAxisTitle: Pick("衰减量 (dB)", "Attenuation (dB)"), xTooltipLabels: xTipLabels);
         var p0 = agcPts[0];
         var pEnd = agcPts[^1];
+        var anns = new List<ChartPointAnnotation>();
         AgcSweepPoint? recommended = null;
         if (s.Direction == ChainDirection.Transmit)
         {
+            bool hasTxTarget = cfg.TargetMinPoutDbm.HasValue || cfg.TargetMinOip3Dbm.HasValue;
             var txCandidates = agcPts.Where(p =>
                 (!cfg.TargetMinPoutDbm.HasValue || p.OutputPowerDbm >= cfg.TargetMinPoutDbm.Value - 1e-6)
                 && (!cfg.TargetMinOip3Dbm.HasValue || (p.TotalOip3Dbm.HasValue && p.TotalOip3Dbm.Value >= cfg.TargetMinOip3Dbm.Value - 1e-6))).ToList();
-            if (cfg.TargetMinPoutDbm.HasValue || cfg.TargetMinOip3Dbm.HasValue)
+            if (hasTxTarget)
             {
                 recommended = txCandidates
                     .OrderByDescending(p => p.TotalOip3Dbm ?? double.NegativeInfinity)
@@ -652,11 +655,36 @@ public partial class PlotsView
             string pae0 = p0.PaePct.HasValue ? $" / PAE {p0.PaePct.Value:F1}%" : "";
             string paeEnd = pEnd.PaePct.HasValue ? $" / PAE {pEnd.PaePct.Value:F1}%" : "";
             string txRecTxt = recommended != null
-                ? Pick($"  |  推荐档位 {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)", $"  |  Best Step {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)")
-                : "";
+                ? Pick(
+                    $"  |  达标档位 {txCandidates.Count}/{agcPts.Count} · 推荐 {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)",
+                    $"  |  Pass Steps {txCandidates.Count}/{agcPts.Count} · Best {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)")
+                : (hasTxTarget ? Pick("  |  无档位同时满足 TX 功率/OIP3 门限", "  |  No step meets TX Pout/OIP3 targets") : "");
             InsightText.Text = Pick(
                 $"发射功控 S{agcIdx + 1}：0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}",
                 $"TX ALC S{agcIdx + 1}: 0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}");
+            if (recommended != null)
+            {
+                int recIdx = agcPts.IndexOf(recommended);
+                var poutOpt = opts.FirstOrDefault(o => o.Key == "pout" && o.Enabled);
+                var oip3Opt = opts.FirstOrDefault(o => o.Key == "oip3" && o.Enabled);
+                var anchorOpt = poutOpt ?? oip3Opt;
+                if (recIdx >= 0 && anchorOpt != null)
+                {
+                    double anchorVal = anchorOpt.Key == "pout"
+                        ? RfUnits.FromDbm(recommended.OutputPowerDbm, anchorOpt.PowerUnit, z0)
+                        : RfUnits.FromDbm(recommended.TotalOip3Dbm ?? recommended.OutputPowerDbm, anchorOpt.PowerUnit, z0);
+                    anns.Add(new ChartPointAnnotation
+                    {
+                        XIndex = recIdx,
+                        YValue = anchorVal,
+                        UseRightAxis = assign.UseRightByKey.TryGetValue(anchorOpt.Key, out bool ur) && ur,
+                        Badge = Pick($"★ {recommended.AttenuationDb:0.##} dB", $"★ {recommended.AttenuationDb:0.##} dB"),
+                        TooltipDetail = Pick($"★ TX 推荐档位 {recommended.AttenuationDb:0.##} dB（{txCandidates.Count}/{agcPts.Count} 档达标 · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")}）", $"★ TX Best Step {recommended.AttenuationDb:0.##} dB ({txCandidates.Count}/{agcPts.Count} pass · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")})"),
+                        Color = Color.FromRgb(0x05, 0x96, 0x69),
+                        ShadeColumn = true
+                    });
+                }
+            }
         }
         else
         {
@@ -667,7 +695,33 @@ public partial class PlotsView
             InsightText.Text = Pick(
                 $"扫描对象 S{agcIdx + 1}：0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
                 $"Stage S{agcIdx + 1}: 0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
+            if (recommended != null && opts.Any(o => o.Key == "sfdr" && o.Enabled))
+            {
+                int recIdx = agcPts.IndexOf(recommended);
+                if (recIdx >= 0 && recommended.SfdrDb.HasValue)
+                {
+                    anns.Add(new ChartPointAnnotation
+                    {
+                        XIndex = recIdx,
+                        YValue = recommended.SfdrDb.Value,
+                        UseRightAxis = assign.UseRightByKey.TryGetValue("sfdr", out bool ur) && ur,
+                        Badge = Pick($"★ {recommended.AttenuationDb:0.##} dB", $"★ {recommended.AttenuationDb:0.##} dB"),
+                        TooltipDetail = Pick($"★ 最佳 SFDR {recommended.SfdrDb.Value:F1} dB @ 衰减 {recommended.AttenuationDb:0.##} dB", $"★ Best SFDR {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB"),
+                        Color = Color.FromRgb(0x05, 0x96, 0x69),
+                        ShadeColumn = true
+                    });
+                }
+            }
         }
+
+        if (series.Count == 0)
+            ChartCanvas.SetEmptyState(
+                Pick("未勾选显示曲线", "No Traces Selected"),
+                Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
+        else
+            ChartCanvas.SetLineChart(Pick($"AGC 衰减扫描 — {agcLabel}", $"AGC Attenuation Sweep — {agcLabel}"), assign.LeftUnit, xLabels, series, refLines, anns,
+                showPointValues: showVals, rightYUnit: assign.RightUnit,
+                xAxisTitle: Pick("衰减量 (dB)", "Attenuation (dB)"), xTooltipLabels: xTipLabels);
 
         bool canApply = recommended != null && agcIdx >= 0 && agcIdx < _app.Project.Stages.Count && _app.Project.Stages[agcIdx].IsTunableAttenuator();
         if (canApply)

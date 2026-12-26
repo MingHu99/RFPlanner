@@ -41,7 +41,9 @@ public enum ChartMetric
     BottleneckRank,
     PinSweep,
     FreqSweep,
-    AgcSweep
+    AgcSweep,
+    BlockerDesense,
+    ModulationEvm
 }
 
 public enum McMetric

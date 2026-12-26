@@ -668,7 +668,7 @@ public static partial class SpurEngine
         // harmonics inside the nonlinear mixer element. Preselector rejection attenuates image/out-of-band
         // interferers, never the desired signal's own in-band-driven m*fRF +/- n*fLO mixer spurs.
         return cfg.SpurTable != null
-            ? cfg.SpurTable.EvaluateOperatingDbc(mAbs, nAbs, cfg.RfInputDbm, cfg.LoDriveDbm)
+            ? cfg.SpurTable.EvaluateOperatingDbc(mAbs, nAbs, cfg.RfInputDbm, cfg.LoDriveDbm, cfg.ConversionGainDb)
             : HendersonSpurDbc(mAbs, nAbs, cfg.RfInputDbm, cfg.LoDriveDbm, cfg.ConversionGainDb);
     }
 

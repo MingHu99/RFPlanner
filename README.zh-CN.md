@@ -30,18 +30,23 @@
 
 ### 2. 级联链路预算工作台
 - **11 类射频器件模型**：放大器（LNA / 驱动 / PA）、滤波器（`LPF` / `HPF` / `BPF` / `BRF` 及自定义阻带）、开关滤波组（`SFB`）、混频器（`SSB` / `DSB` 镜像噪声）、衰减器（`DSA` / `VVA` / 固定）、斜率均衡器、射频开关、功分器、定向耦合器、PIN 限幅器与同轴电缆。
-- **完整级联物理计算**：总增益、Friis 级联噪声系数（含无源器件物理温度修正与 S2P 实测噪声参数）、IIP3/OIP3 与 IIP2/OIP2（支持相干电压叠加 / 非相干 RSS 切换）、Rapp 软压缩级联传播与 P1dB 裕量、MDS、接收灵敏度、输出 SNR、SFDR、发射效率 PAE 及整机直流功耗与 BOM 成本统计。
-- 支持多工况状态（标称态 / 高低温 / 衰减态）同屏对比、单级侧栏快编、直通旁路增量预览（`ΔΣ`）、实时规格核查与全局撤销/重做。
+- **完整级联物理计算**：总增益、Friis 级联噪声系数（含无源器件物理温度修正、IEEE/Bosma 无源 S2P 耗散噪声分离与 5 列实测噪声参数）、IIP3/OIP3 与 IIP2/OIP2（支持相干电压叠加 / 非相干 RSS 切换）、精确二分 Rapp 软压缩级联传播与 P1dB 裕量、MDS、接收灵敏度、输出 SNR、SFDR、发射效率 PAE 及整机直流功耗与 BOM 成本统计。
+- 精简 **汇总 | 详情** 双栏工作台（详情表支持自定义列显示勾选与着色状态栏），支持多工况状态（标称态 / 高低温 / 衰减态）同屏对比、单级侧栏快编、直通旁路增量预览（`ΔΣ`）、4 列对齐实时规格核查与全局撤销/重做。
 
-### 3. 级联曲线、S 参数与本振相位噪声
-- **多维扫频曲线**：逐级累计分布、输入功率压缩扫描（`Pin Sweep`）、宽带频率扫描（`Freq Sweep`）与 AGC 衰减扫描（`AGC Sweep`），支持双纵轴物理单位自动解耦与可拖拽持久化标注。
+### 3. 级联曲线、调制 EVM 与星座图、带外强干扰阻塞、S 参数与本振相噪
+- **调制链路 EVM 恶化与矢量 I/Q 星座图**：覆盖 `QPSK` 至 `4096-QAM` 与自定义波形，按 6 项物理误差源 RSS 合成（热噪声/阻塞压敏、宽带 IM3/NPR + 64 点 Bussgang PAPR 削波与 AM-PM、本振积分相噪、单级与多级级联带内杂散、带内 S21 幅相纹波及 EQ 开关），内置 **浴盆曲线 / 逐级恶化 / 误差分解 / 1:1 矢量星座图** 四视图（含 MER、经验/解析 SER、单载波压角与 OFDM 等效分布、悬停局部簇 EVM 及 2× 白底 PNG / CSV 导出）。
+- **多维扫频与阻塞干扰分析**：逐级累计分布、输入功率压缩扫描（`Pin Sweep`）、宽带频率扫描（支持 TX 扫输出 RF/输入 IF 与滤波组自动切段/锁定工况切换）、离散步进 AGC 扫描（自动标注推荐步进），以及 **带外强干扰 / 阻塞分析（Blocker & Desense）**（逐级残余阻塞电平与预选滚降、小信号 `B1dB` 压敏 NF 恶化、双音 `2f1 − f2` 带内互调与本振倒易混频综合诊断）。
 - **S 参数与失配分析**：原生解析 Touchstone `.s2p` 文件（`RI` / `MA` / `DB`、任意参考阻抗 $Z_0$ 归一化、5 列噪声参数），采用精确二端口 **Redheffer 星乘**级联计算 S21/S11/S22、带内平坦度、VSWR、群时延、Edwards-Sinsky $\mu_1$ 与 Rollett $K$ 稳定因子、**Smith 圆图**及级间失配不确定度包络。
 - **本振相位噪声与倒易混频**：支持多本振独立配置与 RSS 合成、分段对数积分相噪、RMS 相位误差、时间抖动（`fs`）、EVM 底噪与邻道阻塞引起的倒易混频灵敏度恶化。
+
+![RFPlanner 调制 EVM 与矢量 I/Q 星座图（简体中文）](docs/screenshots/zh-evm-constellation-light.png)
+
+![RFPlanner 带外强干扰与阻塞分析（简体中文）](docs/screenshots/zh-blocker-light.png)
 
 ![RFPlanner S 参数与失配分析](docs/screenshots/en-sparam-light.png)
 
 ### 4. 多线程蒙特卡洛容差与灵敏度分析
-- 多核并行执行 100–20,000 次高斯 / 均匀分布蒙特卡洛仿真，覆盖总增益、级联 NF 与系统 IIP3。
+- 多核并行执行 100–20,000 次高斯 / 均匀分布蒙特卡洛仿真，覆盖总增益、级联 NF、系统 IIP3/OIP3、输出功率及级联 OP1dB 良率。
 - 输出统计直方图、P5/P50/P95 置信区间、最坏情况边界、过程能力指数 $C_{pk}$、联合与单项良率（Yield %）及正交器件容差灵敏度分解。
 
 ### 5. IEEE 原理框图、自由框图编辑器与多格式工程交付
@@ -56,9 +61,16 @@
 
 ![RFPlanner 详细工程原理框图](docs/screenshots/en-diagram-light.png)
 
-### 6. 离线 SQLite 器件库与侧栏射频工具（微带线阻抗 + 换算器）
-- 侧滑抽屉式离线 SQLite 器件库，支持 `.s2p` / PDF 附件保险库、CSV 与 JSON 导入、`.rfplib.zip` 共享包导入导出。
-- 独立侧栏 **射频工具** 模块：集成双向 **传输线阻抗计算器**（微带线 Microstrip / 带状线 Stripline / 接地共面波导 CPWG 阻抗正算与目标 $Z_0$ 线宽反算、有效介电常数、导体/介质损耗、导波波长与实时截面图），并整合 8 项离线射频工程换算工具（功率/电压、VSWR/回波/失配、Friis 噪声/噪温、热噪/MDS、自由空间损耗、衰减网络、波长/趋肤深度、三阶交调/OIP3）。
+### 6. 离线 SQLite 器件库与侧栏射频工具（微带线 + L/Pi/T 匹配 + 换算器）
+- 侧滑抽屉式离线 SQLite 器件库，支持 `.s2p` / PDF 附件保险库、**抽屉内 S21/S11 矢量迷你曲线预览与工作频点覆盖提示**、自定义频点/增益/NF/OIP3 条件筛选、一键 **匹配当前级** 与底栏一键 **替换 S#**、CSV/JSON 导入及 `.rfplib.zip` 共享包导入导出。
+- 独立侧栏 **射频工具** 模块集成三大工作台：
+  - **传输线阻抗计算器**：微带线 Microstrip / 带状线 Stripline / 接地共面波导 CPWG 阻抗正算与目标 $Z_0$ 线宽反算、有效介电常数、导体/介质损耗、导波波长与实时截面图。
+  - **L / Π / T 集总阻抗匹配综合**：复阻抗 $Z_S \to Z_L$ 全解综合、负载 $Q$ 与有限元件 $Q_L / Q_C$ 损耗评估、宽带 $S_{11}/S_{21}$ 扫频（`-10 dB` 相对带宽）以及 **内置 Smith 圆图等电阻/等电导圆匹配轨迹**（支持导纳网格开关）。
+  - **8 项离线射频工程换算器**：功率/电压、VSWR/回波/失配、Friis 噪声/噪温、热噪/MDS、自由空间损耗、衰减网络、波长/趋肤深度、三阶交调/OIP3。
+
+![RFPlanner L/Pi/T 阻抗匹配与 Smith 圆图轨迹（简体中文）](docs/screenshots/zh-matching-light.png)
+
+![RFPlanner 微带线与平面传输线阻抗计算器（简体中文）](docs/screenshots/zh-rftools-tline-light.png)
 
 ### 7. 原生中英双语、明暗双主题与安全检查更新
 - **简体中文 / English 实时切换**：首次启动默认跟随 Windows 系统语言，也可在 **文件 → 语言 / Language** 菜单随时免重启切换（跟随系统 / 简体中文 / English）。
@@ -95,10 +107,10 @@ GitHub Releases 将提供两种离线发行包：
 # 1. 编译 Release 版本
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. 运行核心射频物理、存储与导出回归测试（194 项）
+# 2. 运行核心射频物理、存储与导出回归测试（204 项）
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. 运行 WPF 桌面端交互、布局与双语测试（148 项）
+# 3. 运行 WPF 桌面端交互、布局与双语测试（152 项）
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. 运行 7 项界面、WCAG AA 对比度与代码质量静态门禁
@@ -112,10 +124,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### 本地离线打包（安装版 + 便携版）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.1.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.2.0
 ```
 
-打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.1.0_win-x64.exe`、`RFPlanner_Portable_v1.1.0_win-x64.zip` 与 `SHA256SUMS.txt`。
+打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.2.0_win-x64.exe`、`RFPlanner_Portable_v1.2.0_win-x64.zip` 与 `SHA256SUMS.txt`。
 
 ---
 

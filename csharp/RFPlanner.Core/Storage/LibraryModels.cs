@@ -178,6 +178,7 @@ public sealed class LibraryQuery
     public HashSet<StageKind>? Kinds { get; set; }
     public string? SearchText { get; set; }
     public LibraryFreqFilter FreqFilter { get; set; } = LibraryFreqFilter.All;
+    public double? CoverFreqMhz { get; set; }
     public double? MinGainDb { get; set; }
     public double? MaxGainDb { get; set; }
     public double? MaxNfDb { get; set; }

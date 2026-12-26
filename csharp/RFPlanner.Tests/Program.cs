@@ -87,6 +87,8 @@ Batch47To49UiCoreTests.RunAll();
 LoInjectionAdvisorTests.RunAll();
 V110TxAndPhysicsTests.RunAll();
 TransmissionLineTests.RunAll();
+V120BlockerAndLibraryTests.RunAll();
+ImpedanceMatchTests.RunAll();
 LocalizationTests.RunAll();
 
 Console.WriteLine($"\nSummary: {TestHarness.Passed} passed, {TestHarness.Failed} failed.");

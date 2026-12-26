@@ -15,11 +15,47 @@ public static partial class Loc
         Register("Plots.Mode.PinSweep", "Pin 扫描", "Pin Sweep");
         Register("Plots.Mode.FreqSweep", "频率响应", "Freq Sweep");
         Register("Plots.Mode.AgcSweep", "AGC 扫描", "AGC Sweep");
+        Register("Plots.Mode.Blocker", "阻塞干扰", "Blocker");
+        Register("Plots.Mode.BlockerTip", "带外强干扰阻塞分析：逐级阻塞电平、LNA 压敏 (B1dB)、双音三阶互调 (2f1−f2) 与本振倒易混频恶化",
+            "Out-of-band blocker & desense analysis: per-stage residual levels, B1dB compression, two-tone IM3, and LO reciprocal mixing");
+        Register("Plots.Mode.Evm", "调制 EVM", "Mod. EVM");
+        Register("Plots.Mode.EvmTip", "按调制方式（QPSK / QAM / OFDM）与 PAPR 预计链路总 EVM 恶化、浴盆曲线、逐级累计恶化、误差分解及矢量星座图",
+            "Estimate link EVM degradation by modulation & PAPR: Pin bathtub curve, per-stage progression, 6-source breakdown, and vector I/Q constellation");
+        Register("Plots.Evm.Title", "调制与 EVM 参数", "Modulation & EVM");
+        Register("Plots.Evm.ResetBtn", "重置", "Reset");
+        Register("Plots.Evm.PresetLbl", "调制方式", "Modulation");
+        Register("Plots.Evm.PaprLbl", "PAPR (dB)", "PAPR (dB)");
+        Register("Plots.Evm.TargetLbl", "门限 (%)", "Limit (%)");
+        Register("Plots.Evm.SourceLbl", "源本底 (%)", "Source (%)");
+        Register("Plots.Evm.AmPmLbl", "AM-PM (°/dB)", "AM-PM (°/dB)");
+        Register("Plots.Evm.PnLowLbl", "相噪下限 (kHz)", "PN Low (kHz)");
+        Register("Plots.Evm.EqCheck", "数字均衡器补偿带内纹波 (EQ)", "Digital Equalizer (EQ) Ripple Comp.");
+        Register("Plots.Evm.BlockerCheck", "计入当前阻塞干扰压敏恶化", "Include Blocker Desense");
+        Register("Plots.Evm.BreakdownTitle", "当前点误差来源分解", "Error Source Breakdown");
+        Register("Plots.Evm.SubBathtub", "浴盆曲线", "Bathtub");
+        Register("Plots.Evm.SubStage", "逐级恶化", "By Stage");
+        Register("Plots.Evm.SubBreakdown", "误差分解", "Breakdown");
+        Register("Plots.Evm.SubConstellation", "星座图", "Constellation");
+        Register("Plots.Evm.IdealBtn", "理想点", "Ideal");
+        Register("Plots.Evm.IdealTip", "显示或隐藏理想 QAM 基准十字标记", "Show or hide ideal QAM reference crosshairs");
+        Register("Plots.Evm.UnitTip", "切换 EVM 纵轴与数值单位（% / dB）", "Toggle EVM display unit (% / dB)");
+        Register("Plots.Blocker.Title", "强干扰源配置", "Blocker Sources");
+        Register("Plots.Blocker.AddBtn", "+ 添加", "+ Add");
+        Register("Plots.Blocker.TwoTonePreset", "双音 IM3 组", "Two-Tone IM3");
+        Register("Plots.Blocker.OobPreset", "强带外单音", "Strong OOB");
+        Register("Plots.Blocker.ResetBtn", "默认", "Default");
+        Register("Plots.Blocker.DiagTitle", "互调与倒易混频诊断", "IM3 & Reciprocal Mixing");
         Register("Plots.ExportBtn", "导出 ▾", "Export ▾");
         Register("Plots.ExportTip", "复制高清图表、导出 PNG 图片或导出曲线数据 CSV", "Copy chart image, export PNG, or export CSV data");
         Register("Plots.PinSweepLbl", "Pin 扫描：", "Pin Sweep: ");
         Register("Plots.PinUnitTip", "选择输入扫描功率轴单位", "Select input power sweep axis unit");
         Register("Plots.FreqSweepLbl", "扫频范围：", "Freq Span: ");
+        Register("Plots.FreqTxOut", "扫输出 RF", "Sweep RF Out");
+        Register("Plots.FreqTxIn", "扫输入 IF", "Sweep IF In");
+        Register("Plots.FreqTxModeTip", "切换 TX 频率响应扫描模式：调谐本振扫输出 RF 频段，或固定本振扫输入 IF 频段", "Toggle TX sweep mode: retune LO across RF output band, or sweep IF input directly");
+        Register("Plots.FreqSfbAuto", "滤波组自动切段", "Auto SFB");
+        Register("Plots.FreqSfbLock", "滤波组锁定工况", "Lock SFB");
+        Register("Plots.FreqSfbTip", "切换扫频时滤波组策略：按频率自动切换通道，或锁定当前工况指定通道", "Toggle Switch Filter Bank sweep mode: auto-switch by frequency, or lock current operating state channel");
         Register("Plots.UseProjectRange", "取工程范围", "Project Band");
         Register("Plots.AgcStageTip", "选择参与 AGC 衰减扫描的数控/可调衰减器", "Select attenuator stage for AGC attenuation sweep");
         Register("Plots.AgcMaxLbl", "最大衰减：", "Max Atten: ");
@@ -67,7 +103,7 @@ public static partial class Loc
         Register("SParam.Preset.S21GdTip", "左轴 S21 (dB) + 右轴 群时延 (ns)", "Left axis S21 (dB) + Right axis Group Delay (ns)");
         Register("SParam.Preset.Stab", "稳定性", "Stability");
         Register("SParam.Preset.StabTip", "Edwards-Sinsky 无条件稳定因子 μ1", "Edwards-Sinsky stability factor μ1");
-        Register("SParam.S2pTitle", "S2P 挂接", "S2P Attachments");
+        Register("SParam.S2pTitle", "关联 S2P", "S2P Attachments");
 
         // PhaseNoiseView XAML
         Register("Pn.ExportTip", "复制高清图表、导出 PNG 图片或导出相噪 CSV", "Copy chart, export PNG, or export phase noise CSV");
