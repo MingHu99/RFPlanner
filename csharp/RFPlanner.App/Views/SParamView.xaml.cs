@@ -107,7 +107,7 @@ public partial class SParamView : UserControl
         var miniStyle = (Style)FindResource("MiniPillButton");
 
         // Segment buttons: rebuild only when segment list actually changes; swap styles in-place!
-        string segSig = string.Join("|", segs.Select(s => $"{s.Label}:{s.CenterFreqMhz:F1}"));
+        string segSig = string.Join("|", segs.Select(s => $"{s.Label}:{CascadeEngine.FormatFreq(s.CenterFreqMhz)}"));
         if (_lastSegmentSig != segSig)
         {
             _lastSegmentSig = segSig;
@@ -222,13 +222,28 @@ public partial class SParamView : UserControl
             : Pick($"最差接口 {res.Mismatch.WorstInterfaceLabel}", $"Worst interface {res.Mismatch.WorstInterfaceLabel}");
         SpKpiS11Sub.SetResourceReference(TextBlock.ForegroundProperty, res.OutOfRangeWarnings.Count > 0 ? "WarningTextBrush" : "TextSecondaryBrush");
 
-        bool unstable = res.MinStabilityMu < 1.0;
-        SpKpiStabVal.Text = unstable ? $"⚠ μ {res.MinStabilityMu:F2} · K {res.MinRollettK:F2}" : $"μ {res.MinStabilityMu:F2} · K {res.MinRollettK:F2}";
-        SpKpiStabVal.SetResourceReference(TextBlock.ForegroundProperty, unstable ? "DangerTextBrush" : "SuccessTextBrush");
-        SpKpiStabSub.Text = unstable ? Pick("条件稳定 / 自激风险", "Conditionally stable / risk") : Pick("无条件稳定", "Unconditionally stable");
+        var stab = SParamEngine.ClassifyStabilityMu(res.MinStabilityMu);
+        SpKpiStabVal.Text = stab switch
+        {
+            SParamEngine.StabilityStatus.Unstable => $"⚠ μ {res.MinStabilityMu:F2} · K {res.MinRollettK:F2}",
+            SParamEngine.StabilityStatus.Marginal => $"μ {res.MinStabilityMu:F3} · K {res.MinRollettK:F2}",
+            _ => $"μ {res.MinStabilityMu:F2} · K {res.MinRollettK:F2}"
+        };
+        SpKpiStabVal.SetResourceReference(TextBlock.ForegroundProperty, stab switch
+        {
+            SParamEngine.StabilityStatus.Unstable => "DangerTextBrush",
+            SParamEngine.StabilityStatus.Marginal => "WarningTextBrush",
+            _ => "SuccessTextBrush"
+        });
+        SpKpiStabSub.Text = stab switch
+        {
+            SParamEngine.StabilityStatus.Unstable => Pick("条件稳定 / 自激风险", "Conditionally stable / risk"),
+            SParamEngine.StabilityStatus.Marginal => Pick("临界稳定 (μ = 1)", "Marginally stable (μ = 1)"),
+            _ => Pick("无条件稳定", "Unconditionally stable")
+        };
 
-        SpKpiGdVal.Text = $"{res.GroupDelayRippleNs:F2} ns · ±{res.Mismatch.RipplePlusMinusDb:F2} dB";
-        SpKpiGdSub.Text = Pick($"级间纹波 ±{res.Mismatch.WorstInterfaceRippleDb:F2} dB", $"Mismatch ripple ±{res.Mismatch.WorstInterfaceRippleDb:F2} dB");
+        SpKpiGdVal.Text = $"{res.GroupDelayRippleNs:F2} ns";
+        SpKpiGdSub.Text = Pick($"级间失配 ±{res.Mismatch.RipplePlusMinusDb:F2} dB", $"Mismatch ±{res.Mismatch.RipplePlusMinusDb:F2} dB");
         if (res.OutOfRangeWarnings.Count > 0)
             SpKpiS11Sub.ToolTip = Pick("以下器件实测 S2P 未完全覆盖当前扫频范围：\n• ", "Measured S2P files do not fully cover the active sweep span:\n• ") + string.Join("\n• ", res.OutOfRangeWarnings);
         else
@@ -340,6 +355,17 @@ public partial class SParamView : UserControl
                         UseRightAxis = useRight,
                         Values = res.Points.Select(p => (double?)p.VswrOut).ToList()
                     });
+                    if (_app.Project.Config.TargetMaxVswr.HasValue
+                        && !refLines.Any(rl => rl.Label.StartsWith("VSWR ≤", StringComparison.Ordinal) && rl.UseRightAxis == useRight))
+                    {
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"VSWR ≤ {_app.Project.Config.TargetMaxVswr.Value:F2}:1",
+                            Value = _app.Project.Config.TargetMaxVswr.Value,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
                     break;
 
                 case "gd":

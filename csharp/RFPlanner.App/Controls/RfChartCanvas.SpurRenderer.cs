@@ -42,7 +42,7 @@ public sealed partial class RfChartCanvas
         double MapX(double f) => padL + plotW * ((f - fLo) / fSpan);
         double MapY(double dbc) => padT + plotH * (1.0 - (dbc - yMin) / (yMax - yMin));
 
-        bool isUp = _spur.Config.Mode == RFPlanner.Core.Models.MixerMode.UpConvert;
+        bool isUp = _spur.Config.Mode.IsUpConversion();
         string outWord = isUp ? Pick("输出射频 RF", "Output RF") : Pick("输出中频 IF", "Output IF");
 
         // Genesys-style clean ice-blue plot canvas (adapts cleanly to Dark mode)
@@ -289,7 +289,7 @@ public sealed partial class RfChartCanvas
                 : sp.LevelDbc >= warnThr ? Color.FromRgb(0xB4, 0x53, 0x09)
                 : Color.FromRgb(0x04, 0x78, 0x57));
 
-            string shortF = sp.Formula.Replace("·fRF", "RF").Replace("·fLO", "LO").Replace(" ", "");
+            string shortF = sp.Formula.Replace("·fRF", "RF").Replace("·fIF", "IF").Replace("·fLO", "LO").Replace(" ", "");
             var ft = MakeText($"{shortF} ({sp.LevelDbc:F0}dBc)", 10.0, GetBrush(col), bold: isSel || spLblFail);
             double bx = Math.Clamp(cx - ft.Width * 0.5, padL + 4, Math.Max(padL + 4, padL + plotW - ft.Width - 6));
             double by = Math.Clamp(yMid - ft.Height - 6, padT + 4, Math.Max(padT + 4, yBase - ft.Height - 4));
@@ -384,7 +384,7 @@ public sealed partial class RfChartCanvas
         double MapY(double fIf) => padT + plotH * (1.0 - (fIf - ifMin) / ifSpan);
         SetFramePlotBounds(new Rect(padL, padT, plotW, plotH), hasDataBounds: true, rfLo, rfHi, ifMin, ifMax);
 
-        bool isUp = _spur.Config.Mode == RFPlanner.Core.Models.MixerMode.UpConvert;
+        bool isUp = _spur.Config.Mode.IsUpConversion();
         var spurTitle = MakeText(Pick("m×n 杂散轨迹（粗蓝线=主信号 0 dBc）", "m×n Spur Lines (Bold Blue = Desired 0 dBc)"), 12, InkPrimaryBrush, bold: true);
 
         // Top-right priority legend driven by unified SpurSpec threshold (keeps index 0 "主信号" first)
@@ -618,7 +618,7 @@ public sealed partial class RfChartCanvas
                 : !SpurEngine.IsSpurPassing(sl.LevelDbc, critThr) ? Color.FromRgb(0xDC, 0x26, 0x26)
                 : sl.LevelDbc >= warnThr ? Color.FromRgb(0xB4, 0x53, 0x09)
                 : InkMutedColor);
-            string shortF = sl.Formula.Replace("·fRF", "RF").Replace("·fLO", "LO").Replace(" ", "");
+            string shortF = sl.Formula.Replace("·fRF", "RF").Replace("·fIF", "IF").Replace("·fLO", "LO").Replace(" ", "");
             var ft = MakeText($"{shortF} ({sl.LevelDbc:F0}dBc)", 10.0, GetBrush(sc), bold: isSel);
             double bx = Math.Clamp(lxPos - ft.Width * 0.5, padL + 4, Math.Max(padL + 4, padL + plotW - ft.Width - 6));
             var r = new Rect(bx - 3, lyPos - 1, ft.Width + 6, ft.Height + 2);
@@ -679,21 +679,22 @@ public sealed partial class RfChartCanvas
         double MapY(double dbc) => padT + plotH * (1.0 - Math.Clamp((dbc - yMin) / (yMax - yMin), 0.0, 1.0));
         SetFramePlotBounds(new Rect(padL, padT, plotW, plotH), hasDataBounds: true, fLo, fHi, yMin, yMax);
 
-        string outTag = _whatIf.Mode == RFPlanner.Core.Models.MixerMode.UpConvert ? "RF" : "IF";
+        string outTag = _whatIf.Mode.IsUpConversion() ? "RF" : "IF";
         string modeTag = _whatIf.Mode switch
         {
             RFPlanner.Core.Models.MixerMode.HighSideDown => Pick("高本振", "High LO"),
             RFPlanner.Core.Models.MixerMode.LowSideDown => Pick("低本振", "Low LO"),
-            RFPlanner.Core.Models.MixerMode.UpConvert => Pick("上变频", "Up-Conv"),
+            RFPlanner.Core.Models.MixerMode.UpConvert => Pick("低本振上变频", "Low-LO Up"),
+            RFPlanner.Core.Models.MixerMode.UpConvertDiff => Pick("高本振上变频", "High-LO Up"),
             _ => ""
         };
         string loTrackTag = _whatIf.UsedSweptLo ? Pick("跟踪LO", "Swept LO") : Pick("定频LO", "Fixed LO");
         var titleFt = MakeText(Pick($"WhatIF {(outTag == "RF" ? "射频" : "中频")}规划 · {modeTag} / {loTrackTag}", $"WhatIF {outTag} Plan · {modeTag} / {loTrackTag}"), 12, InkPrimaryBrush, bold: true);
 
         // Right-aligned WhatIF sideband clean-window summary (keeps shared top KPI bar 100% static!)
-        string compTxt = _whatIf.Mode == RFPlanner.Core.Models.MixerMode.UpConvert
-            ? Pick($"上变频洁净 {_whatIf.SpurFreeWindows.Count} 窗 ({FormatReadoutFreq(_whatIf.SpurFreeWindows.Sum(x => x.WidthMhz))})", $"Up-Conv {_whatIf.SpurFreeWindows.Count} clean ({FormatReadoutFreq(_whatIf.SpurFreeWindows.Sum(x => x.WidthMhz))})")
-            : Pick($"高本振 {_whatIf.HighSideCleanWindowCount} 窗({FormatReadoutFreq(_whatIf.HighSideTotalCleanMhz)}) vs 低本振 {_whatIf.LowSideCleanWindowCount} 窗({FormatReadoutFreq(_whatIf.LowSideTotalCleanMhz)})", $"High LO {_whatIf.HighSideCleanWindowCount} ({FormatReadoutFreq(_whatIf.HighSideTotalCleanMhz)}) vs Low LO {_whatIf.LowSideCleanWindowCount} ({FormatReadoutFreq(_whatIf.LowSideTotalCleanMhz)})");
+        string compTxt = Pick(
+            $"高本振 {_whatIf.HighSideCleanWindowCount} 窗({FormatReadoutFreq(_whatIf.HighSideTotalCleanMhz)}) vs 低本振 {_whatIf.LowSideCleanWindowCount} 窗({FormatReadoutFreq(_whatIf.LowSideTotalCleanMhz)})",
+            $"High LO {_whatIf.HighSideCleanWindowCount} ({FormatReadoutFreq(_whatIf.HighSideTotalCleanMhz)}) vs Low LO {_whatIf.LowSideCleanWindowCount} ({FormatReadoutFreq(_whatIf.LowSideTotalCleanMhz)})");
         var compFt = MakeText(compTxt, 10.0, InkMutedBrush);
         double compX = padL + plotW - compFt.Width;
         bool showComp = compX > padL + titleFt.Width + 14.0;
@@ -731,7 +732,7 @@ public sealed partial class RfChartCanvas
             var ftx = MakeText(FormatAxisFreq(fx, fSpan), 10.0, InkMutedBrush, mono: true);
             dc.DrawText(ftx, new Point(Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width)), padT + plotH + 5));
         }
-        var xAxisFt = MakeText($"{(_whatIf.Mode == RFPlanner.Core.Models.MixerMode.UpConvert ? Pick("候选输出射频 RF 中心", "Candidate Output RF Center") : Pick("候选输出中频 IF 中心", "Candidate Output IF Center"))} ({FreqUnitLabel})", 10, InkMutedBrush);
+        var xAxisFt = MakeText($"{(_whatIf.Mode.IsUpConversion() ? Pick("候选输出射频 RF 中心", "Candidate Output RF Center") : Pick("候选输出中频 IF 中心", "Candidate Output IF Center"))} ({FreqUnitLabel})", 10, InkMutedBrush);
         dc.DrawText(xAxisFt, new Point(padL + (plotW - xAxisFt.Width) * 0.5, padT + plotH + 22));
 
         dc.PushClip(new RectangleGeometry(new Rect(padL, padT, plotW, plotH)));

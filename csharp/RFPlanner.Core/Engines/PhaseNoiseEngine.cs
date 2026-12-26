@@ -215,6 +215,12 @@ public sealed class PhaseNoiseResult
     public double DesensitizationDb { get; init; }
     public bool BlockerInsidePassband { get; init; }
     public string? BlockerWarning { get; init; }
+    public bool IsTransmit { get; init; }
+    public double TxOutputPowerDbm { get; init; }
+    public double TxThermalNoiseDensityDbmHz { get; init; }
+    public double TxPostFilterRejDb { get; init; }
+    public double TxOutOfBandPhaseNoiseDbmHz { get; init; }
+    public double TxTotalOutOfBandNoiseDbmHz { get; init; }
 }
 
 public static class PhaseNoiseEngine
@@ -339,12 +345,16 @@ public static class PhaseNoiseEngine
                 return matched;
             }
         }
-        else if (project.PhaseNoiseProfiles.Count > 0)
+        else
         {
-            int fallbackIdx = Math.Clamp(activeOrdinal, 0, project.PhaseNoiseProfiles.Count - 1);
-            var existing = project.PhaseNoiseProfiles[fallbackIdx];
-            existing.Profile ??= PhaseNoiseConfig.PresetBroadbandFracNPll();
-            return existing;
+            // All mixers bypassed / no stageId: ONLY reuse an unbound reference profile (StageId == null/empty),
+            // never steal or overwrite an existing mixer's StageId-bound profile.
+            var unbound = project.PhaseNoiseProfiles.FirstOrDefault(p => string.IsNullOrWhiteSpace(p.StageId));
+            if (unbound != null)
+            {
+                unbound.Profile ??= PhaseNoiseConfig.PresetBroadbandFracNPll();
+                return unbound;
+            }
         }
 
         var profile = PhaseNoiseConfig.DefaultBroadbandLo(loFreqMhz, eval.Summary.EffectiveBandwidthMhz, eval.Summary.MdsDbm);
@@ -514,8 +524,7 @@ public static class PhaseNoiseEngine
         double reciprocalNoiseDbm = 10.0 * Math.Log10(Math.Max(rmMw, 1e-30));
 
         double thermalMdsDbm = double.IsFinite(primary.ThermalMdsDbm) ? primary.ThermalMdsDbm : -82.0;
-        double thermalMw = Math.Pow(10.0, thermalMdsDbm / 10.0);
-        double effMdsDbm = 10.0 * Math.Log10(thermalMw + rmMw);
+        double effMdsDbm = AddDbmPowers(thermalMdsDbm, reciprocalNoiseDbm);
         double desenseDb = Math.Max(effMdsDbm - thermalMdsDbm, 0.0);
 
         return new PhaseNoiseResult
@@ -542,4 +551,149 @@ public static class PhaseNoiseEngine
         secondary != null ? EvaluateAll([cfg, secondary]) : EvaluateAll([cfg]);
 
     public static PhaseNoiseResult Evaluate(PhaseNoiseConfig cfg) => EvaluateAll([cfg]);
+
+    /// <summary>
+    /// Direction-aware evaluation: for RX chains returns standard reciprocal mixing &amp; desense;
+    /// for TX chains additionally computes out-of-band LO phase noise emission density (dBm/Hz),
+    /// post-mixer RF filter rejection at carrier ± offset, and combined thermal + phase noise density.
+    /// </summary>
+    public static PhaseNoiseResult EvaluateForChain(
+        ChainProject project,
+        EvaluationResult eval,
+        IReadOnlyList<PhaseNoiseConfig> configs)
+    {
+        var baseRes = EvaluateAll(configs);
+        if (project.Config.Direction != ChainDirection.Transmit || configs.Count == 0)
+            return baseRes;
+
+        var primary = configs[0];
+        double offsetMhz = Math.Max((double.IsFinite(primary.BlockerOffsetKhz) && primary.BlockerOffsetKhz > 0.0 ? primary.BlockerOffsetKhz : 1000.0) * 0.001, 1e-6);
+        double carrierMhz = Math.Max(eval.Summary.FinalFreqMhz, 0.001);
+        double offsetHz = offsetMhz * 1e6;
+
+        // Locate active mixer stages so each LO's OOB noise is filtered by all downstream IF/RF filters
+        var activeMixerIndices = new List<int>();
+        for (int i = 0; i < project.Stages.Count && i < eval.Stages.Count; i++)
+        {
+            if (!eval.Stages[i].Bypassed && project.Stages[i].Mixer != null)
+                activeMixerIndices.Add(i);
+        }
+        int lastMixerIdx = activeMixerIndices.Count > 0 ? activeMixerIndices[^1] : -1;
+        OperatingState? activeState = CascadeEngine.ResolveEvalOperatingState(project, eval);
+
+        double EvalTxRejAfterStage(int startStageIdx, double sideSign)
+        {
+            double sum = 0.0;
+            double curSign = sideSign;
+            for (int i = startStageIdx + 1; i < project.Stages.Count && i < eval.Stages.Count; i++)
+            {
+                if (eval.Stages[i].Bypassed) continue;
+                var st = project.Stages[i];
+                if (st.Mixer != null)
+                {
+                    // Difference mixing with f_LO > f_in (f_out = f_LO - f_in) inverts upper/lower sidebands.
+                    double loMhz = eval.Stages[i].EffectiveLoFreqMhz ?? st.Mixer.LoFreqMhz;
+                    if (st.Mixer.Mode != MixerMode.UpConvert && loMhz > eval.Stages[i].FreqInMhz)
+                        curSign = -curSign;
+                }
+                else if (st.Kind is StageKind.Filter or StageKind.SwitchFilterBank)
+                {
+                    double stageCenter = eval.Stages[i].FreqInMhz;
+                    double probeMhz = stageCenter + curSign * offsetMhz;
+                    if (probeMhz <= 1e-4) continue;
+                    int? chOv = activeState != null && activeState.StageChannelOverrides.TryGetValue(st.Id, out int ov) ? ov : null;
+                    sum = Math.Min(sum + SParamEngine.EvaluatePreselectorRejectionAt(st, stageCenter, probeMhz, chOv), 120.0);
+                }
+            }
+            return sum;
+        }
+
+        double WorstSideRejAfter(int startStageIdx)
+        {
+            double upper = EvalTxRejAfterStage(startStageIdx, +1.0);
+            bool hasLower = carrierMhz - offsetMhz > 1e-4;
+            return hasLower ? Math.Min(upper, EvalTxRejAfterStage(startStageIdx, -1.0)) : upper;
+        }
+
+        int ResolveMixerIdxForLo(PhaseNoiseConfig loCfg, int loOrdinal)
+        {
+            if (activeMixerIndices.Count == 0) return -1;
+            if (!string.IsNullOrWhiteSpace(loCfg.StageId))
+            {
+                foreach (int mi in activeMixerIndices)
+                {
+                    if (string.Equals(project.Stages[mi].Id, loCfg.StageId, StringComparison.Ordinal))
+                        return mi;
+                }
+            }
+            if (configs.Count == activeMixerIndices.Count) return activeMixerIndices[loOrdinal];
+            // Legacy fallback when StageId is absent: match by nearest LO frequency
+            int bestIdx = lastMixerIdx;
+            double bestDiff = double.MaxValue;
+            foreach (int mi in activeMixerIndices)
+            {
+                double loMhz = eval.Stages[mi].EffectiveLoFreqMhz ?? project.Stages[mi].Mixer!.LoFreqMhz;
+                double diff = Math.Abs(loMhz - loCfg.CarrierFreqMhz);
+                if (diff < bestDiff) { bestDiff = diff; bestIdx = mi; }
+            }
+            return bestDiff <= 1.0 ? bestIdx : lastMixerIdx;
+        }
+
+        // Combined RSS LO phase noise density (raw & post-filter) at the TX offset frequency
+        double loPnLin = 0.0;
+        double filteredLoPnLin = 0.0;
+        double singleRejDb = 0.0;
+        for (int i = 0; i < configs.Count; i++)
+        {
+            double pnDbcHz = configs[i].SampleDbcHz(offsetHz);
+            double rejDb = WorstSideRejAfter(ResolveMixerIdxForLo(configs[i], i));
+            if (i == 0) singleRejDb = rejDb;
+            loPnLin += Math.Pow(10.0, pnDbcHz / 10.0);
+            filteredLoPnLin += Math.Pow(10.0, (pnDbcHz - rejDb) / 10.0);
+        }
+        double loPnDbcHz = 10.0 * Math.Log10(Math.Max(loPnLin, 1e-20));
+        double filteredLoPnDbcHz = 10.0 * Math.Log10(Math.Max(filteredLoPnLin, 1e-30));
+        double postRejDb = configs.Count == 1 ? singleRejDb : Math.Max(loPnDbcHz - filteredLoPnDbcHz, 0.0);
+
+        double txPoutDbm = eval.Summary.OutputPowerDbm;
+        double txThermalDbmHz = eval.Summary.OutputNoiseDensityDbmHz;
+        double txPnOobDbmHz = txPoutDbm + filteredLoPnDbcHz;
+        double txTotOobDbmHz = AddDbmPowers(txThermalDbmHz, txPnOobDbmHz);
+        // Combined multi-LO TX timing jitter is referred to the transmitted RF output carrier frequency (not LO1).
+        double txJitterFs = configs.Count > 1
+            ? (baseRes.RmsPhaseRad / (2.0 * Math.PI * (carrierMhz * 1e6))) * 1e15
+            : baseRes.RmsJitterFs;
+
+        return new PhaseNoiseResult
+        {
+            IntegratedDbc = baseRes.IntegratedDbc,
+            RmsPhaseDeg = baseRes.RmsPhaseDeg,
+            RmsPhaseRad = baseRes.RmsPhaseRad,
+            RmsJitterFs = txJitterFs,
+            EvmFloorPct = baseRes.EvmFloorPct,
+            LoPnAtBlockerDbcHz = loPnDbcHz,
+            ReciprocalNoiseDbm = baseRes.ReciprocalNoiseDbm,
+            EffectiveMdsDbm = baseRes.EffectiveMdsDbm,
+            DesensitizationDb = baseRes.DesensitizationDb,
+            BlockerInsidePassband = false,
+            BlockerWarning = null,
+            IsTransmit = true,
+            TxOutputPowerDbm = txPoutDbm,
+            TxThermalNoiseDensityDbmHz = txThermalDbmHz,
+            TxPostFilterRejDb = postRejDb,
+            TxOutOfBandPhaseNoiseDbmHz = txPnOobDbmHz,
+            TxTotalOutOfBandNoiseDbmHz = txTotOobDbmHz
+        };
+    }
+
+    private static double AddDbmPowers(double aDbm, double bDbm)
+    {
+        if (!double.IsFinite(aDbm)) return double.IsFinite(bDbm) ? bDbm : -300.0;
+        if (!double.IsFinite(bDbm)) return aDbm;
+        double hi = Math.Max(aDbm, bDbm);
+        double lo = Math.Min(aDbm, bDbm);
+        double diff = lo - hi;
+        if (diff < -100.0) return hi;
+        return hi + 10.0 * Math.Log10(1.0 + Math.Pow(10.0, diff / 10.0));
+    }
 }

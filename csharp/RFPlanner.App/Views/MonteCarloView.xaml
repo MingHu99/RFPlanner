@@ -24,7 +24,7 @@
                         <TextBox x:Name="McSeedBox" Style="{StaticResource CompactField}" Width="74" TextAlignment="Center"
                                  IsUndoEnabled="False" TextChanged="McSeed_Changed" Margin="0,0,8,0"
                                  ToolTip="{loc:Tr Mc.SeedTip}" />
-                        <Button Content="{loc:Tr Mc.RunBtn}" Style="{StaticResource AccentButton}" Click="RunMc_Click"
+                        <Button x:Name="RunMcBtn" Content="{loc:Tr Mc.RunBtn}" Style="{StaticResource AccentButton}" Click="RunMc_Click"
                                 ToolTip="{loc:Tr Mc.RunTip}" />
                     </StackPanel>
                     <WrapPanel VerticalAlignment="Center">
@@ -62,9 +62,15 @@
                         <TextBox x:Name="TgtNfBox" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
                         <TextBlock Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,14,0" />
 
-                        <TextBlock Text="IIP3 ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                        <TextBlock x:Name="TgtIp3Lbl" Text="IIP3 ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
                         <TextBox x:Name="TgtIip3Box" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
                         <TextBlock Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+
+                        <StackPanel x:Name="TgtPoutPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0" Visibility="Collapsed">
+                            <TextBlock Text="Pout ≥" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <TextBox x:Name="TgtPoutBox" Style="{StaticResource CompactField}" Width="56" IsUndoEnabled="False" TextChanged="McTarget_Changed" />
+                            <TextBlock Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0,0,0" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>

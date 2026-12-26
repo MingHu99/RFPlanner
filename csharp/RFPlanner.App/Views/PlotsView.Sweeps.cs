@@ -16,6 +16,8 @@ public partial class PlotsView
     private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<PinSweepPoint> Pts)? _pinSweepCache;
     private ((ulong PRev, ulong SRev, double Start, double Stop) Key, List<FreqSweepPoint> Pts)? _freqSweepCache;
     private ((ulong PRev, ulong SRev, int? StageIdx, double MaxAtten, UiLanguage Lang) Key, (int AgcIdx, string Label, List<AgcSweepPoint> Pts) Res)? _agcSweepCache;
+    private int _agcBestStageIdx = -1;
+    private double _agcBestAttenDb;
     internal int SweepComputeCount { get; private set; }
 
     private List<PinSweepPoint> GetCachedPinSweep()
@@ -42,7 +44,7 @@ public partial class PlotsView
     {
         var key = (_app.ProjectRev, _app.S2pRev, reqAgcIdx, _app.AgcMaxAttenDb, AppLanguage.Current);
         if (_agcSweepCache is { } c && c.Key == key) return c.Res;
-        var res = CascadeEngine.SweepAttenuation(_app.Project, reqAgcIdx, key.AgcMaxAttenDb, 31, _app.S2pMap);
+        var res = CascadeEngine.SweepAttenuation(_app.Project, reqAgcIdx, key.AgcMaxAttenDb, 31, _app.S2pMap, useDiscreteDsaSteps: true);
         SweepComputeCount++;
         _agcSweepCache = (key, res);
         return res;
@@ -52,7 +54,8 @@ public partial class PlotsView
     {
         var opts = _app.PinSweepCurveOptions;
         var pts = GetCachedPinSweep();
-        var pinKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "pout_comp", "pout_lin", "noise_out", "gain_comp" };
+        var pinKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "pout_comp", "pout_lin", "noise_out" };
+        if (pts.Any(p => double.IsFinite(p.SnrOutDb))) pinKeysWithData.Add("snr_out");
         if (pts.Any(p => p.Im3OutDbm.HasValue && double.IsFinite(p.Im3OutDbm.Value))) pinKeysWithData.Add("im3_out");
         var assign = PlotAxisResolver.AssignAxes(opts, pinKeysWithData);
         CurveSelector.Bind(opts, assign);
@@ -215,6 +218,7 @@ public partial class PlotsView
         var fPts = GetCachedFreqSweep();
         var freqKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "gain", "nf", "pout" };
         if (fPts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) freqKeysWithData.Add("iip3");
+        if (fPts.Any(p => p.TotalOip3Dbm.HasValue && double.IsFinite(p.TotalOip3Dbm.Value))) freqKeysWithData.Add("oip3");
         var assign = PlotAxisResolver.AssignAxes(opts, freqKeysWithData);
         CurveSelector.Bind(opts, assign);
 
@@ -316,6 +320,34 @@ public partial class PlotsView
                     }
                     break;
 
+                case "oip3":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = fPts.Select(p => RfUnits.FromDbm(p.TotalOip3Dbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"OIP3 ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
                 case "pout":
                     series.Add(new ChartSeries
                     {
@@ -330,6 +362,17 @@ public partial class PlotsView
                         AdaptivePrecision = adaptive,
                         Values = fPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
                     });
+                    if (cfg.TargetMinPoutDbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"Pout ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
                     break;
             }
         }
@@ -407,6 +450,8 @@ public partial class PlotsView
         }
         if (agcPts.Count == 0)
         {
+            _agcBestStageIdx = -1;
+            AgcApplyBestBtn.Visibility = Visibility.Collapsed;
             CurveSelector.Bind(opts, PlotAxisResolver.AssignAxes(opts));
             string reason = reqAgcIdx is int selected
                 ? Pick($"所选衰减器 S{selected + 1} 已旁路，请恢复该级或选择其他衰减器。", $"Selected attenuator S{selected + 1} is bypassed. Restore it or select another attenuator.")
@@ -419,6 +464,8 @@ public partial class PlotsView
 
         var agcKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "gain", "nf", "pout" };
         if (agcPts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) agcKeysWithData.Add("iip3");
+        if (agcPts.Any(p => p.TotalOip3Dbm.HasValue && double.IsFinite(p.TotalOip3Dbm.Value))) agcKeysWithData.Add("oip3");
+        if (agcPts.Any(p => p.SfdrDb.HasValue && double.IsFinite(p.SfdrDb.Value))) agcKeysWithData.Add("sfdr");
         var assign = PlotAxisResolver.AssignAxes(opts, agcKeysWithData);
         CurveSelector.Bind(opts, assign);
 
@@ -506,6 +553,34 @@ public partial class PlotsView
                     }
                     break;
 
+                case "oip3":
+                    series.Add(new ChartSeries
+                    {
+                        Name = opt.DisplayName,
+                        Unit = unitLbl,
+                        Color = opt.Color,
+                        LineStyle = opt.EffectiveLineStyle,
+                        Marker = opt.Marker,
+                        StrokeWidth = opt.StrokeWidth,
+                        ShowValues = opt.ShowValues,
+                        UseRightAxis = useRight,
+                        AdaptivePrecision = adaptive,
+                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        Values = agcPts.Select(p => RfUnits.FromDbm(p.TotalOip3Dbm, opt.PowerUnit, z0)).ToList()
+                    });
+                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"OIP3 ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
+                    break;
+
                 case "sfdr":
                     series.Add(new ChartSeries
                     {
@@ -536,6 +611,17 @@ public partial class PlotsView
                         AdaptivePrecision = adaptive,
                         Values = agcPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
                     });
+                    if (cfg.TargetMinPoutDbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"Pout ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
                     break;
             }
         }
@@ -550,13 +636,59 @@ public partial class PlotsView
                 xAxisTitle: Pick("衰减量 (dB)", "Attenuation (dB)"), xTooltipLabels: xTipLabels);
         var p0 = agcPts[0];
         var pEnd = agcPts[^1];
-        var bestSfdr = agcPts.Where(p => p.SfdrDb.HasValue).OrderByDescending(p => p.SfdrDb!.Value).FirstOrDefault();
-        string bestTxt = bestSfdr != null
-            ? Pick($"  |  最佳 SFDR = {bestSfdr.SfdrDb!.Value:F1} dB @ 衰减 {bestSfdr.AttenuationDb:0.#} dB", $"  |  Best SFDR = {bestSfdr.SfdrDb!.Value:F1} dB @ {bestSfdr.AttenuationDb:0.#} dB")
-            : "";
-        InsightText.Text = Pick(
-            $"扫描对象 S{agcIdx + 1}：0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.#} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
-            $"Stage S{agcIdx + 1}: 0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.#} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
+        AgcSweepPoint? recommended = null;
+        if (s.Direction == ChainDirection.Transmit)
+        {
+            var txCandidates = agcPts.Where(p =>
+                (!cfg.TargetMinPoutDbm.HasValue || p.OutputPowerDbm >= cfg.TargetMinPoutDbm.Value - 1e-6)
+                && (!cfg.TargetMinOip3Dbm.HasValue || (p.TotalOip3Dbm.HasValue && p.TotalOip3Dbm.Value >= cfg.TargetMinOip3Dbm.Value - 1e-6))).ToList();
+            if (cfg.TargetMinPoutDbm.HasValue || cfg.TargetMinOip3Dbm.HasValue)
+            {
+                recommended = txCandidates
+                    .OrderByDescending(p => p.TotalOip3Dbm ?? double.NegativeInfinity)
+                    .ThenByDescending(p => p.OutputPowerDbm)
+                    .FirstOrDefault();
+            }
+            string pae0 = p0.PaePct.HasValue ? $" / PAE {p0.PaePct.Value:F1}%" : "";
+            string paeEnd = pEnd.PaePct.HasValue ? $" / PAE {pEnd.PaePct.Value:F1}%" : "";
+            string txRecTxt = recommended != null
+                ? Pick($"  |  推荐档位 {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)", $"  |  Best Step {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)")
+                : "";
+            InsightText.Text = Pick(
+                $"发射功控 S{agcIdx + 1}：0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}",
+                $"TX ALC S{agcIdx + 1}: 0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}");
+        }
+        else
+        {
+            recommended = agcPts.Where(p => p.SfdrDb.HasValue).OrderByDescending(p => p.SfdrDb!.Value).FirstOrDefault();
+            string bestTxt = recommended != null
+                ? Pick($"  |  最佳 SFDR = {recommended.SfdrDb!.Value:F1} dB @ 衰减 {recommended.AttenuationDb:0.##} dB", $"  |  Best SFDR = {recommended.SfdrDb!.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB")
+                : "";
+            InsightText.Text = Pick(
+                $"扫描对象 S{agcIdx + 1}：0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
+                $"Stage S{agcIdx + 1}: 0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
+        }
+
+        bool canApply = recommended != null && agcIdx >= 0 && agcIdx < _app.Project.Stages.Count && _app.Project.Stages[agcIdx].IsTunableAttenuator();
+        if (canApply)
+        {
+            _agcBestStageIdx = agcIdx;
+            _agcBestAttenDb = recommended!.AttenuationDb;
+            AgcApplyBestBtn.Content = Pick($"应用 {recommended.AttenuationDb:0.##} dB", $"Apply {recommended.AttenuationDb:0.##} dB");
+            AgcApplyBestBtn.ToolTip = Pick($"将 S{agcIdx + 1} 设为 {recommended.AttenuationDb:0.##} dB 衰减并写入当前工况（支持撤销）", $"Apply {recommended.AttenuationDb:0.##} dB attenuation to S{agcIdx + 1} in active state (undoable)");
+            AgcApplyBestBtn.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            _agcBestStageIdx = -1;
+            AgcApplyBestBtn.Visibility = Visibility.Collapsed;
+        }
         InsightBannerBorder.Visibility = Visibility.Visible;
+    }
+
+    private void AgcApplyBest_Click(object sender, RoutedEventArgs e)
+    {
+        if (_agcBestStageIdx >= 0 && _agcBestStageIdx < _app.Project.Stages.Count)
+            _app.SetAttenuationAt(_agcBestStageIdx, _agcBestAttenDb);
     }
 }

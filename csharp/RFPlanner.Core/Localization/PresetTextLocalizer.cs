@@ -136,11 +136,19 @@ public static class PresetTextLocalizer
             AddPair("未分组", "Ungrouped");
             AddPair("自定义射频系统原理框图", "Custom RF System Block Diagram");
             AddPair("自定义系统架构原理框图", "Custom System Architecture Diagram");
+            AddPair("新建射频系统原理框图", "New RF Block Diagram");
+            AddPair("可编辑原理框图", "Editable Block Diagram");
             AddPair("端口", "Ports");
             AddPair("强信号保护态 (+20 dBm 限幅)", "Strong Signal (+20 dBm Limiting)");
             AddPair("内置标准库", "Built-in Standard Library");
+            AddPair("用户自定义", "User Custom");
+            AddPair("用户保存器件", "User Saved Component");
+            AddPair("导入器件库", "Imported Library");
+            AddPair("25°C 标称实测", "25°C Nominal Measured");
+            AddPair("通带实测 S2P", "In-Band Measured S2P");
             AddPair("射频输入", "RF IN");
             AddPair("中频输出", "IF OUT");
+            AddPair("中频 / 射频输出", "IF / RF OUT");
             AddPair("发射输入", "TX IN");
             AddPair("射频输出", "RF OUT");
 
@@ -288,7 +296,22 @@ public static class PresetTextLocalizer
 
         if (project.CustomDiagram is { } doc)
         {
-            doc.Title = Localize(doc.Title, lang);
+            if (!string.IsNullOrEmpty(doc.Title) && doc.Title.Contains(" — ", StringComparison.Ordinal))
+            {
+                int sep = doc.Title.LastIndexOf(" — ", StringComparison.Ordinal);
+                doc.Title = $"{Localize(doc.Title[..sep], lang)} — {Localize(doc.Title[(sep + 3)..], lang)}";
+            }
+            else
+            {
+                doc.Title = Localize(doc.Title, lang);
+            }
+            if (!string.IsNullOrEmpty(doc.Subtitle))
+            {
+                int pipe = doc.Subtitle.IndexOf("  |  ", StringComparison.Ordinal);
+                doc.Subtitle = pipe > 0
+                    ? $"{Localize(doc.Subtitle[..pipe], lang)}{doc.Subtitle[pipe..]}"
+                    : Localize(doc.Subtitle, lang);
+            }
             foreach (var g in doc.Groups)
                 g.Title = Localize(g.Title, lang);
             foreach (var n in doc.Nodes)
@@ -298,5 +321,50 @@ public static class PresetTextLocalizer
                 n.Subtitle = Localize(n.Subtitle, lang);
             }
         }
+    }
+
+    /// <summary>
+    /// Expands a user search query (e.g. English "Splitter", "Coupler", "Double-Balanced") into matching
+    /// StageKinds and Chinese catalog aliases so SQLite/in-memory searches find Chinese-seeded built-in parts in English UI.
+    /// </summary>
+    public static (List<StageKind> MatchingKinds, List<string> MatchingAliases) ExpandLibrarySearch(string query)
+    {
+        var kinds = new List<StageKind>();
+        var aliases = new List<string>();
+        if (string.IsNullOrWhiteSpace(query)) return (kinds, aliases);
+        string q = query.Trim();
+        var (zhToEn, enToZh) = GetMaps();
+
+        foreach (StageKind k in Enum.GetValues<StageKind>())
+        {
+            if (k.DisplayName().Contains(q, StringComparison.OrdinalIgnoreCase)
+                || k.ShortLabel().Contains(q, StringComparison.OrdinalIgnoreCase)
+                || k.ToString().Contains(q, StringComparison.OrdinalIgnoreCase))
+            {
+                kinds.Add(k);
+            }
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in zhToEn)
+        {
+            if (kv.Value.Contains(q, StringComparison.OrdinalIgnoreCase) && seen.Add(kv.Key))
+            {
+                aliases.Add(kv.Key);
+                if (aliases.Count >= 24) break;
+            }
+        }
+        if (aliases.Count < 24)
+        {
+            foreach (var kv in enToZh)
+            {
+                if (kv.Value.Contains(q, StringComparison.OrdinalIgnoreCase) && seen.Add(kv.Key))
+                {
+                    aliases.Add(kv.Key);
+                    if (aliases.Count >= 24) break;
+                }
+            }
+        }
+        return (kinds, aliases);
     }
 }

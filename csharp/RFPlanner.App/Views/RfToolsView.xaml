@@ -1,0 +1,536 @@
+<UserControl x:Class="RFPlanner.App.Views.RfToolsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="Transparent">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Single-Row Top Header: Transmission Line Impedance vs RF Unit Calculators -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="48" Padding="12,6" Margin="0,0,0,10">
+            <DockPanel VerticalAlignment="Center">
+                <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TabTLineBtn" Content="{loc:Tr RfTools.Tab.TLine}" Style="{StaticResource SegmentedBtnActive}" Click="TabTLine_Click" />
+                        <Button x:Name="TabCalcBtn" Content="{loc:Tr RfTools.Tab.Calculators}" Style="{StaticResource SegmentedBtn}" Click="TabCalc_Click" />
+                    </StackPanel>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <!-- TAB 1: Microstrip & Planar Transmission Line Impedance Calculator -->
+        <Grid x:Name="TLinePanel" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="TLineLeftCol" Width="376" MinWidth="310" />
+                <ColumnDefinition Width="10" />
+                <ColumnDefinition Width="*" MinWidth="360" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Parameter & Synthesis Rail -->
+            <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="12,10">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <!-- Topology & Length Unit -->
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="UnitMmBtn" Content="mm" Style="{StaticResource ActivePillButton}" Height="22" Padding="8,0" FontSize="12" Margin="0,0,3,0" Click="UnitMm_Click" />
+                                <Button x:Name="UnitMilBtn" Content="mil" Style="{StaticResource MiniPillButton}" Height="22" Padding="8,0" FontSize="12" Click="UnitMil_Click" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Tr TLine.Sec.Stackup}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                        </DockPanel>
+
+                        <ComboBox x:Name="TLineKindCombo" Margin="0,0,0,8" SelectionChanged="TLineKind_Changed" />
+
+                        <TextBlock Text="{loc:Tr TLine.Preset.Label}" Style="{StaticResource FieldLabel}" />
+                        <ComboBox x:Name="TLinePresetCombo" Margin="0,0,0,8" SelectionChanged="TLinePreset_Changed" />
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr TLine.Er}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TlErBox" Text="3.66" TextChanged="TlInput_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr TLine.TanD}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TlTanDBox" Text="0.0037" TextChanged="TlInput_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock x:Name="TlHeightLbl" Text="{loc:Tr TLine.Height}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TlHeightBox" Text="0.508" TextChanged="TlInput_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock x:Name="TlCopperLbl" Text="{loc:Tr TLine.CopperT}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
+                                <TextBox x:Name="TlThicknessBox" Text="0.035" TextChanged="TlInput_Changed" />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button Content="0.5oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Margin="0,0,4,0" Click="Cu05Oz_Click" />
+                                    <Button Content="1oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Margin="0,0,4,0" Click="Cu1Oz_Click" />
+                                    <Button Content="2oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Click="Cu2Oz_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.45*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr TLine.Metal.Label}" Style="{StaticResource FieldLabel}" />
+                                <ComboBox x:Name="TLineMetalCombo" SelectionChanged="TLineMetal_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr TLine.Roughness}" Style="{StaticResource FieldLabel}" />
+                                <TextBox x:Name="TlRoughBox" Text="0.5" TextChanged="TlInput_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Tr TLine.Sec.Geometry}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock x:Name="TlWidthLbl" Text="{loc:Tr TLine.Width}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlWidthBox" Text="1.11" TextChanged="TlInput_Changed" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="TlGapHost" Grid.Column="2" Visibility="Collapsed">
+                                        <TextBlock x:Name="TlGapLbl" Text="{loc:Tr TLine.Spacing}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlGapBox" Text="0.25" TextChanged="TlInput_Changed" />
+                                    </StackPanel>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock x:Name="TlLengthLbl" Text="{loc:Tr TLine.Length}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlLengthBox" Text="10.0" TextChanged="TlInput_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr TLine.Freq}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlFreqBox" Text="10.0" TextChanged="TlInput_Changed" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Bidirectional Synthesis Box: Z0 / θ -> W / L -->
+                        <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,9,0,0">
+                            <StackPanel>
+                                <TextBlock Text="{loc:Tr TLine.Sec.Synth}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                                <WrapPanel Margin="0,0,0,6">
+                                    <Button Content="50 Ω" Style="{StaticResource CompactPillButton}" Margin="0,0,4,4" Click="QuickZ50_Click" />
+                                    <Button Content="75 Ω" Style="{StaticResource CompactPillButton}" Margin="0,0,4,4" Click="QuickZ75_Click" />
+                                    <Button Content="100 Ω" Style="{StaticResource CompactPillButton}" Margin="0,0,4,4" Click="QuickZ100_Click" />
+                                    <Button Content="λ/4 (90°)" Style="{StaticResource CompactPillButton}" Margin="0,0,4,4" Click="QuickDeg90_Click" />
+                                    <Button Content="λ/2 (180°)" Style="{StaticResource CompactPillButton}" Margin="0,0,0,4" Click="QuickDeg180_Click" />
+                                </WrapPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock x:Name="TlTargetZLbl" Text="{loc:Tr TLine.TargetZ}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlTargetZBox" Text="50.0" TextChanged="TlTarget_Changed" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="{loc:Tr TLine.TargetDeg}" Style="{StaticResource FieldLabel}" />
+                                        <TextBox x:Name="TlTargetDegBox" Text="" TextChanged="TlTarget_Changed" ToolTip="{loc:Tr TLine.TargetDegTip}" />
+                                    </StackPanel>
+                                </Grid>
+                                <Button x:Name="TlSynthesizeBtn" Content="{loc:Tr TLine.SynthBtn}" Style="{StaticResource AccentButton}"
+                                        HorizontalAlignment="Stretch" Click="Synthesize_Click" ToolTip="{loc:Tr TLine.SynthTip}" />
+                                <TextBlock x:Name="TlStatusText" Visibility="Collapsed" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- Right Live Cross-Section + KPI & Detailed Readout -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Interactive Vector Cross-Section -->
+                    <Border Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock x:Name="TlTopoBadgeText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{loc:Tr TLine.View.CrossSection}" Style="{StaticResource CardTitle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <ctrl:TransmissionLineCanvas x:Name="TlCrossSectionCanvas" Height="186" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Warning Banner (TE1 surface wave / CPWG via fence / invalid input) -->
+                    <Border x:Name="TlBannerBorder" Visibility="Collapsed" Margin="0,0,0,10" Padding="10,7"
+                            CornerRadius="{StaticResource RadiusMd}" BorderThickness="1"
+                            Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}">
+                        <TextBlock x:Name="TlBannerText" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- 6 Primary Engineering Readout Cards -->
+                    <Border Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Tr TLine.View.Results}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <UniformGrid x:Name="TlKpiGrid" Columns="3" Margin="-4,-4,-4,0">
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock x:Name="KpiZLbl" Text="{loc:Tr TLine.Kpi.Z0}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiZVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiZSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.ErEff}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiErVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiErSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.LambdaG}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiWaveVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiWaveSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.ElecLen}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiElecVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiElecSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.TotalLoss}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiLossVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiLossSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                    <StackPanel>
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.SkinWeff}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiSkinVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                        <TextBlock x:Name="KpiSkinSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Detailed Engineering Breakdown Table -->
+                    <Border Style="{StaticResource GlassPanel}" Padding="12,10">
+                        <StackPanel x:Name="TlDetailRowsPanel" />
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- TAB 2: Bidirectional RF Engineering Calculators (8 Cards; responsive 2/3 cols at >= 1000px) -->
+        <ScrollViewer x:Name="CalcPanel" Grid.Row="1" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+            <UniformGrid x:Name="CalcCardsGrid" Columns="2" VerticalAlignment="Top" Margin="-5,-5,-5,0">
+                <!-- 1. Bidirectional Power & Voltage Converter -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                <Button x:Name="Z50Btn" Content="50 Ω" Style="{StaticResource ActivePillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ50_Click" Margin="0,0,3,0" />
+                                <Button x:Name="Z75Btn" Content="75 Ω" Style="{StaticResource MiniPillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ75_Click" Margin="0,0,3,0" />
+                                <Button x:Name="Z100Btn" Content="100 Ω" Style="{StaticResource MiniPillButton}" Height="22" Padding="6,0" FontSize="12" Click="SetZ100_Click" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Tr Calc.Power.Title}" Style="{StaticResource CardTitle}" />
+                        </DockPanel>
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Power.Dbm}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDbmBox" Text="30.00" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Power.Dbw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDbwBox" Text="0.00" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Power.W}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWattBox" Text="1" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Power.Mw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcMwBox" Text="1000" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Power.Vrms}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVrmsBox" Text="7.0711" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Power.Vpp}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVppBox" Text="20.0000" TextChanged="PowerField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcPowerResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. Bidirectional VSWR / Return Loss / Gamma / Mismatch Loss -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Match.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Match.Vswr}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcVswrBox" Text="1.500" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Match.Rl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcRlBox" Text="13.98" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Match.Gamma}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcGammaBox" Text="0.2000" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Match.Ml}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcMlBox" Text="0.177" TextChanged="MatchField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcVswrResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 3. Bidirectional FSPL & Wavelength -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Fspl.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Freq}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFreqGhzBox" Text="10.0" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Wave}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWaveMmBox" Text="29.98" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Dist}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcDistKmBox" Text="10.0" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Loss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcFsplBox" Text="132.45" TextChanged="FsplField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcFsplResult" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 4. Thermal Noise Floor & Receiver Sensitivity -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Noise.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Bw}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcBwBox" Text="500" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Temp}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcTempKBox" Text="290" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Nf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcNfBox" Text="4.5" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Noise.Snr}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcSnrBox" Text="10.0" TextChanged="NoiseField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcNoiseResult" FontSize="12" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 5. Matched Pi / Tee Resistive Attenuator Calculator -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Att.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Att.Db}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcAttDbBox" Text="3.0" TextChanged="AttField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Att.Z0}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcAttZ0Box" Text="50" TextChanged="AttField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcAttResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 6. IM3 Suppression & SFDR Calculator -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Im3.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Pout}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Im3.Pout}" />
+                                <TextBox x:Name="CalcImPoutBox" Text="0.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Oip3}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Im3.Oip3}" />
+                                <TextBox x:Name="CalcImOip3Box" Text="30.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Im3.Noise}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Im3.Noise}" />
+                                <TextBox x:Name="CalcImNoiseBox" Text="-75.0" TextChanged="Im3Field_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcIm3Result" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 7. Noise Figure <-> Noise Temperature & 2-Stage Quick Friis -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Friis.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Friis.Nf1}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Friis.Nf1}" />
+                                <TextBox x:Name="CalcFriisNf1Box" Text="1.8" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Friis.G1}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Friis.G1}" />
+                                <TextBox x:Name="CalcFriisG1Box" Text="18.0" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="{loc:Tr Calc.Friis.Nf2}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" TextTrimming="CharacterEllipsis" ToolTip="{loc:Tr Calc.Friis.Nf2}" />
+                                <TextBox x:Name="CalcFriisNf2Box" Text="10.0" TextChanged="FriisField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcFriisResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource SuccessTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 8. Guided Wavelength & Copper Skin Depth -->
+                <Border Style="{StaticResource GlassPanel}" Padding="14,12" Margin="5">
+                    <StackPanel>
+                        <TextBlock Text="{loc:Tr Calc.Wave.Title}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="{loc:Tr Calc.Fspl.Freq}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcWaveFreqBox" Text="10.0" TextChanged="WaveSkinField_Changed" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="{loc:Tr Calc.Wave.Eps}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                <TextBox x:Name="CalcEpsEffBox" Text="2.75" TextChanged="WaveSkinField_Changed" ToolTip="{loc:Tr Calc.Wave.EpsTip}" />
+                            </StackPanel>
+                        </Grid>
+                        <TextBlock x:Name="CalcWaveSkinResult" FontSize="12" LineHeight="19" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Bold" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </UniformGrid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

@@ -73,9 +73,11 @@ public sealed class AgcSweepPoint
     public double TotalGainDb { get; init; }
     public double TotalNfDb { get; init; }
     public double? TotalIip3Dbm { get; init; }
+    public double? TotalOip3Dbm { get; init; }
     public double? SfdrDb { get; init; }
     public double OutputPowerDbm { get; init; }
     public double SensitivityDbm { get; init; }
+    public double? PaePct { get; init; }
 }
 
 public sealed class FreqSweepPoint
@@ -85,8 +87,10 @@ public sealed class FreqSweepPoint
     public double TotalGainDb { get; init; }
     public double TotalNfDb { get; init; }
     public double? TotalIip3Dbm { get; init; }
+    public double? TotalOip3Dbm { get; init; }
     public double? SfdrDb { get; init; }
     public double OutputPowerDbm { get; init; }
+    public double? PaePct { get; init; }
     public string? ActiveBandSummary { get; init; }
 }
 
@@ -125,11 +129,13 @@ public sealed class ChainSummary
     public int ArchitectureWarningCount { get; init; }
     public bool HasIncompleteOip3Data { get; init; }
     public List<string> MissingOip3StageIds { get; init; } = new();
+    public bool HasIncompleteOip2Data { get; init; }
+    public List<string> MissingOip2StageIds { get; init; } = new();
     public bool HasIncompleteOp1dbData { get; init; }
     public List<string> MissingOp1dbStageIds { get; init; } = new();
 }
 
-public enum SpecMetric { Gain, NoiseFigure, Compression, Iip3, Vswr, Spur, Sfdr, DcPower }
+public enum SpecMetric { Gain, NoiseFigure, Compression, Iip3, Oip3, Pout, Vswr, Spur, Sfdr, DcPower }
 
 public sealed class SpecCheckItem
 {

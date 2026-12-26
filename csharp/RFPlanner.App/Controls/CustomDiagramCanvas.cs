@@ -50,7 +50,7 @@ public sealed partial class CustomDiagramCanvas : FrameworkElement
     private bool _groupStartAutoFit;
     private bool _groupDragDetached;
     private Dictionary<string, (double X, double Y)> _groupMemberStartPos = new();
-    private bool HasActiveTransientOp =>
+    public bool HasActiveTransientOp =>
         _isDraggingNodes || _isDraggingGroup || _activeResizeHandle != GroupResizeHandle.None || _isWiring || _isMarquee;
 
     private bool _isMarquee;
@@ -635,6 +635,17 @@ public sealed partial class CustomDiagramCanvas : FrameworkElement
         InvalidateVisual();
         SelectionChanged?.Invoke();
         DocumentMutated?.Invoke();
+    }
+
+    public void SelectSingleNode(string nodeId)
+    {
+        _selectedNodeIds.Clear();
+        if (_doc.Nodes.Any(n => n.Id == nodeId))
+            _selectedNodeIds.Add(nodeId);
+        _selectedWireId = null;
+        _selectedGroupId = null;
+        InvalidateVisual();
+        SelectionChanged?.Invoke();
     }
 
     public void SelectAllNodes()

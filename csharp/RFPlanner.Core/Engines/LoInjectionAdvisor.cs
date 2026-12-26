@@ -190,45 +190,14 @@ public static class LoInjectionAdvisor
         double ifLowMhz = Math.Max(0.0, chainFreqOut - 0.5 * effBw);
         double ifHighMhz = chainFreqOut + 0.5 * effBw;
 
-        if (mixer.Mode == MixerMode.UpConvert)
-        {
-            double lsbImg = FreqPlanEngine.ComputeLocalImageMhz(chainFreqIn, chainLo, MixerMode.UpConvert);
-            double postRej = manualPreRejOverride && activeOverrideCfg != null
-                ? activeOverrideCfg.RfFilterRejectionDb
-                : SpurAnalysisConfig.EvaluateMixerImageBandRejection(project, eval, mixerStageIdx, effBw).TotalRejectionDb;
-            bool upAutoTrack = activeOverrideCfg?.AutoTrackLo ?? mixer.AutoTrackLo;
-            var (upLoMin, upLoMax) = ComputeLoCoverageMhz(
-                project, stage, mixerStageIdx, chainLo, MixerMode.UpConvert, chainFreqOut, upAutoTrack, sweepRfLo, sweepRfHi, effBw);
-            return new LoInjectionComparison
-            {
-                IsApplicable = false,
-                IsUpConvert = true,
-                StageIndex = mixerStageIdx,
-                StageLabel = stageLabel,
-                FreqInMhz = chainFreqIn,
-                FreqOutMhz = chainFreqOut,
-                IfBandwidthMhz = effBw,
-                IfLowMhz = ifLowMhz,
-                IfHighMhz = ifHighMhz,
-                AutoTrackLo = upAutoTrack,
-                ActiveLoMhz = chainLo,
-                ActiveLoMinMhz = upLoMin,
-                ActiveLoMaxMhz = upLoMax,
-                ActiveImageMhz = lsbImg,
-                ActiveFilterRejDb = postRej,
-                ThresholdDbc = thresholdDbc,
-                Recommendation = LoInjectionRecommendation.None,
-                SummaryReason = Pick("上变频级", "Up-Convert Stage")
-            };
-        }
-
+        bool isUp = mixer.Mode.IsUpConversion();
         var baseCfg = SpurAnalysisConfig.FromChainMixer(project, eval, mixerStageIdx);
         if (baseCfg == null)
             return new LoInjectionComparison { IsApplicable = false, StageIndex = mixerStageIdx, ThresholdDbc = thresholdDbc };
 
-        // Inherit non-frequency analysis assumptions (BW, RF/LO power, spur table, manual PreRej)
-        // while keeping RF center and target IF strictly anchored to the real main-chain operating point
-        // so preselector image rejection, spur analysis, and 1-click main-chain switching stay 100% aligned.
+        // Inherit non-frequency analysis assumptions (BW, input/LO power, spur table, manual filter rejection)
+        // while keeping input center and target output strictly anchored to the real main-chain operating point
+        // so filter image rejection, spur analysis, and 1-click main-chain switching stay 100% aligned.
         if (activeOverrideCfg != null)
         {
             if (double.IsFinite(activeOverrideCfg.IfBwMhz) && activeOverrideCfg.IfBwMhz > 0.0)
@@ -267,6 +236,7 @@ public static class LoInjectionAdvisor
             return new LoInjectionComparison
             {
                 IsApplicable = false,
+                IsUpConvert = isUp,
                 StageIndex = mixerStageIdx,
                 StageLabel = stageLabel,
                 FreqInMhz = refRf,
@@ -274,21 +244,24 @@ public static class LoInjectionAdvisor
                 ActiveLoMhz = chainLo,
                 ThresholdDbc = thresholdDbc,
                 Recommendation = LoInjectionRecommendation.None,
-                SummaryReason = Pick("当前中频无效", "Invalid IF")
+                SummaryReason = isUp ? Pick("当前输出 RF 无效", "Invalid Output RF") : Pick("当前中频无效", "Invalid IF")
             };
         }
 
+        MixerMode highCandMode = isUp ? MixerMode.UpConvertDiff : MixerMode.HighSideDown;
+        MixerMode lowCandMode = isUp ? MixerMode.UpConvert : MixerMode.LowSideDown;
+
         var highOpt = EvaluateOption(
             project, eval, stage, mixerStageIdx, baseCfg, refRf, targetIf,
-            MixerMode.HighSideDown, mixer.Mode == MixerMode.HighSideDown,
+            highCandMode, mixer.Mode == highCandMode,
             thresholdDbc, manualPreRejOverride, sweepRfLo, sweepRfHi);
 
         var lowOpt = EvaluateOption(
             project, eval, stage, mixerStageIdx, baseCfg, refRf, targetIf,
-            MixerMode.LowSideDown, mixer.Mode == MixerMode.LowSideDown,
+            lowCandMode, mixer.Mode == lowCandMode,
             thresholdDbc, manualPreRejOverride, sweepRfLo, sweepRfHi);
 
-        var (rec, reason) = DecideRecommendation(highOpt, lowOpt);
+        var (rec, reason) = DecideRecommendation(highOpt, lowOpt, isUp);
         highOpt.IsRecommended = rec == LoInjectionRecommendation.HighSide;
         lowOpt.IsRecommended = rec == LoInjectionRecommendation.LowSide;
 
@@ -298,7 +271,7 @@ public static class LoInjectionAdvisor
         return new LoInjectionComparison
         {
             IsApplicable = true,
-            IsUpConvert = false,
+            IsUpConvert = isUp,
             StageIndex = mixerStageIdx,
             StageLabel = stageLabel,
             FreqInMhz = refRf,
@@ -344,14 +317,14 @@ public static class LoInjectionAdvisor
             {
                 double loA = mode switch
                 {
-                    MixerMode.HighSideDown => rfLo + targetIfMhz,
+                    MixerMode.HighSideDown or MixerMode.UpConvertDiff => rfLo + targetIfMhz,
                     MixerMode.LowSideDown => Math.Max(0.0, rfLo - targetIfMhz),
                     MixerMode.UpConvert => Math.Max(0.0, targetIfMhz - rfHi),
                     _ => pointLoMhz
                 };
                 double loB = mode switch
                 {
-                    MixerMode.HighSideDown => rfHi + targetIfMhz,
+                    MixerMode.HighSideDown or MixerMode.UpConvertDiff => rfHi + targetIfMhz,
                     MixerMode.LowSideDown => Math.Max(0.0, rfHi - targetIfMhz),
                     MixerMode.UpConvert => Math.Max(0.0, targetIfMhz - rfLo),
                     _ => pointLoMhz
@@ -410,14 +383,26 @@ public static class LoInjectionAdvisor
         double rfLo = Math.Min(baseCfg.RfStartMhz, baseCfg.RfStopMhz);
         double rfHi = Math.Max(baseCfg.RfStartMhz, baseCfg.RfStopMhz);
         double ifBw = Math.Max(baseCfg.IfBwMhz, 1e-5);
-        bool sweptLo = SpurEngine.ShouldUseSweptLo(baseCfg, rfHi - rfLo, ifBw);
+        // Align feasibility domain with the actual tuning span used by ComputeLoCoverageMhz so swept-LO
+        // schemes never report "Feasible" when one edge of the tuning span violates LO >= 10 MHz or DC foldover.
+        double spanLo = rfLo;
+        double spanHi = rfHi;
+        if (sweepRfLoMhz is double sLo && sweepRfHiMhz is double sHi && Math.Abs(sHi - sLo) > 1e-4)
+        {
+            spanLo = Math.Min(sLo, sHi);
+            spanHi = Math.Max(sLo, sHi);
+        }
+        bool sweptLo = SpurEngine.ShouldUseSweptLo(baseCfg, spanHi - spanLo, ifBw);
 
-        // Always compute the candidate's true physical sideband LO (High: RF+IF, Low: RF-IF).
-        // Mark IsCurrent ONLY when both Mode matches AND effective LO actually sits on that sideband
-        // (so sideband-inverted configs show distinct High/Low options and allow 1-click correction).
-        double rawCandLo = candidateMode == MixerMode.HighSideDown
-            ? refRfMhz + targetIfMhz
-            : refRfMhz - targetIfMhz;
+        // Always compute the candidate's true physical sideband LO:
+        // Down: High = RF+IF, Low = RF-IF; Up: High(Diff) = RF+IF, Low(Sum) = RF-IF (i.e. targetOut - inputIf).
+        // Mark IsCurrent ONLY when both Mode matches AND effective LO actually sits on that sideband.
+        double rawCandLo = candidateMode switch
+        {
+            MixerMode.HighSideDown or MixerMode.UpConvertDiff => refRfMhz + targetIfMhz,
+            MixerMode.UpConvert => targetIfMhz - refRfMhz,
+            _ => refRfMhz - targetIfMhz
+        };
         bool isCurrent = modeMatches
             && baseCfg.LoFreqMhz > 0.0
             && Math.Abs(baseCfg.LoFreqMhz - rawCandLo) < 0.5;
@@ -451,7 +436,7 @@ public static class LoInjectionAdvisor
                         InfeasibleReason = $"LO = {rawLo:0.#} MHz < 10 MHz"
                     };
                 }
-                if (sweptLo && rfLo - targetIfMhz < 10.0)
+                if (sweptLo && spanLo - targetIfMhz < 10.0)
                 {
                     return new LoInjectionOption
                     {
@@ -459,6 +444,40 @@ public static class LoInjectionAdvisor
                         IsCurrent = false,
                         IsFeasible = false,
                         InfeasibleReason = Pick("低端 RF 扫频导致 LO < 10 MHz", "Low-end RF sweep drives LO < 10 MHz")
+                    };
+                }
+            }
+            else if (candidateMode == MixerMode.UpConvert)
+            {
+                double rawLo = targetIfMhz - refRfMhz;
+                if (rawLo <= 0.0)
+                {
+                    return new LoInjectionOption
+                    {
+                        Mode = candidateMode,
+                        IsCurrent = false,
+                        IsFeasible = false,
+                        InfeasibleReason = Pick("输出 RF ≤ 输入 IF，低本振上变频 LO ≤ 0", "RF Out ≤ IF In (Low-LO Up-Conv LO ≤ 0)")
+                    };
+                }
+                if (rawLo < 10.0)
+                {
+                    return new LoInjectionOption
+                    {
+                        Mode = candidateMode,
+                        IsCurrent = false,
+                        IsFeasible = false,
+                        InfeasibleReason = $"LO = {rawLo:0.#} MHz < 10 MHz"
+                    };
+                }
+                if (sweptLo && targetIfMhz - spanHi < 10.0)
+                {
+                    return new LoInjectionOption
+                    {
+                        Mode = candidateMode,
+                        IsCurrent = false,
+                        IsFeasible = false,
+                        InfeasibleReason = Pick("高端 IF 扫频导致 LO < 10 MHz", "High-end IF sweep drives LO < 10 MHz")
                     };
                 }
             }
@@ -485,7 +504,7 @@ public static class LoInjectionAdvisor
             };
         }
 
-        if (!SpurEngine.IsIfAchievableAcrossSpan(rfLo, rfHi, targetIfMhz, candidateMode, ifBw / 2, sweptLo))
+        if (!SpurEngine.IsIfAchievableAcrossSpan(spanLo, spanHi, targetIfMhz, candidateMode, ifBw / 2, sweptLo))
         {
             return new LoInjectionOption
             {
@@ -515,8 +534,10 @@ public static class LoInjectionAdvisor
 
         double imgLo = spurRes.ImageLowMhz;
         double imgHi = spurRes.ImageHighMhz;
-        bool imgOverlapsRf = imgLo <= rfHi && imgHi >= rfLo;
-        double reqImgRejDb = Math.Abs(thresholdDbc);
+        bool imgOverlapsRf = candidateMode.IsUpConversion()
+            ? (imgLo <= spurRes.IfHighMhz && imgHi >= spurRes.IfLowMhz)
+            : (imgLo <= rfHi && imgHi >= rfLo);
+        double reqImgRejDb = project.Config.RequiredImageFilterRejectionDb() ?? Math.Abs(thresholdDbc);
         double imgMarginDb = preRejDb - reqImgRejDb;
 
         SpurProduct? worstSpur = spurRes.InBandSpurs.Count > 0 ? spurRes.InBandSpurs[0] : null;
@@ -552,7 +573,8 @@ public static class LoInjectionAdvisor
 
     private static (LoInjectionRecommendation Rec, string Reason) DecideRecommendation(
         LoInjectionOption high,
-        LoInjectionOption low)
+        LoInjectionOption low,
+        bool isUp = false)
     {
         if (!high.IsFeasible && !low.IsFeasible)
             return (LoInjectionRecommendation.None, Pick("两方案均不可行", "Both infeasible"));
@@ -585,18 +607,18 @@ public static class LoInjectionAdvisor
                 return (LoInjectionRecommendation.LowSide, Pick($"杂散低 {-diff:0.#} dB", $"Spurs {-diff:0.#} dB lower"));
         }
 
-        // 4. Avoid image falling into input RF passband
+        // 4. Avoid image falling into desired passband
         if (high.ImageOverlapsRfBand != low.ImageOverlapsRfBand)
             return !high.ImageOverlapsRfBand
-                ? (LoInjectionRecommendation.HighSide, Pick("镜像避开输入带", "Image avoids RF band"))
-                : (LoInjectionRecommendation.LowSide, Pick("镜像避开输入带", "Image avoids RF band"));
+                ? (LoInjectionRecommendation.HighSide, isUp ? Pick("镜像避开输出带", "Image avoids RF out band") : Pick("镜像避开输入带", "Image avoids RF band"))
+                : (LoInjectionRecommendation.LowSide, isUp ? Pick("镜像避开输出带", "Image avoids RF out band") : Pick("镜像避开输入带", "Image avoids RF band"));
 
-        // 5. Materially better upstream preselector image rejection (>= 6 dB)
+        // 5. Materially better filter image rejection (>= 6 dB)
         double rejDiff = high.PreselectorRejDb - low.PreselectorRejDb;
         if (rejDiff >= 6.0)
-            return (LoInjectionRecommendation.HighSide, Pick($"预选抑高 {rejDiff:0.#} dB", $"Preselector +{rejDiff:0.#} dB"));
+            return (LoInjectionRecommendation.HighSide, isUp ? Pick($"后级抑高 {rejDiff:0.#} dB", $"Post-filter +{rejDiff:0.#} dB") : Pick($"预选抑高 {rejDiff:0.#} dB", $"Preselector +{rejDiff:0.#} dB"));
         if (rejDiff <= -6.0)
-            return (LoInjectionRecommendation.LowSide, Pick($"预选抑高 {-rejDiff:0.#} dB", $"Preselector +{-rejDiff:0.#} dB"));
+            return (LoInjectionRecommendation.LowSide, isUp ? Pick($"后级抑高 {-rejDiff:0.#} dB", $"Post-filter +{-rejDiff:0.#} dB") : Pick($"预选抑高 {-rejDiff:0.#} dB", $"Preselector +{-rejDiff:0.#} dB"));
 
         return (LoInjectionRecommendation.Equal, Pick("指标相当", "Comparable"));
     }

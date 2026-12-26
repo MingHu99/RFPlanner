@@ -1,6 +1,8 @@
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
 using RFPlanner.Core.Storage;
+using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.State;
 
@@ -27,18 +29,30 @@ public sealed partial class AppController
         if (m == null) return;
         bool isSelectedMixer = IsSelectedActiveMixer(stageIdx);
         double clamped = Math.Max(newLoMhz, 10.0);
-        PushUndo();
         if (Project.ActiveState > 0 && Project.ActiveState < Project.States.Count)
         {
+            if (Project.States[Project.ActiveState].StageLoOverrides.TryGetValue(st.Id, out double curOv) && Math.Abs(curOv - clamped) < 1e-4)
+                return;
+            PushUndo();
             Project.States[Project.ActiveState].StageLoOverrides[st.Id] = clamped;
-            StatusMessage = $"已将 S{stageIdx + 1} 本振 LO 调至 {clamped:F1} MHz（仅 {Project.States[Project.ActiveState].Name}）";
+            StatusMessage = Pick(
+                $"已将 S{stageIdx + 1} 本振 LO 调至 {clamped:F1} MHz（仅 {Project.States[Project.ActiveState].Name}）",
+                $"S{stageIdx + 1} LO set to {clamped:F1} MHz ({Project.States[Project.ActiveState].Name} only)");
         }
         else
         {
+            if (!m.AutoTrackLo && Math.Abs(m.LoFreqMhz - clamped) < 1e-4)
+                return;
+            double fIn = ResolveUpstreamFreqMhz(stageIdx);
+            double newOut = Math.Max(SpurEngine.ComputeOutputFreq(fIn, clamped, m.Mode), 0.1);
+            PushUndo();
             m.AutoTrackLo = false;
             m.LoFreqMhz = clamped;
+            m.TargetIfMhz = newOut;
             if (Project.States.Count > 0) Project.States[0].StageLoOverrides.Remove(st.Id);
-            StatusMessage = $"已将 S{stageIdx + 1} 本振 LO 调至 {m.LoFreqMhz:F1} MHz";
+            StatusMessage = Pick(
+                $"已将 S{stageIdx + 1} 本振 LO 调至 {m.LoFreqMhz:F1} MHz",
+                $"S{stageIdx + 1} LO set to {m.LoFreqMhz:F1} MHz");
         }
         if (isSelectedMixer)
             ResetSpurViewportZoom(includeWhatIf: false);
@@ -93,8 +107,10 @@ public sealed partial class AppController
         if (!lo.HasValue)
         {
             StatusMessage = m.Mode == MixerMode.LowSideDown
-                ? $"低本振模式下目标中频 {clampedIf:0.#} MHz 需小于输入射频 {refInputFreqMhz:0.#} MHz"
-                : $"上变频模式下目标输出 {clampedIf:0.#} MHz 需大于输入频率 {refInputFreqMhz:0.#} MHz";
+                ? Pick($"低本振模式下目标中频 {clampedIf:0.#} MHz 需小于输入射频 {refInputFreqMhz:0.#} MHz",
+                       $"Low-LO downconversion requires target IF {clampedIf:0.#} MHz < input RF {refInputFreqMhz:0.#} MHz")
+                : Pick($"上变频模式下目标输出 RF {clampedIf:0.#} MHz 需大于输入 IF {refInputFreqMhz:0.#} MHz",
+                       $"Sum upconversion requires target RF {clampedIf:0.#} MHz > input IF {refInputFreqMhz:0.#} MHz");
             Notify();
             return false;
         }
@@ -107,23 +123,29 @@ public sealed partial class AppController
         {
             double limit = 0.5 * (swept ? bw : Math.Max(bw, span));
             string reason = clampedIf <= limit + 1e-6
-                ? $"通带跨越或触及直流，输出中心需高于 {limit:0.######} MHz"
-                : "请检查扫频范围内的本振是否始终达到 10 MHz";
-            SetStatus($"S{stageIdx + 1} 目标 {clampedIf:0.######} MHz 不可实现，{reason}", StatusSeverity.Warning);
+                ? Pick($"通带跨越或触及直流，输出中心需高于 {limit:0.######} MHz", $"Passband crosses DC; output center must exceed {limit:0.######} MHz")
+                : Pick("请检查扫频范围内的本振是否始终达到 10 MHz", "Ensure LO stays ≥ 10 MHz across the sweep span");
+            SetStatus(Pick($"S{stageIdx + 1} 目标 {clampedIf:0.######} MHz 不可实现，{reason}", $"S{stageIdx + 1} target {clampedIf:0.######} MHz infeasible: {reason}"), StatusSeverity.Warning);
             Notify();
             return false;
         }
         if (CandidateWarning(stageIdx, clampedIf, lo.Value) is string warning)
         {
-            SetStatus($"目标未应用，{warning}", StatusSeverity.Warning);
+            SetStatus(Pick($"目标未应用，{warning}", $"Target not applied: {warning}"), StatusSeverity.Warning);
             Notify();
             return false;
         }
         PushUndo();
         ApplyTarget(Project, stageIdx, clampedIf, lo.Value);
-        string scope = Project.ActiveState > 0 && Project.ActiveState < Project.States.Count
+        string outKindCn = m.Mode.IsUpConversion() ? "目标射频" : "目标中频";
+        string outKindEn = m.Mode.IsUpConversion() ? "target RF" : "target IF";
+        string scopeCn = Project.ActiveState > 0 && Project.ActiveState < Project.States.Count
             ? $"，仅 {Project.States[Project.ActiveState].Name}" : "";
-        StatusMessage = $"已设 S{stageIdx + 1} 目标中频 {clampedIf:0.#} MHz（LO = {lo.Value:0.#} MHz{scope}）";
+        string scopeEn = Project.ActiveState > 0 && Project.ActiveState < Project.States.Count
+            ? $", {Project.States[Project.ActiveState].Name} only" : "";
+        StatusMessage = Pick(
+            $"已设 S{stageIdx + 1} {outKindCn} {clampedIf:0.#} MHz（LO = {lo.Value:0.#} MHz{scopeCn}）",
+            $"S{stageIdx + 1} {outKindEn} set to {clampedIf:0.#} MHz (LO = {lo.Value:0.#} MHz{scopeEn})");
         if (isSelectedMixer)
         {
             SpurIfCenterMhz = clampedIf;
@@ -297,7 +319,7 @@ public sealed partial class AppController
             // Auto-recalibrate WhatIF scan range when crossing between UpConvert and DownConvert, or if current range has no achievable span
             double rfLo = SpurManualBandOverride ? Math.Min(SpurRfStartMhz, SpurRfStopMhz) : Math.Max(refInputFreqMhz - SpurIfBwMhz * 0.5, 0.1);
             double rfHi = SpurManualBandOverride ? Math.Max(SpurRfStartMhz, SpurRfStopMhz) : refInputFreqMhz + SpurIfBwMhz * 0.5;
-            bool crossedUpDown = (prevMode == MixerMode.UpConvert) != (mode == MixerMode.UpConvert);
+            bool crossedUpDown = prevMode.IsUpConversion() != mode.IsUpConversion();
             bool sweptLo = st.Mixer!.AutoTrackLo && !isNonNominal && (rfHi - rfLo) > Math.Max(SpurIfBwMhz * 1.05, 1.0);
             double halfIfBw = Math.Max(SpurIfBwMhz * 0.5, 0.005);
             bool scanStillValid = SpurEngine.IsIfAchievableAcrossSpan(rfLo, rfHi, WhatIfScanStartMhz, mode, halfIfBw, sweptLo)
@@ -308,12 +330,13 @@ public sealed partial class AppController
 
         string modeName = mode switch
         {
-            MixerMode.HighSideDown => "高本振 (IF = LO − RF)",
-            MixerMode.LowSideDown => "低本振 (IF = RF − LO)",
-            MixerMode.UpConvert => "上变频 (RF = IF + LO)",
+            MixerMode.HighSideDown => Pick("高本振 (IF = LO − RF)", "High-Side LO (IF = LO − RF)"),
+            MixerMode.LowSideDown => Pick("低本振 (IF = RF − LO)", "Low-Side LO (IF = RF − LO)"),
+            MixerMode.UpConvert => Pick("低本振上变频 (RF = IF + LO)", "Low-LO Up-Conv (RF = IF + LO)"),
+            MixerMode.UpConvertDiff => Pick("高本振上变频 (RF = LO − IF)", "High-LO Up-Conv (RF = LO − IF)"),
             _ => mode.ToString()
         };
-        StatusMessage = $"已切换 S{stageIdx + 1} 变频模式：{modeName}";
+        StatusMessage = Pick($"已切换 S{stageIdx + 1} 变频模式：{modeName}", $"S{stageIdx + 1} mixing mode → {modeName}");
         Notify();
     }
 
@@ -344,22 +367,26 @@ public sealed partial class AppController
             return (Math.Max(baseLo, 10.0), candIf, false);
         }
 
-        // Reconcile nominal State 0 against its own upstream input frequency
-        var nomEval = CascadeEngine.EvaluateState(Project, 0, null, S2pMap);
-        double nomInFreq = stageIdx < nomEval.Stages.Count ? nomEval.Stages[stageIdx].FreqInMhz : Project.EffectiveConfig(0).CenterFreqMhz;
-        double oldNomIf = Math.Max(m.AutoTrackLo ? m.TargetIfMhz : SpurEngine.ComputeOutputFreq(nomInFreq, m.LoFreqMhz, oldMode), 0.1);
-        double? nomSolvedLo = SpurEngine.ComputeLoForTargetIf(nomInFreq, oldNomIf, newMode);
-        if (nomSolvedLo.HasValue)
+        // Reconcile nominal State 0 ONLY when the mode edit happened in a non-nominal state
+        // (when ActiveState == 0, State 0 already holds the user's exact entered LO/TargetIF for newMode!).
+        if (Project.ActiveState > 0)
         {
-            m.LoFreqMhz = nomSolvedLo.Value;
-            m.TargetIfMhz = oldNomIf;
-        }
-        else
-        {
-            var (nLo, nIf, nOk) = ResolvePair(nomInFreq, m.LoFreqMhz, newMode);
-            m.LoFreqMhz = nLo;
-            m.TargetIfMhz = nIf;
-            if (!nOk) m.AutoTrackLo = false;
+            var nomEval = CascadeEngine.EvaluateState(Project, 0, null, S2pMap);
+            double nomInFreq = stageIdx < nomEval.Stages.Count ? nomEval.Stages[stageIdx].FreqInMhz : Project.EffectiveConfig(0).CenterFreqMhz;
+            double oldNomIf = Math.Max(m.AutoTrackLo ? m.TargetIfMhz : SpurEngine.ComputeOutputFreq(nomInFreq, m.LoFreqMhz, oldMode), 0.1);
+            double? nomSolvedLo = SpurEngine.ComputeLoForTargetIf(nomInFreq, oldNomIf, newMode);
+            if (nomSolvedLo.HasValue)
+            {
+                m.LoFreqMhz = nomSolvedLo.Value;
+                m.TargetIfMhz = oldNomIf;
+            }
+            else
+            {
+                var (nLo, nIf, nOk) = ResolvePair(nomInFreq, m.LoFreqMhz, newMode);
+                m.LoFreqMhz = nLo;
+                m.TargetIfMhz = nIf;
+                if (!nOk) m.AutoTrackLo = false;
+            }
         }
 
         // Reconcile inactive non-nominal states with explicit StageLoOverrides
@@ -394,7 +421,7 @@ public sealed partial class AppController
                 // Only resume nominal auto-track by clearing this state's fixed LO override (never mutate nominal state)
                 if (!m.AutoTrackLo)
                 {
-                    StatusMessage = "自动跟踪中频为标称态全局设置，请切回标称态开启";
+                    StatusMessage = Pick("自动跟踪为标称态全局设置，请切回标称态开启", "Auto-track LO is a nominal-state setting; switch to Nominal to enable");
                     Notify();
                     return;
                 }
@@ -403,7 +430,9 @@ public sealed partial class AppController
                 curSt.StageLoOverrides.Remove(st.Id);
                 if (isSelectedMixer)
                     SpurIfCenterMhz = m.TargetIfMhz;
-                StatusMessage = $"S{stageIdx + 1} 已恢复跟随标称态自动跟踪中频 {m.TargetIfMhz:0.#} MHz（{curSt.Name}）";
+                StatusMessage = Pick(
+                    $"S{stageIdx + 1} 已恢复跟随标称态自动跟踪输出 {m.TargetIfMhz:0.#} MHz（{curSt.Name}）",
+                    $"S{stageIdx + 1} resumed auto-tracking {m.TargetIfMhz:0.#} MHz ({curSt.Name})");
                 Notify();
                 return;
             }
@@ -417,7 +446,25 @@ public sealed partial class AppController
                     return;
                 PushUndo();
                 curSt.StageLoOverrides[st.Id] = clampedLo;
-                StatusMessage = $"S{stageIdx + 1} 已在「{curSt.Name}」固定本振 LO = {clampedLo:0.#} MHz";
+                StatusMessage = Pick(
+                    $"S{stageIdx + 1} 已在「{curSt.Name}」固定本振 LO = {clampedLo:0.#} MHz",
+                    $"S{stageIdx + 1} LO pinned to {clampedLo:0.#} MHz in {curSt.Name}");
+                Notify();
+                return;
+            }
+        }
+
+        double nextTargetIf = (targetIfMhz.HasValue && targetIfMhz.Value > 0.1) ? targetIfMhz.Value : m.TargetIfMhz;
+        double? trackedLo = null;
+        if (autoTrack)
+        {
+            double fIn = ResolveUpstreamFreqMhz(stageIdx);
+            trackedLo = SpurEngine.ComputeLoForTargetIf(fIn, nextTargetIf, m.Mode);
+            if (!trackedLo.HasValue)
+            {
+                StatusMessage = Pick(
+                    $"S{stageIdx + 1} 当前变频模式下无法自动跟踪目标输出 {nextTargetIf:0.#} MHz",
+                    $"S{stageIdx + 1} cannot auto-track target {nextTargetIf:0.#} MHz in current mixing mode");
                 Notify();
                 return;
             }
@@ -431,19 +478,23 @@ public sealed partial class AppController
             pinnedNominalLo = Math.Max(curEffLo, 10.0);
         }
 
+        double nextLo = trackedLo ?? pinnedNominalLo ?? m.LoFreqMhz;
+        if (m.AutoTrackLo == autoTrack && Math.Abs(m.TargetIfMhz - nextTargetIf) < 1e-4 && Math.Abs(m.LoFreqMhz - nextLo) < 1e-4)
+            return;
+
         PushUndo();
         m.AutoTrackLo = autoTrack;
-        if (pinnedNominalLo.HasValue)
-            m.LoFreqMhz = pinnedNominalLo.Value;
-        if (targetIfMhz.HasValue && targetIfMhz.Value > 0.1)
-            m.TargetIfMhz = targetIfMhz.Value;
+        m.LoFreqMhz = nextLo;
+        m.TargetIfMhz = nextTargetIf;
         if (Project.States.Count > 0)
             Project.States[0].StageLoOverrides.Remove(st.Id);
         if (autoTrack && isSelectedMixer)
             SpurIfCenterMhz = m.TargetIfMhz;
+        string outWordCn = m.Mode.IsUpConversion() ? "输出 RF" : "中频 IF";
+        string outWordEn = m.Mode.IsUpConversion() ? "output RF" : "IF";
         StatusMessage = autoTrack
-            ? $"S{stageIdx + 1} 已锁定中频 {m.TargetIfMhz:0.#} MHz（自动跟踪本振 LO）"
-            : $"S{stageIdx + 1} 已切换为固定本振 LO 模式（{m.LoFreqMhz:0.#} MHz）";
+            ? Pick($"S{stageIdx + 1} 已锁定{outWordCn} {m.TargetIfMhz:0.#} MHz（自动跟踪本振 LO）", $"S{stageIdx + 1} locked {outWordEn} {m.TargetIfMhz:0.#} MHz (auto-track LO)")
+            : Pick($"S{stageIdx + 1} 已切换为固定本振 LO 模式（{m.LoFreqMhz:0.#} MHz）", $"S{stageIdx + 1} switched to fixed LO ({m.LoFreqMhz:0.#} MHz)");
         Notify();
     }
 
@@ -459,7 +510,7 @@ public sealed partial class AppController
         m.LoDriveDbm = clamped;
         if (isSelectedMixer)
             SpurLoDriveDbm = clamped;
-        StatusMessage = $"S{stageIdx + 1} 本振驱动功率 → {clamped:+0.#;-0.#;0.0} dBm";
+        StatusMessage = Pick($"S{stageIdx + 1} 本振驱动功率 → {clamped:+0.#;-0.#;0.0} dBm", $"S{stageIdx + 1} LO drive → {clamped:+0.#;-0.#;0.0} dBm");
         Notify();
     }
 
@@ -487,7 +538,7 @@ public sealed partial class AppController
             if (isSelectedMixer)
                 SpurLoDriveDbm = next.RefLoDriveDbm;
         }
-        StatusMessage = $"S{stageIdx + 1} 杂散模型 → {preset.DisplayName()}";
+        StatusMessage = Pick($"S{stageIdx + 1} 杂散模型 → {preset.DisplayName()}", $"S{stageIdx + 1} spur model → {preset.DisplayName()}");
         Notify();
     }
 
@@ -504,7 +555,10 @@ public sealed partial class AppController
         var tbl = m.EnsureSpurTable();
         tbl.RefRfPinDbm = rf;
         tbl.RefLoDriveDbm = lo;
-        StatusMessage = $"S{stageIdx + 1} 杂散表标定基准 → RF {rf:+0.#;-0.#;0} / LO {lo:+0.#;-0.#;0} dBm";
+        string inLbl = m.Mode.IsUpConversion() ? "IF" : "RF";
+        StatusMessage = Pick(
+            $"S{stageIdx + 1} 杂散表标定基准 → {inLbl} {rf:+0.#;-0.#;0} / LO {lo:+0.#;-0.#;0} dBm",
+            $"S{stageIdx + 1} spur ref → {inLbl} {rf:+0.#;-0.#;0} / LO {lo:+0.#;-0.#;0} dBm");
         Notify();
     }
 
@@ -522,7 +576,7 @@ public sealed partial class AppController
         PushUndo();
         var tbl = m.EnsureSpurTable();
         tbl.SetCustomCellDbc(mAbs, nAbs, clamped);
-        StatusMessage = $"S{stageIdx + 1} 手册杂散表 ({mAbs}×{nAbs}) → {clamped:F1} dBc";
+        StatusMessage = Pick($"S{stageIdx + 1} 手册杂散表 ({mAbs}×{nAbs}) → {clamped:F1} dBc", $"S{stageIdx + 1} spur cell ({mAbs}×{nAbs}) → {clamped:F1} dBc");
         Notify();
     }
 
@@ -543,7 +597,7 @@ public sealed partial class AppController
         m.LoDriveDbm = fresh.RefLoDriveDbm;
         if (isSelectedMixer)
             SpurLoDriveDbm = fresh.RefLoDriveDbm;
-        StatusMessage = $"S{stageIdx + 1} 已恢复默认杂散表（{resetPreset.DisplayName()}）";
+        StatusMessage = Pick($"S{stageIdx + 1} 已恢复默认杂散表（{resetPreset.DisplayName()}）", $"S{stageIdx + 1} spur table reset ({resetPreset.DisplayName()})");
         Notify();
     }
 }

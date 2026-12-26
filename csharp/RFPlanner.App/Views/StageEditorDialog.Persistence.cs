@@ -395,6 +395,11 @@ public partial class StageEditorDialog
         if (!stageChanged && !stateChanged && !attachmentChanged) return true;
 
         MixerMode? prevMixerMode = _stage.Mixer?.Mode;
+        bool mixerPlanChanged = draft.Kind == StageKind.Mixer && draft.Mixer != null && (
+            _stage.Mixer == null
+            || draft.Mixer.Mode != _stage.Mixer.Mode
+            || Math.Abs(draft.Mixer.LoFreqMhz - _stage.Mixer.LoFreqMhz) > 1e-4
+            || Math.Abs(draft.Mixer.TargetIfMhz - _stage.Mixer.TargetIfMhz) > 1e-4);
         _app.PushUndo();
         _app.Project.Stages[_stageIdx] = draft;
         if (_stage.Mixer != null && draft.Mixer == null)
@@ -402,18 +407,18 @@ public partial class StageEditorDialog
         if (stateChanged) _app.Project.States = draftStates;
         if ((!isSfb && attachmentEdited) || sfbClearStaleS2p) _app.ApplyStageS2p(draft, draft.S2pPath, _draftS2p);
 
-        if (_app.Project.ActiveState > 0 && !_pickedFromLibrary
-            && draft.Kind == StageKind.Mixer && draft.Mixer != null
+        if (!_pickedFromLibrary && draft.Kind == StageKind.Mixer && draft.Mixer != null
             && prevMixerMode.HasValue && draft.Mixer.Mode != prevMixerMode.Value)
         {
-            // Capture active state's explicit entered LO BEFORE reconciling nominal State 0 LO,
-            // then ensure active state keeps its entered LO instead of jumping to State 0's new LO!
-            double? activeEnteredLo = !(MixerAutoTrackCheck.IsChecked == true && draft.Mixer.AutoTrackLo)
+            // Capture active state's explicit entered LO BEFORE reconciling other states' LO overrides,
+            // then restore active state's entered LO when editing a non-nominal state.
+            double? activeEnteredLo = _app.Project.ActiveState > 0
+                && !(MixerAutoTrackCheck.IsChecked == true && draft.Mixer.AutoTrackLo)
                 && TryParseFreqMhz(MixerLoBox, out double el)
                 ? Math.Max(el, 10.0)
                 : null;
             _app.ReconcileOtherStatesAfterMixerModeEdit(_stageIdx, prevMixerMode.Value, draft.Mixer.Mode);
-            if (activeEnteredLo.HasValue && _app.Project.ActiveState < _app.Project.States.Count)
+            if (activeEnteredLo.HasValue && _app.Project.ActiveState > 0 && _app.Project.ActiveState < _app.Project.States.Count)
             {
                 var activeSt = _app.Project.States[_app.Project.ActiveState];
                 if (draft.Mixer.AutoTrackLo || Math.Abs(activeEnteredLo.Value - draft.Mixer.LoFreqMhz) > 1e-4)
@@ -422,6 +427,8 @@ public partial class StageEditorDialog
                     activeSt.StageLoOverrides.Remove(draft.Id);
             }
         }
+        if (mixerPlanChanged || stateChanged)
+            _app.ResetSpurViewportZoom(includeWhatIf: false);
 
         _app.StatusMessage = attachmentEdited && _draftS2p != null
             ? Pick($"已更新 S{_stageIdx + 1} · {draft.Name}（已载入 {_draftS2p.Name}）", $"Updated S{_stageIdx + 1} · {draft.Name} (loaded {_draftS2p.Name})")

@@ -6,7 +6,7 @@ using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.Views;
 
-public partial class LibraryToolsView
+public partial class RfToolsView
 {
     private static bool TryParse(TextBox box, out double value) =>
         double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
@@ -15,6 +15,11 @@ public partial class LibraryToolsView
     {
         if (ReferenceEquals(box, source)) return;
         if (box.Text != text) box.Text = text;
+    }
+
+    private static void ClearTags(params TextBox[] boxes)
+    {
+        foreach (var b in boxes) b.Tag = null;
     }
 
     // =========================================================================
@@ -36,11 +41,6 @@ public partial class LibraryToolsView
     private void SetZ50_Click(object s, RoutedEventArgs e) => SetPowerImpedance(50.0);
     private void SetZ75_Click(object s, RoutedEventArgs e) => SetPowerImpedance(75.0);
     private void SetZ100_Click(object s, RoutedEventArgs e) => SetPowerImpedance(100.0);
-
-    private static void ClearTags(params TextBox[] boxes)
-    {
-        foreach (var b in boxes) b.Tag = null;
-    }
 
     private void PowerField_Changed(object sender, TextChangedEventArgs e)
     {
@@ -90,10 +90,7 @@ public partial class LibraryToolsView
 
             CalcPowerResult.Text = Pick($"参考阻抗 {_powerZ0:F0} Ω：电平 {dbuv:F2} dBμV   |   有效电流 Irms = {irmsMa:G4} mA", $"Z0 = {_powerZ0:F0} Ω: {dbuv:F2} dBμV   |   Irms = {irmsMa:G4} mA");
         }
-        finally
-        {
-            _calcSyncing = false;
-        }
+        finally { _calcSyncing = false; }
     }
 
     // =========================================================================
@@ -109,7 +106,6 @@ public partial class LibraryToolsView
             return;
         }
 
-        // Handle exact total-reflection boundary (RL = 0 dB or |Gamma| = 1.0) cleanly
         if ((ReferenceEquals(src, CalcRlBox) && Math.Abs(val) <= 1e-9)
             || (ReferenceEquals(src, CalcGammaBox) && Math.Abs(val - 1.0) <= 1e-9))
         {
@@ -180,10 +176,7 @@ public partial class LibraryToolsView
 
             CalcVswrResult.Text = Pick($"S11 = -{rl:F2} dB   |   反射功率 {reflPct:F2}%   |   传输效率 {transPct:F2}%", $"S11 = -{rl:F2} dB   |   Reflected {reflPct:F2}%   |   Transmitted {transPct:F2}%");
         }
-        finally
-        {
-            _calcSyncing = false;
-        }
+        finally { _calcSyncing = false; }
     }
 
     // =========================================================================
@@ -269,20 +262,13 @@ public partial class LibraryToolsView
 
             CalcFsplResult.Text = $"λ/4 = {waveMm * 0.25:G4} mm   |   λ/2 = {waveMm * 0.5:G4} mm   |   FSPL = {fspl:F2} dB";
         }
-        finally
-        {
-            _calcSyncing = false;
-        }
+        finally { _calcSyncing = false; }
     }
 
     // =========================================================================
     // 4. Thermal Noise Floor & Receiver Sensitivity
     // =========================================================================
-    private void NoiseField_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready) return;
-        UpdateNoiseCalc();
-    }
+    private void NoiseField_Changed(object sender, TextChangedEventArgs e) { if (_ready) UpdateNoiseCalc(); }
 
     private void UpdateNoiseCalc()
     {
@@ -303,7 +289,6 @@ public partial class LibraryToolsView
         double n0 = CascadeEngine.ThermalNoiseDensityDbmHz(t);
         double ktb = n0 + 10.0 * Math.Log10(b * 1e6);
         double fLin = CascadeEngine.DbToLin(n);
-        // IEEE consistent system noise temperature: T_sys = T_source + (F - 1) * 290 K
         double tSys = t + Math.Max(fLin - 1.0, 0.0) * CascadeEngine.T0Kelvin;
         double mds = 10.0 * Math.Log10(CascadeEngine.KBoltzmann * tSys * b * 1e6 * 1000.0);
         double sens = mds + s;
@@ -313,11 +298,7 @@ public partial class LibraryToolsView
     // =========================================================================
     // 5. Matched Pi / Tee Resistive Attenuator Network
     // =========================================================================
-    private void AttField_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready) return;
-        UpdateAttCalc();
-    }
+    private void AttField_Changed(object sender, TextChangedEventArgs e) { if (_ready) UpdateAttCalc(); }
 
     private void UpdateAttCalc()
     {
@@ -340,41 +321,38 @@ public partial class LibraryToolsView
     // =========================================================================
     // 6. IM3 Suppression & SFDR
     // =========================================================================
-    private void Im3Field_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready) return;
-        UpdateIm3Calc();
-    }
+    private void Im3Field_Changed(object sender, TextChangedEventArgs e) { if (_ready) UpdateIm3Calc(); }
 
     private void UpdateIm3Calc()
     {
-        bool pOk = TryParse(CalcImPoutBox, out double pout);
-        bool oOk = TryParse(CalcImOip3Box, out double oip3);
-        bool nOk = TryParse(CalcImNoiseBox, out double nout);
+        bool pOk = TryParse(CalcImPoutBox, out double pout) && pout >= -220.0 && pout <= 150.0;
+        bool oOk = TryParse(CalcImOip3Box, out double oip3) && oip3 >= -220.0 && oip3 <= 150.0;
+        bool nOk = TryParse(CalcImNoiseBox, out double nout) && nout >= -250.0 && nout <= 100.0;
         CalcImPoutBox.Tag = pOk ? null : "Invalid";
         CalcImOip3Box.Tag = oOk ? null : "Invalid";
         CalcImNoiseBox.Tag = nOk ? null : "Invalid";
         if (!pOk || !oOk || !nOk)
         {
-            CalcIm3Result.Text = Pick("—（输入无效，请输入合法数值）", "— (Invalid input; enter finite numbers)");
+            CalcIm3Result.Text = Pick("—（输入无效或超范围：电平 -220~+150 dBm，噪底 -250~+100 dBm）", "— (Invalid/out of range: power -220 to +150 dBm, noise -250 to +100 dBm)");
             return;
         }
         double im3RelDbc = 2.0 * (pout - oip3);
         double im3Dbm = pout + im3RelDbc;
         double sfdr = (2.0 / 3.0) * (oip3 - nout);
+        if (!double.IsFinite(im3RelDbc) || !double.IsFinite(im3Dbm) || !double.IsFinite(sfdr))
+        {
+            CalcIm3Result.Text = Pick("—（数值溢出，请检查输入范围）", "— (Numeric overflow; check input ranges)");
+            return;
+        }
         CalcIm3Result.Text = Pick(
-            $"三阶互调相对电平 IM3 = {im3RelDbc:+0.0;-0.0;0.0} dBc   |   互调电平 = {im3Dbm:F1} dBm\n无杂散动态范围 SFDR = {sfdr:F2} dB（等效二音交调零裕量输入基准）",
-            $"IM3 Suppression = {im3RelDbc:+0.0;-0.0;0.0} dBc   |   IM3 Tone = {im3Dbm:F1} dBm\nSpurious-Free Dynamic Range SFDR = {sfdr:F2} dB (two-tone noise floor ref)");
+            $"三阶互调相对电平 IM3 = {im3RelDbc:+0.0;-0.0;0.0} dBc   |   互调电平 = {im3Dbm:F1} dBm\n无杂散动态范围 SFDR = {sfdr:F2} dB",
+            $"IM3 Suppression = {im3RelDbc:+0.0;-0.0;0.0} dBc   |   IM3 Tone = {im3Dbm:F1} dBm\nSFDR = {sfdr:F2} dB");
     }
 
     // =========================================================================
     // 7. Noise Temperature (Te) & Quick 2-Stage Friis Cascade
     // =========================================================================
-    private void FriisField_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready) return;
-        UpdateFriisCalc();
-    }
+    private void FriisField_Changed(object sender, TextChangedEventArgs e) { if (_ready) UpdateFriisCalc(); }
 
     private void UpdateFriisCalc()
     {
@@ -403,13 +381,9 @@ public partial class LibraryToolsView
     }
 
     // =========================================================================
-    // 8. Guided Wavelength (lambda_g) & Copper Skin Depth (Rogers / Microwave101)
+    // 8. Guided Wavelength (lambda_g) & Copper Skin Depth
     // =========================================================================
-    private void WaveSkinField_Changed(object sender, TextChangedEventArgs e)
-    {
-        if (!_ready) return;
-        UpdateWaveSkinCalc();
-    }
+    private void WaveSkinField_Changed(object sender, TextChangedEventArgs e) { if (_ready) UpdateWaveSkinCalc(); }
 
     private void UpdateWaveSkinCalc()
     {
@@ -425,7 +399,6 @@ public partial class LibraryToolsView
 
         double lambda0Mm = 299.792458 / fGhz;
         double lambdaGMm = lambda0Mm / Math.Sqrt(epsEff);
-        // Copper conductivity sigma = 5.8e7 S/m, mu0 = 4*pi*1e-7 H/m => delta(um) = 1e6 / sqrt(pi * f * mu0 * sigma)
         double fHz = fGhz * 1e9;
         double skinUm = 1e6 / Math.Sqrt(Math.PI * fHz * 4e-7 * Math.PI * 5.8e7);
         double degPerMm = 360.0 / Math.Max(lambdaGMm, 1e-9);
@@ -436,9 +409,24 @@ public partial class LibraryToolsView
 
     private void RefreshAllCalculators()
     {
-        if (TryParse(CalcDbmBox, out double dbm) && dbm >= -220.0 && dbm <= 150.0) SyncPowerFromDbm(dbm, null);
-        if (TryParse(CalcVswrBox, out double vswr) && vswr >= 1.0 && vswr <= 20000.0) SyncMatchFromVswr(vswr, null);
-        if (TryParse(CalcFreqGhzBox, out double f) && f > 0 && TryParse(CalcDistKmBox, out double d) && d > 0) UpdateFsplFromFreqDist(f, d, null);
+        // Re-localize even invalid or total-reflection ("∞") states when switching ZH <-> EN live
+        if (new[] { CalcDbmBox, CalcDbwBox, CalcWattBox, CalcMwBox, CalcVrmsBox, CalcVppBox }.Any(b => b.Tag != null))
+            CalcPowerResult.Text = Pick("—（输入无效或超出换算范围：-220 ~ +150 dBm）", "— (Invalid or out of range: -220 to +150 dBm)");
+        else if (TryParse(CalcDbmBox, out double dbm) && dbm >= -220.0 && dbm <= 150.0)
+            SyncPowerFromDbm(dbm, null);
+
+        if (new[] { CalcVswrBox, CalcRlBox, CalcGammaBox, CalcMlBox }.Any(b => b.Tag != null))
+            CalcVswrResult.Text = Pick("—（输入超出物理范围：VSWR 1~20000、RL 0~120 dB、|Γ| 0~1、ML 0~36.98 dB）", "— (Out of range: VSWR 1–20000, RL 0–120 dB, |Γ| 0–1, ML 0–36.98 dB)");
+        else if (CalcVswrBox.Text.Trim() == "∞")
+            CalcVswrResult.Text = Pick("S11 = 0.00 dB（全反射）  |  反射功率 100.00%  |  传输效率 0.00%", "S11 = 0.00 dB (Total Reflection)  |  Refl 100.00%  |  Trans 0.00%");
+        else if (TryParse(CalcVswrBox, out double vswr) && vswr >= 1.0 && vswr <= 20000.0)
+            SyncMatchFromVswr(vswr, null);
+
+        if (new[] { CalcFreqGhzBox, CalcWaveMmBox, CalcDistKmBox, CalcFsplBox }.Any(b => b.Tag != null))
+            CalcFsplResult.Text = Pick("—（输入超出范围：频率/距离须 > 0，FSPL -50~400 dB）", "— (Out of range: freq/dist > 0, FSPL -50 to 400 dB)");
+        else if (TryParse(CalcFreqGhzBox, out double f) && f > 0 && TryParse(CalcDistKmBox, out double d) && d > 0)
+            UpdateFsplFromFreqDist(f, d, null);
+
         UpdateNoiseCalc();
         UpdateAttCalc();
         UpdateIm3Calc();

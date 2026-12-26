@@ -533,25 +533,27 @@ public static class DiagramExporter
                 sb.Append('\n');
 
                 double py = symCy + 74.0;
-                string boxFill = s.Bypassed ? "#f1f5f9" : s.Status == LevelStatus.Overloaded ? "#fef2f2" : "#ffffff";
-                string boxStroke = s.Bypassed ? "#94a3b8" : s.Status == LevelStatus.Overloaded ? "#dc2626" : s.Status == LevelStatus.NearCompression ? "#d97706" : "#e2e8f0";
+                var stVis = ResolveStageVisualStatus(s);
+                string boxFill = stVis.Fill;
+                string boxStroke = stVis.Stroke;
                 string boxDash = s.Bypassed ? " stroke-dasharray=\"4 3\"" : "";
                 string gainStr = s.Bypassed ? "G: BYPASS" : string.Format(Inv, "G: {0:+0.0;-0.0;0.0} dB", s.StageGainDb);
+                string titleXml = string.IsNullOrEmpty(stVis.Tooltip) ? "" : $"<title>{XmlEscape(stVis.Tooltip)}</title>";
                 sb.Append(string.Format(Inv,
                     """
-                    <rect x="{0:0.0}" y="{1:0.0}" width="126" height="80" rx="7" fill="{14}" stroke="{15}" stroke-width="1.2"{16}/>
+                    <g>{19}<rect x="{0:0.0}" y="{1:0.0}" width="126" height="80" rx="7" fill="{14}" stroke="{15}" stroke-width="{20}"{16}/>
                     <text x="{2:0.0}" y="{3:0.0}" font-family="Segoe UI, sans-serif" font-size="10.5" fill="{17}" font-weight="600">{4}</text>
                     <text x="{2:0.0}" y="{5:0.0}" font-family="Segoe UI, sans-serif" font-size="10.5" fill="#334155">NF: {6:0.00} dB</text>
                     <text x="{2:0.0}" y="{7:0.0}" font-family="Segoe UI, sans-serif" font-size="10" fill="#475569">OIP3: {8} / P1: {9}</text>
                     <text x="{2:0.0}" y="{10:0.0}" font-family="Segoe UI, sans-serif" font-size="10" fill="{18}" font-weight="600">Pout: {11:+0.0;-0.0;0.0} dBm</text>
-                    <text x="{2:0.0}" y="{12:0.0}" font-family="Segoe UI, sans-serif" font-size="9.5" fill="#64748b">{13}</text>
+                    <text x="{2:0.0}" y="{12:0.0}" font-family="Segoe UI, sans-serif" font-size="9.5" fill="#64748b">{13}</text></g>
 
                     """,
                     cx - 63.0, py, cx - 55.0, py + 15.0, gainStr,
                     py + 30.0, s.StageNfDb, py + 45.0, FmtOpt(s.StageOip3Dbm), FmtOpt(s.StageOp1dbDbm),
                     py + 60.0, s.PoutDbm, py + 73.0, FmtFreq(s.FreqOutMhz),
                     boxFill, boxStroke, boxDash, s.Bypassed ? "#64748b" : "#0284c7",
-                    s.Status == LevelStatus.Overloaded ? "#dc2626" : "#0f172a"));
+                    stVis.PoutColor, titleXml, stVis.IsAlert ? "1.8" : "1.2"));
 
                 prevX = rightPin;
             }
@@ -584,6 +586,23 @@ public static class DiagramExporter
             kpiY, totalW - 72.0, kpiY + 21.0, XmlEscape(detKpi)));
 
         return sb.ToString();
+    }
+
+    private static (string Fill, string Stroke, string PoutColor, string ShortTag, string Tooltip, bool IsAlert) ResolveStageVisualStatus(StageResult s)
+    {
+        if (s.Bypassed)
+            return ("#f1f5f9", "#94a3b8", "#64748b", " [BYP]", "", false);
+        if (!string.IsNullOrWhiteSpace(s.ArchitectureWarning))
+            return ("#fef2f2", "#dc2626", "#dc2626", Pick(" [不可行]", " [ARCH]"), s.ArchitectureWarning!, true);
+        if (s.SfbAllDisabled)
+            return ("#fef2f2", "#dc2626", "#dc2626", Pick(" [无通道]", " [No Ch]"), s.StatusReason ?? "", true);
+        if (s.Status == LevelStatus.Overloaded)
+            return ("#fef2f2", "#dc2626", "#dc2626", Pick(" [过载]", " [OVLD]"), s.StatusReason ?? "", true);
+        if (s.LimiterClamped)
+            return ("#fffbeb", "#d97706", "#b45309", Pick(" [限幅]", " [CLAMP]"), s.StatusReason ?? Pick("限幅钳位", "Limiter clamped"), true);
+        if (s.Status == LevelStatus.NearCompression)
+            return ("#fffbeb", "#d97706", "#b45309", Pick(" [临近压缩]", " [COMP]"), s.StatusReason ?? "", true);
+        return ("#ffffff", "#e2e8f0", "#0f172a", "", "", false);
     }
 
     public static string RenderDrawioXml(ChainProject project, EvaluationResult eval, bool detailed)
@@ -659,10 +678,11 @@ public static class DiagramExporter
                 {
                     var s = eval.Stages[i];
                     int cid = NextId();
+                    var stVis = ResolveStageVisualStatus(s);
                     string shapeStyle = s.Bypassed
                         ? "rounded=1;dashed=1;fillColor=#f1f5f9;strokeColor=#94a3b8;"
-                        : s.Status == LevelStatus.Overloaded
-                            ? "rounded=1;fillColor=#fef2f2;strokeColor=#dc2626;strokeWidth=2;"
+                        : stVis.IsAlert
+                            ? $"rounded=1;fillColor={stVis.Fill};strokeColor={stVis.Stroke};strokeWidth=2;"
                             : s.Kind switch
                             {
                                 StageKind.Amplifier => "shape=triangle;fillColor=#eff6ff;strokeColor=#1d4ed8;",
@@ -673,12 +693,15 @@ public static class DiagramExporter
                     string loNote = (!s.Bypassed && i < project.Stages.Count && project.Stages[i].Mixer != null)
                         ? $"\nLO {FmtFreq(s.EffectiveLoFreqMhz ?? project.Stages[i].Mixer!.LoFreqMhz)}"
                         : "";
-                    string stateNote = s.Bypassed ? " [BYP]"
-                        : s.SfbAllDisabled ? Pick(" [无通道]", " [No Ch]")
-                        : s.Status == LevelStatus.Overloaded ? Pick(" [过载]", " [OVLD]")
-                        : "";
-                    string lbl = DrawioAttrEsc(I($"S{s.Index} {s.Name}{stateNote}\n{s.PartNumber}\nG {s.StageGainDb:+0.0;-0.0;0.0} | NF {s.StageNfDb:0.00}\nPout {s.PoutDbm:+0.0;-0.0;0.0} dBm{loNote}"));
-                    cells.Append($"        <mxCell id=\"{cid}\" value=\"{lbl}\" style=\"{shapeStyle}whiteSpace=wrap;html=0;fontSize=10;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{F0(x)}\" y=\"{F0(y)}\" width=\"128\" height=\"96\" as=\"geometry\"/></mxCell>\n");
+                    string lbl = DrawioAttrEsc(I($"S{s.Index} {s.Name}{stVis.ShortTag}\n{s.PartNumber}\nG {s.StageGainDb:+0.0;-0.0;0.0} | NF {s.StageNfDb:0.00}\nPout {s.PoutDbm:+0.0;-0.0;0.0} dBm{loNote}"));
+                    if (!string.IsNullOrEmpty(stVis.Tooltip))
+                    {
+                        cells.Append($"        <object label=\"{lbl}\" tooltip=\"{DrawioAttrEsc(stVis.Tooltip)}\" id=\"{cid}\"><mxCell style=\"{shapeStyle}whiteSpace=wrap;html=0;fontSize=10;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{F0(x)}\" y=\"{F0(y)}\" width=\"128\" height=\"96\" as=\"geometry\"/></mxCell></object>\n");
+                    }
+                    else
+                    {
+                        cells.Append($"        <mxCell id=\"{cid}\" value=\"{lbl}\" style=\"{shapeStyle}whiteSpace=wrap;html=0;fontSize=10;\" vertex=\"1\" parent=\"1\"><mxGeometry x=\"{F0(x)}\" y=\"{F0(y)}\" width=\"128\" height=\"96\" as=\"geometry\"/></mxCell>\n");
+                    }
                     int eid = NextId();
                     cells.Append($"        <mxCell id=\"{eid}\" style=\"edgeStyle=orthogonalEdgeStyle;endArrow=block;endFill=1;strokeColor=#475569;\" edge=\"1\" parent=\"1\" source=\"{prevId}\" target=\"{cid}\"><mxGeometry relative=\"1\" as=\"geometry\"/></mxCell>\n");
                     prevId = cid;

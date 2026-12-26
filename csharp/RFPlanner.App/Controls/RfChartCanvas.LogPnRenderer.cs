@@ -26,6 +26,7 @@ public sealed partial class RfChartCanvas
     private double _logPnIntStopHz = 10_000_000.0;
     private double? _logPnBlockerHz;
     private double? _logPnBlockerValDbcHz;
+    private string? _logPnOffsetLabelPrefix;
 
     public void SetLogPhaseNoiseChart(
         string title,
@@ -33,7 +34,8 @@ public sealed partial class RfChartCanvas
         double intStartHz,
         double intStopHz,
         double? blockerOffsetHz = null,
-        double? blockerValDbcHz = null)
+        double? blockerValDbcHz = null,
+        string? offsetMarkerPrefix = null)
     {
         SwitchChartMode(Mode.LogPhaseNoise);
         _title = title;
@@ -43,6 +45,7 @@ public sealed partial class RfChartCanvas
         _logPnIntStartHz = Math.Max(rawLo, 10.0);
         _logPnIntStopHz = Math.Max(rawHi, _logPnIntStartHz * 1.1);
         _logPnBlockerHz = blockerOffsetHz;
+        _logPnOffsetLabelPrefix = offsetMarkerPrefix;
         _logPnBlockerValDbcHz = blockerValDbcHz;
         Cursor = System.Windows.Input.Cursors.Arrow;
         InvalidateVisual();
@@ -234,7 +237,8 @@ public sealed partial class RfChartCanvas
             double bx = Math.Round(LogX(bHz)) + 0.5;
             Color bCol = dark ? Color.FromRgb(0xF8, 0x71, 0x71) : Color.FromRgb(0xDC, 0x26, 0x26);
             dc.DrawLine(GetPen(bCol, 1.3, dashKind: 1), new Point(bx, topPad), new Point(bx, topPad + plotH));
-            var bFt = MakeText(Pick($"阻塞 {FormatLogOffset(bHz)}", $"Blocker {FormatLogOffset(bHz)}"), 10.0, GetBrush(bCol), bold: true);
+            string offPrefix = string.IsNullOrEmpty(_logPnOffsetLabelPrefix) ? Pick("阻塞", "Blocker") : _logPnOffsetLabelPrefix;
+            var bFt = MakeText($"{offPrefix} {FormatLogOffset(bHz)}", 10.0, GetBrush(bCol), bold: true);
             double blx = Math.Clamp(bx + 4, leftPad + 4, Math.Max(leftPad + 4, leftPad + plotW - bFt.Width - 4));
             dc.DrawText(bFt, new Point(blx, topPad + 20));
             if (_logPnBlockerValDbcHz is double bv)

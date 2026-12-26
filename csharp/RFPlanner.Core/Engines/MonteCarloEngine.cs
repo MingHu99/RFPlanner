@@ -18,6 +18,8 @@ public sealed class MonteCarloConfig
     public double? TargetMinGainDb { get; set; } = 15.0;
     public double? TargetMaxNfDb { get; set; } = 6.5;
     public double? TargetMinIip3Dbm { get; set; } = -10.0;
+    public double? TargetMinOip3Dbm { get; set; }
+    public double? TargetMinPoutDbm { get; set; }
 
     public MonteCarloConfig Clone() => new()
     {
@@ -26,7 +28,9 @@ public sealed class MonteCarloConfig
         Seed = Seed,
         TargetMinGainDb = TargetMinGainDb,
         TargetMaxNfDb = TargetMaxNfDb,
-        TargetMinIip3Dbm = TargetMinIip3Dbm
+        TargetMinIip3Dbm = TargetMinIip3Dbm,
+        TargetMinOip3Dbm = TargetMinOip3Dbm,
+        TargetMinPoutDbm = TargetMinPoutDbm
     };
 }
 
@@ -56,9 +60,11 @@ public sealed class StageSensitivity
     public double GainSpanDb { get; init; }
     public double NfSpanDb { get; init; }
     public double Iip3SpanDb { get; init; }
+    public double Oip3SpanDb { get; init; }
     public double GainSharePct { get; init; }
     public double NfSharePct { get; init; }
     public double Iip3SharePct { get; init; }
+    public double Oip3SharePct { get; init; }
 }
 
 public sealed class MonteCarloResult
@@ -69,10 +75,14 @@ public sealed class MonteCarloResult
     public double GainYieldPct { get; init; } = 100.0;
     public double NfYieldPct { get; init; } = 100.0;
     public double Iip3YieldPct { get; init; } = 100.0;
+    public double Oip3YieldPct { get; init; } = 100.0;
+    public double PoutYieldPct { get; init; } = 100.0;
     public int PassCount { get; init; }
     public MetricStats Gain { get; init; } = new();
     public MetricStats Nf { get; init; } = new();
     public MetricStats Iip3 { get; init; } = new();
+    public MetricStats Oip3 { get; init; } = new();
+    public MetricStats Pout { get; init; } = new();
     public bool Iip3Available { get; init; } = true;
     public bool HasIncompleteOip3 { get; init; }
     public bool IsConfirmedLinearPassive { get; init; }
@@ -80,6 +90,8 @@ public sealed class MonteCarloResult
     public double? TargetMinGainDb { get; init; }
     public double? TargetMaxNfDb { get; init; }
     public double? TargetMinIip3Dbm { get; init; }
+    public double? TargetMinOip3Dbm { get; init; }
+    public double? TargetMinPoutDbm { get; init; }
     public List<StageSensitivity> Sensitivities { get; init; } = new();
 }
 
@@ -260,10 +272,12 @@ public static class MonteCarloEngine
         var nomEval = CascadeEngine.EvaluateChain(project, s2pMap);
         double nomG = nomEval.Summary.TotalGainDb;
         double nomNf = nomEval.Summary.TotalNfDb;
+        double nomPout = nomEval.Summary.OutputPowerDbm;
         bool iip3Available = nomEval.Summary.TotalIip3Dbm.HasValue;
         bool isConfirmedLinearPassive = CascadeEngine.IsConfirmedLinearPassiveChain(nomEval);
         bool hasIncompleteOip3 = nomEval.Summary.HasIncompleteOip3Data || (nomEval.Stages.Any(s => !s.Bypassed) && !isConfirmedLinearPassive);
         double nomIip3 = nomEval.Summary.TotalIip3Dbm ?? 0.0;
+        double nomOip3 = nomEval.Summary.TotalOip3Dbm ?? 0.0;
 
         int stageCount = project.Stages.Count;
         var bypassedFlags = new bool[stageCount];
@@ -298,7 +312,7 @@ public static class MonteCarloEngine
             }
         }
 
-        double EvalWorstCase(double gainSign, double nfSign, double oip3Sign)
+        ChainSummary EvalCornerSummary(double gainSign, double nfSign, double oip3Sign)
         {
             ResetWorkToNominal();
             for (int i = 0; i < stageCount; i++)
@@ -312,23 +326,30 @@ public static class MonteCarloEngine
                 if (nfSign != 0.0 && !st.Kind.IsPassive()) SetDeltaFromBase(workState.StageNfDeltas, st.Id, baseNfDeltas[i], nfSign * nfTol);
                 if (oip3Sign != 0.0 && baseOip3[i].HasValue) st.Oip3Dbm = baseOip3[i]!.Value + oip3Sign * oip3Tol;
             }
-            var ev = CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config);
-            return oip3Sign != 0.0 ? (ev.Summary.TotalIip3Dbm ?? nomIip3)
-                : nfSign != 0.0 ? ev.Summary.TotalNfDb
-                : ev.Summary.TotalGainDb;
+            return CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config).Summary;
         }
 
-        double wcGLow = EvalWorstCase(gainSign: -1.0, nfSign: 0.0, oip3Sign: 0.0);
-        double wcGHigh = EvalWorstCase(gainSign: +1.0, nfSign: 0.0, oip3Sign: 0.0);
-        double wcNfLow = EvalWorstCase(gainSign: +1.0, nfSign: -1.0, oip3Sign: 0.0);
-        double wcNfHigh = EvalWorstCase(gainSign: -1.0, nfSign: +1.0, oip3Sign: 0.0);
-        double wcIip3Low = EvalWorstCase(gainSign: +1.0, nfSign: 0.0, oip3Sign: -1.0);
-        double wcIip3High = EvalWorstCase(gainSign: -1.0, nfSign: 0.0, oip3Sign: +1.0);
+        var sumGLow = EvalCornerSummary(gainSign: -1.0, nfSign: 0.0, oip3Sign: 0.0);
+        var sumGHigh = EvalCornerSummary(gainSign: +1.0, nfSign: 0.0, oip3Sign: 0.0);
+        double wcGLow = sumGLow.TotalGainDb;
+        double wcGHigh = sumGHigh.TotalGainDb;
+        double wcNfLow = EvalCornerSummary(gainSign: +1.0, nfSign: -1.0, oip3Sign: 0.0).TotalNfDb;
+        double wcNfHigh = EvalCornerSummary(gainSign: -1.0, nfSign: +1.0, oip3Sign: 0.0).TotalNfDb;
+        var sumGPlusO3Minus = EvalCornerSummary(gainSign: +1.0, nfSign: 0.0, oip3Sign: -1.0);
+        var sumGMinusO3Plus = EvalCornerSummary(gainSign: -1.0, nfSign: 0.0, oip3Sign: +1.0);
+        var sumGMinusO3Minus = EvalCornerSummary(gainSign: -1.0, nfSign: 0.0, oip3Sign: -1.0);
+        var sumGPlusO3Plus = EvalCornerSummary(gainSign: +1.0, nfSign: 0.0, oip3Sign: +1.0);
+        double wcIip3Low = sumGPlusO3Minus.TotalIip3Dbm ?? nomIip3;
+        double wcIip3High = sumGMinusO3Plus.TotalIip3Dbm ?? nomIip3;
+        double wcOip3Low = Math.Min(sumGMinusO3Minus.TotalOip3Dbm ?? nomOip3, sumGPlusO3Minus.TotalOip3Dbm ?? nomOip3);
+        double wcOip3High = Math.Max(sumGPlusO3Plus.TotalOip3Dbm ?? nomOip3, sumGMinusO3Plus.TotalOip3Dbm ?? nomOip3);
+        double wcPoutLow = Math.Min(sumGLow.OutputPowerDbm, sumGHigh.OutputPowerDbm);
+        double wcPoutHigh = Math.Max(sumGLow.OutputPowerDbm, sumGHigh.OutputPowerDbm);
 
         // One-at-a-time orthogonal Tornado sensitivity (independent Gain / NF / OIP3 perturbations combined via RSS,
         // matching independent Monte Carlo variance decomposition).
         ResetWorkToNominal();
-        var rawSens = new List<(int Idx, string Name, string Pn, double GSpan, double NfSpan, double I3Span)>();
+        var rawSens = new List<(int Idx, string Name, string Pn, double GSpan, double NfSpan, double I3Span, double O3Span)>();
         for (int i = 0; i < stageCount; i++)
         {
             var s = work.Stages[i];
@@ -338,7 +359,7 @@ public static class MonteCarloEngine
             double nfTol = double.IsFinite(s.NfTolDb) ? s.NfTolDb : 0.0;
             double oip3Tol = double.IsFinite(s.Oip3TolDb) ? s.Oip3TolDb : 0.0;
 
-            double gSpan = 0.0, nfFromG = 0.0, i3FromG = 0.0;
+            double gSpan = 0.0, nfFromG = 0.0, i3FromG = 0.0, o3FromG = 0.0;
             if (gTol > 0.0)
             {
                 SetDeltaFromBase(workState.StageGainDeltas, s.Id, baseGainDeltas[i], -gTol);
@@ -349,6 +370,7 @@ public static class MonteCarloEngine
                 gSpan = Math.Abs(eHiG.TotalGainDb - eLoG.TotalGainDb);
                 nfFromG = Math.Abs(eLoG.TotalNfDb - eHiG.TotalNfDb);
                 i3FromG = Math.Abs((eHiG.TotalIip3Dbm ?? nomIip3) - (eLoG.TotalIip3Dbm ?? nomIip3));
+                o3FromG = Math.Abs((eHiG.TotalOip3Dbm ?? nomOip3) - (eLoG.TotalOip3Dbm ?? nomOip3));
             }
 
             double nfFromNf = 0.0;
@@ -362,25 +384,28 @@ public static class MonteCarloEngine
                 nfFromNf = Math.Abs(nfHi - nfLo);
             }
 
-            double i3FromOip3 = 0.0;
+            double i3FromOip3 = 0.0, o3FromOip3 = 0.0;
             if (baseOip3[i].HasValue && oip3Tol > 0.0)
             {
                 s.Oip3Dbm = baseOip3[i]!.Value - oip3Tol;
-                double i3Lo = CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config).Summary.TotalIip3Dbm ?? nomIip3;
+                var eLoO = CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config).Summary;
                 s.Oip3Dbm = baseOip3[i]!.Value + oip3Tol;
-                double i3Hi = CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config).Summary.TotalIip3Dbm ?? nomIip3;
+                var eHiO = CascadeEngine.EvaluateState(work, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: work.Config).Summary;
                 s.Oip3Dbm = baseOip3[i];
-                i3FromOip3 = Math.Abs(i3Hi - i3Lo);
+                i3FromOip3 = Math.Abs((eHiO.TotalIip3Dbm ?? nomIip3) - (eLoO.TotalIip3Dbm ?? nomIip3));
+                o3FromOip3 = Math.Abs((eHiO.TotalOip3Dbm ?? nomOip3) - (eLoO.TotalOip3Dbm ?? nomOip3));
             }
 
             double nfSpan = Math.Sqrt(nfFromG * nfFromG + nfFromNf * nfFromNf);
             double i3Span = Math.Sqrt(i3FromG * i3FromG + i3FromOip3 * i3FromOip3);
-            rawSens.Add((i + 1, s.Name, s.PartNumber, gSpan, nfSpan, i3Span));
+            double o3Span = Math.Sqrt(o3FromG * o3FromG + o3FromOip3 * o3FromOip3);
+            rawSens.Add((i + 1, s.Name, s.PartNumber, gSpan, nfSpan, i3Span, o3Span));
         }
 
         double gSqSum = Math.Max(rawSens.Sum(x => x.GSpan * x.GSpan), 1e-12);
         double nfSqSum = Math.Max(rawSens.Sum(x => x.NfSpan * x.NfSpan), 1e-12);
         double i3SqSum = Math.Max(rawSens.Sum(x => x.I3Span * x.I3Span), 1e-12);
+        double o3SqSum = Math.Max(rawSens.Sum(x => x.O3Span * x.O3Span), 1e-12);
 
         var sensitivities = rawSens.Select(x => new StageSensitivity
         {
@@ -390,24 +415,33 @@ public static class MonteCarloEngine
             GainSpanDb = x.GSpan,
             NfSpanDb = x.NfSpan,
             Iip3SpanDb = x.I3Span,
+            Oip3SpanDb = x.O3Span,
             GainSharePct = (x.GSpan * x.GSpan / gSqSum) * 100.0,
             NfSharePct = (x.NfSpan * x.NfSpan / nfSqSum) * 100.0,
-            Iip3SharePct = (x.I3Span * x.I3Span / i3SqSum) * 100.0
+            Iip3SharePct = (x.I3Span * x.I3Span / i3SqSum) * 100.0,
+            Oip3SharePct = (x.O3Span * x.O3Span / o3SqSum) * 100.0
         }).ToList();
 
         var gains = new double[iters];
         var nfs = new double[iters];
         var iip3s = new double[iters];
+        var oip3s = new double[iters];
+        var pouts = new double[iters];
         var passes = new bool[iters];
         var passGains = new bool[iters];
         var passNfs = new bool[iters];
         var passIip3s = new bool[iters];
+        var passOip3s = new bool[iters];
+        var passPouts = new bool[iters];
 
         var dist = cfg.Distribution;
         ulong seed = cfg.Seed;
+        bool isTx = project.Config.Direction == ChainDirection.Transmit;
         double? tMinG = cfg.TargetMinGainDb is double tg && double.IsFinite(tg) ? tg : null;
         double? tMaxNf = cfg.TargetMaxNfDb is double tn && double.IsFinite(tn) ? tn : null;
-        double? tMinI3 = cfg.TargetMinIip3Dbm is double ti && double.IsFinite(ti) ? ti : null;
+        double? tMinI3 = !isTx && cfg.TargetMinIip3Dbm is double ti && double.IsFinite(ti) ? ti : null;
+        double? tMinO3 = isTx && cfg.TargetMinOip3Dbm is double to3 && double.IsFinite(to3) ? to3 : null;
+        double? tMinPout = isTx && cfg.TargetMinPoutDbm is double tp && double.IsFinite(tp) ? tp : null;
 
         // Thread-local lightweight ChainProject eliminates 20,000 full project.Clone() allocations (M-3)
         Parallel.For(
@@ -432,32 +466,45 @@ public static class MonteCarloEngine
                 var r = CascadeEngine.EvaluateState(p, 0, compressionOverride: null, s2pMap: s2pMap, preResolvedConfig: p.Config);
                 double g = r.Summary.TotalGainDb;
                 double nf = r.Summary.TotalNfDb;
+                double pout = r.Summary.OutputPowerDbm;
                 double? i3Opt = r.Summary.TotalIip3Dbm;
+                double? o3Opt = r.Summary.TotalOip3Dbm;
                 double i3 = i3Opt ?? 0.0;
+                double o3 = o3Opt ?? 0.0;
                 bool okG = !tMinG.HasValue || g >= tMinG.Value - 1e-9;
                 bool okNf = !tMaxNf.HasValue || nf <= tMaxNf.Value + 1e-9;
                 bool okI3 = !tMinI3.HasValue || (!hasIncompleteOip3 && (i3Opt.HasValue
                     ? i3Opt.Value >= tMinI3.Value - 1e-9
                     : isConfirmedLinearPassive));
+                bool okO3 = !tMinO3.HasValue || (!hasIncompleteOip3 && (o3Opt.HasValue
+                    ? o3Opt.Value >= tMinO3.Value - 1e-9
+                    : isConfirmedLinearPassive));
+                bool okPout = !tMinPout.HasValue || pout >= tMinPout.Value - 1e-9;
 
                 gains[trial] = g;
                 nfs[trial] = nf;
                 iip3s[trial] = i3;
+                oip3s[trial] = o3;
+                pouts[trial] = pout;
                 passGains[trial] = okG;
                 passNfs[trial] = okNf;
                 passIip3s[trial] = okI3;
-                passes[trial] = okG && okNf && okI3;
+                passOip3s[trial] = okO3;
+                passPouts[trial] = okPout;
+                passes[trial] = okG && okNf && okI3 && okO3 && okPout;
                 return p;
             },
             _ => { });
 
-        int passCount = 0, passGCount = 0, passNfCount = 0, passI3Count = 0;
+        int passCount = 0, passGCount = 0, passNfCount = 0, passI3Count = 0, passO3Count = 0, passPoutCount = 0;
         for (int i = 0; i < iters; i++)
         {
             if (passes[i]) passCount++;
             if (passGains[i]) passGCount++;
             if (passNfs[i]) passNfCount++;
             if (passIip3s[i]) passI3Count++;
+            if (passOip3s[i]) passO3Count++;
+            if (passPouts[i]) passPoutCount++;
         }
 
         sw.Stop();
@@ -469,12 +516,18 @@ public static class MonteCarloEngine
             GainYieldPct = (passGCount / (double)iters) * 100.0,
             NfYieldPct = (passNfCount / (double)iters) * 100.0,
             Iip3YieldPct = (passI3Count / (double)iters) * 100.0,
+            Oip3YieldPct = (passO3Count / (double)iters) * 100.0,
+            PoutYieldPct = (passPoutCount / (double)iters) * 100.0,
             PassCount = passCount,
             Gain = SummarizeSamples(nomG, gains, wcGLow, wcGHigh, lsl: tMinG, usl: null),
             Nf = SummarizeSamples(nomNf, nfs, wcNfLow, wcNfHigh, lsl: null, usl: tMaxNf),
             Iip3 = iip3Available
                 ? SummarizeSamples(nomIip3, iip3s, wcIip3Low, wcIip3High, lsl: hasIncompleteOip3 ? null : tMinI3, usl: null)
                 : new MetricStats(),
+            Oip3 = iip3Available
+                ? SummarizeSamples(nomOip3, oip3s, wcOip3Low, wcOip3High, lsl: hasIncompleteOip3 ? null : tMinO3, usl: null)
+                : new MetricStats(),
+            Pout = SummarizeSamples(nomPout, pouts, wcPoutLow, wcPoutHigh, lsl: tMinPout, usl: null),
             Iip3Available = iip3Available,
             HasIncompleteOip3 = hasIncompleteOip3,
             IsConfirmedLinearPassive = isConfirmedLinearPassive,
@@ -482,6 +535,8 @@ public static class MonteCarloEngine
             TargetMinGainDb = tMinG,
             TargetMaxNfDb = tMaxNf,
             TargetMinIip3Dbm = tMinI3,
+            TargetMinOip3Dbm = tMinO3,
+            TargetMinPoutDbm = tMinPout,
             Sensitivities = sensitivities
         };
     }

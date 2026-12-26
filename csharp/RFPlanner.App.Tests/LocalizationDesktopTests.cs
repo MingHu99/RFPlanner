@@ -474,11 +474,11 @@ internal static class LocalizationDesktopTests
                     assert(kpiTexts.All(t => !cjkRx.IsMatch(t)),
                         $"CascadeView TopKpiRibbon leaked CJK in EN: {string.Join(" | ", kpiTexts)}");
 
-                    // Cycle all 7 views across Light & Dark themes and 100%/125%/150% DPI-equivalent DIP sizes (1440x900, 1280x720, 1024x640)
+                    // Cycle all 8 views across Light & Dark themes and 100%/125%/150% DPI-equivalent DIP sizes (1440x900, 1280x720, 1024x640)
                     var allNavs = new[]
                     {
                         NavSection.Cascade, NavSection.FreqPlan, NavSection.Plots,
-                        NavSection.SParam, NavSection.PhaseNoise, NavSection.MonteCarlo, NavSection.Diagram
+                        NavSection.SParam, NavSection.PhaseNoise, NavSection.MonteCarlo, NavSection.Diagram, NavSection.RfTools
                     };
                     foreach (var theme in new[] { AppThemeMode.Light, AppThemeMode.Dark })
                     {

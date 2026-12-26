@@ -732,10 +732,16 @@ public partial class StageEditorDialog
             if (hi <= lo) hi = lo + 100.0;
             double bw = hi - lo;
             double mid = 0.5 * (lo + hi);
-            ch.StopbandBands.Add(new FilterStopbandSpec { FreqStartMhz = Math.Round(lo, 1), FreqStopMhz = Math.Round(hi, 1), RejectionDb = baseRej });
-            ch.StopbandBands.Add(new FilterStopbandSpec { FreqStartMhz = Math.Round(mid - bw * 0.25, 1), FreqStopMhz = Math.Round(mid + bw * 0.25, 1), RejectionDb = Math.Min(baseRej + 10.0, 110.0) });
-            if (!ch.BsfPassLowMhz.HasValue && lo > bw * 0.6) ch.BsfPassLowMhz = Math.Round(lo - bw * 0.5, 1);
-            if (!ch.BsfPassHighMhz.HasValue) ch.BsfPassHighMhz = Math.Round(hi + bw * 0.5, 1);
+            int dec = bw < 2.0 ? 4 : 1;
+            double sbLo = Math.Round(lo, dec), sbHi = Math.Round(hi, dec);
+            if (sbHi <= sbLo) { sbLo = lo; sbHi = hi; }
+            ch.StopbandBands.Add(new FilterStopbandSpec { FreqStartMhz = sbLo, FreqStopMhz = sbHi, RejectionDb = baseRej });
+            double inLo = Math.Round(mid - bw * 0.25, dec), inHi = Math.Round(mid + bw * 0.25, dec);
+            if (inHi <= inLo) { inLo = mid - bw * 0.25; inHi = mid + bw * 0.25; }
+            if (inHi > inLo)
+                ch.StopbandBands.Add(new FilterStopbandSpec { FreqStartMhz = inLo, FreqStopMhz = inHi, RejectionDb = Math.Min(baseRej + 10.0, 110.0) });
+            if (!ch.BsfPassLowMhz.HasValue && lo > bw * 0.6) ch.BsfPassLowMhz = Math.Round(lo - bw * 0.5, dec);
+            if (!ch.BsfPassHighMhz.HasValue) ch.BsfPassHighMhz = Math.Round(hi + bw * 0.5, dec);
         }
         else
         {

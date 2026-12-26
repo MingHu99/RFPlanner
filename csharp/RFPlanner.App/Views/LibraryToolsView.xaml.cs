@@ -33,10 +33,7 @@ public partial class LibraryToolsView : UserControl
     ];
 
     private readonly AppController _app;
-    private bool _showTools;
     private bool _ready;
-    private bool _calcSyncing;
-    private double _powerZ0 = 50.0;
 
     // Query filter state (SQLite-backed)
     private readonly LibraryQuery _query = new();
@@ -147,14 +144,6 @@ public partial class LibraryToolsView : UserControl
         _ready = true;
         UpdateSearchPlaceholder();
         if (initialRefresh) Refresh();
-        SyncPowerFromDbm(30.0, null);
-        SyncMatchFromVswr(1.5, null);
-        UpdateFsplFromFreqDist(10.0, 10.0, null);
-        UpdateNoiseCalc();
-        UpdateAttCalc();
-        UpdateIm3Calc();
-        UpdateFriisCalc();
-        UpdateWaveSkinCalc();
     }
 
     private void InitLibraryTable()
@@ -359,33 +348,22 @@ public partial class LibraryToolsView : UserControl
             _lastChipsSig = "";
             _drawerLoadedEntryId = null;
             _queryDirty = true;
-            RefreshAllCalculators();
         }
-        var activeStyle = (Style)FindResource("SegmentedBtnActive");
-        var normalStyle = (Style)FindResource("SegmentedBtn");
-        var libStyle = !_showTools ? activeStyle : normalStyle;
-        var toolsStyle = _showTools ? activeStyle : normalStyle;
-        if (!ReferenceEquals(TabLibBtn.Style, libStyle)) TabLibBtn.Style = libStyle;
-        if (!ReferenceEquals(TabToolsBtn.Style, toolsStyle)) TabToolsBtn.Style = toolsStyle;
-
-        LibraryPanel.Visibility = !_showTools ? Visibility.Visible : Visibility.Collapsed;
-        ToolsPanel.Visibility = _showTools ? Visibility.Visible : Visibility.Collapsed;
-        LibRightToolbar.Visibility = !_showTools ? Visibility.Visible : Visibility.Collapsed;
-        ActiveChipsBar.Visibility = (!_showTools && ActiveChipsPanel.Children.Count > 0)
+        ActiveChipsBar.Visibility = ActiveChipsPanel.Children.Count > 0
             ? Visibility.Visible
             : Visibility.Collapsed;
         UpdateResponsiveLayout();
 
-        if (!_showTools && (_queryDirty || _lastSyncedRev != _app.Library.Revision))
+        if (_queryDirty || _lastSyncedRev != _app.Library.Revision)
             ExecuteLibraryQuery();
-        else if (!_showTools && _drawerOpen)
+        else if (_drawerOpen)
             UpdateSelectedBarAndDrawer();
     }
 
     private void ApplyQueryAndRefresh()
     {
         _queryDirty = true;
-        if (_ready && !_showTools)
+        if (_ready)
             ExecuteLibraryQuery();
     }
 
@@ -626,7 +604,7 @@ public partial class LibraryToolsView : UserControl
             }
         }
 
-        ActiveChipsBar.Visibility = (!_showTools && specs.Count > 0)
+        ActiveChipsBar.Visibility = specs.Count > 0
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -804,10 +782,8 @@ public partial class LibraryToolsView : UserControl
     }
 
     // =========================================================================
-    // Tab Switching & Library Management Actions (Pure Catalog Management)
+    // Library Management Actions (Pure Catalog Management)
     // =========================================================================
-    private void TabLib_Click(object s, RoutedEventArgs e) { if (_showTools) { _showTools = false; Refresh(); } }
-    private void TabTools_Click(object s, RoutedEventArgs e) { if (!_showTools) { _showTools = true; Refresh(); } }
     private void LibSearch_Changed(object s, TextChangedEventArgs e)
     {
         UpdateSearchPlaceholder();

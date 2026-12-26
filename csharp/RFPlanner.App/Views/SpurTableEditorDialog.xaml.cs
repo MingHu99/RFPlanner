@@ -25,19 +25,23 @@ public partial class SpurTableEditorDialog : Window
     ];
 
     private readonly MixerSpurTable _draft;
+    private readonly bool _isUpConvert;
     private int _maxOrder = 7;
     private bool _syncing = true;
 
     public MixerSpurTable ResultTable => _draft;
 
-    public SpurTableEditorDialog(string mixerLabel, MixerSpurTable initial, int initialMaxOrder = 7)
+    public SpurTableEditorDialog(string mixerLabel, MixerSpurTable initial, int initialMaxOrder = 7, bool isUpConvert = false)
     {
         _draft = initial.Clone();
+        _isUpConvert = isUpConvert;
         _maxOrder = Math.Clamp(initialMaxOrder, 5, SpurMatrixControl.MaxSupportedOrder);
         InitializeComponent();
         MicaBackdropHelper.ApplyModernDialogChrome(this);
 
         TitleText.Text = string.IsNullOrWhiteSpace(mixerLabel) ? Pick("混频器", "Mixer") : mixerLabel;
+        if (RefInLbl != null)
+            RefInLbl.Text = _isUpConvert ? Pick("标定 IF (dBm)", "Ref IF (dBm)") : Pick("标定 RF (dBm)", "Ref RF (dBm)");
         PresetCombo.ItemsSource = PresetOrder.Select(p => p.DisplayName()).ToList();
 
         SpurMatrix.CellCommitted += (m, n, normalizedDbc) =>
@@ -99,10 +103,11 @@ public partial class SpurTableEditorDialog : Window
             OkBtn.IsEnabled = !rfInv && !loInv;
 
         if (RefNoticeBorder == null || RefNoticeText == null) return;
+        string inSym = _isUpConvert ? "IF" : "RF";
         if (rfInv || loInv)
         {
             var invNames = new List<string>(2);
-            if (rfInv) invNames.Add(Pick("标定 RF", "Ref RF"));
+            if (rfInv) invNames.Add(Pick($"标定 {inSym}", $"Ref {inSym}"));
             if (loInv) invNames.Add(Pick("标定 LO", "Ref LO"));
             RefNoticeText.Text = Pick($"{string.Join("、", invNames)} 请输入有效数字", $"Enter a finite number for {string.Join(" & ", invNames)}.");
             RefNoticeBorder.SetResourceReference(Border.BackgroundProperty, "DangerSoftBrush");
@@ -113,7 +118,7 @@ public partial class SpurTableEditorDialog : Window
         else if (rfClamp || loClamp)
         {
             var clampParts = new List<string>(2);
-            if (rfClamp) clampParts.Add(Pick($"标定 RF 已按 -60 ~ +20 dBm 限幅为 {_draft.RefRfPinDbm:0.##} dBm", $"Ref RF clamped to {_draft.RefRfPinDbm:0.##} dBm (-60 to +20 dBm)"));
+            if (rfClamp) clampParts.Add(Pick($"标定 {inSym} 已按 -60 ~ +20 dBm 限幅为 {_draft.RefRfPinDbm:0.##} dBm", $"Ref {inSym} clamped to {_draft.RefRfPinDbm:0.##} dBm (-60 to +20 dBm)"));
             if (loClamp) clampParts.Add(Pick($"标定 LO 已按 -10 ~ +30 dBm 限幅为 {_draft.RefLoDriveDbm:0.##} dBm", $"Ref LO clamped to {_draft.RefLoDriveDbm:0.##} dBm (-10 to +30 dBm)"));
             RefNoticeText.Text = string.Join(Pick("；", "; "), clampParts);
             RefNoticeBorder.SetResourceReference(Border.BackgroundProperty, "WarningSoftBrush");
@@ -148,7 +153,7 @@ public partial class SpurTableEditorDialog : Window
     }
 
     private void BindMatrix(bool force = false) =>
-        SpurMatrix.Bind(_draft, _maxOrder, _draft.RefRfPinDbm, _draft.RefLoDriveDbm, editBaseline: true, forceRefresh: force);
+        SpurMatrix.Bind(_draft, _maxOrder, _draft.RefRfPinDbm, _draft.RefLoDriveDbm, editBaseline: true, forceRefresh: force, isUpConvert: _isUpConvert);
 
     private void OrderCombo_Changed(object sender, SelectionChangedEventArgs e)
     {
@@ -207,7 +212,7 @@ public partial class SpurTableEditorDialog : Window
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
         UiHelpers.CommitFocusedUiEdits(this);
-        if (RefRfBox.Tag != null || RefLoBox.Tag != null) return;
+        if (Equals(RefRfBox.Tag, "Invalid") || Equals(RefLoBox.Tag, "Invalid")) return;
         SpurMatrix.CommitPendingEdit();
         CaptureRefInputsToDraft();
 

@@ -28,7 +28,7 @@
         <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,10">
             <DockPanel VerticalAlignment="Center">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{loc:Tr LibEd.FltOrder}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                    <TextBlock Text="{loc:Tr SpurEd.Order}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
                     <ComboBox x:Name="OrderCombo" Width="70" Margin="0,0,8,0" SelectionChanged="OrderCombo_Changed">
                         <ComboBoxItem Content="5×5" />
                         <ComboBoxItem Content="7×7" />
@@ -58,7 +58,7 @@
                     <ComboBox x:Name="PresetCombo" SelectionChanged="PresetCombo_Changed" />
                 </StackPanel>
                 <StackPanel Grid.Column="2">
-                    <TextBlock Text="{loc:Tr SpurEd.RefRf}" Style="{StaticResource FieldLabel}" />
+                    <TextBlock x:Name="RefInLbl" Text="{loc:Tr SpurEd.RefRf}" Style="{StaticResource FieldLabel}" />
                     <TextBox x:Name="RefRfBox" IsUndoEnabled="False" TextChanged="RefBox_TextChanged" ToolTip="{loc:Tr SpurEd.RefRfTip}" />
                 </StackPanel>
                 <StackPanel Grid.Column="4">

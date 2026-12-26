@@ -277,16 +277,21 @@ public enum MixerMode
 {
     HighSideDown,
     LowSideDown,
-    UpConvert
+    UpConvert,
+    UpConvertDiff
 }
 
 public static class MixerModeExtensions
 {
+    public static bool IsUpConversion(this MixerMode mode) =>
+        mode is MixerMode.UpConvert or MixerMode.UpConvertDiff;
+
     public static string Label(this MixerMode mode) => mode switch
     {
         MixerMode.HighSideDown => Loc.Get("MixerMode.HighSideDown"),
         MixerMode.LowSideDown => Loc.Get("MixerMode.LowSideDown"),
         MixerMode.UpConvert => Loc.Get("MixerMode.UpConvert"),
+        MixerMode.UpConvertDiff => Loc.Get("MixerMode.UpConvertDiff"),
         _ => mode.ToString()
     };
 }

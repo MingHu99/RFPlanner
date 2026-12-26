@@ -21,8 +21,8 @@
 
 ## 核心功能模块
 
-### 1. 多级变频规划与杂散分析工作台
-- 垂直多级混频架构表（`Mix 1 → Mix 2 → ... → Mix N`），自动级联前级输出至后级输入，支持高本振 / 低本振 / 上变频模式、一键高低本振对比切换、LO 跟踪与定频反算。
+### 1. 多级变频规划与杂散分析工作台（接收 RX & 发射 TX）
+- 垂直多级混频架构表（`Mix 1 → Mix 2 → ... → Mix N`），完整支持 **接收下变频（`RF → IF`）** 与 **发射上变频（`IF → RF`）** 双向规划，自动级联前级输出至后级输入，支持高本振 / 低本振 / 上变频模式、一键高低本振对比切换、连续滚降滤波器镜像抑制与 LO 跟踪。
 - 可编辑 `5×5` / `7×7` / `9×9` 器件手册 `m×n` 杂散抑制表与内置模型预设，计入高阶 RF 输入功率标度与本振驱动修正。
 - 左侧图表与右侧明细并排联动：支持 **输出频谱**、**`m×n` 杂散轨迹（Spur Chart）**、**WhatIF 洁净中频窗扫描**、**多级频率分布总览** 以及 **多级级联镜像与直通评估**。
 
@@ -56,12 +56,14 @@
 
 ![RFPlanner 详细工程原理框图](docs/screenshots/en-diagram-light.png)
 
-### 6. 离线 SQLite 器件库与射频计算工具箱
-- 侧滑抽屉式离线 SQLite 器件库，支持 `.s2p` / PDF 附件保险库、CSV 与 JSON 导入、`.rfplib.zip` 共享包导入导出；内置 8 项离线射频工程换算工具（功率/电压、VSWR/回波/失配、Friis 噪声/噪温、热噪/MDS、自由空间损耗、衰减网络、波长/趋肤深度、三阶交调/OIP3）。
+### 6. 离线 SQLite 器件库与侧栏射频工具（微带线阻抗 + 换算器）
+- 侧滑抽屉式离线 SQLite 器件库，支持 `.s2p` / PDF 附件保险库、CSV 与 JSON 导入、`.rfplib.zip` 共享包导入导出。
+- 独立侧栏 **射频工具** 模块：集成双向 **传输线阻抗计算器**（微带线 Microstrip / 带状线 Stripline / 接地共面波导 CPWG 阻抗正算与目标 $Z_0$ 线宽反算、有效介电常数、导体/介质损耗、导波波长与实时截面图），并整合 8 项离线射频工程换算工具（功率/电压、VSWR/回波/失配、Friis 噪声/噪温、热噪/MDS、自由空间损耗、衰减网络、波长/趋肤深度、三阶交调/OIP3）。
 
-### 7. 原生中英双语与明暗双主题
+### 7. 原生中英双语、明暗双主题与安全检查更新
 - **简体中文 / English 实时切换**：首次启动默认跟随 Windows 系统语言，也可在 **文件 → 语言 / Language** 菜单随时免重启切换（跟随系统 / 简体中文 / English）。
 - **Apple Precision Daylight 明色 + Linear Dark Precision 深色**双主题，所有文本对比度均通过自动化 WCAG AA 静态门禁检查。
+- **内置 GitHub Releases 检查更新**：支持启动静默检测与 **文件 → 检查更新…**，具备无 API 限流网页通道自动回退、`SHA256SUMS.txt` 完整性校验与一键启动升级安装。
 
 ---
 
@@ -93,10 +95,10 @@ GitHub Releases 将提供两种离线发行包：
 # 1. 编译 Release 版本
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. 运行核心射频物理、存储与导出回归测试（189 项）
+# 2. 运行核心射频物理、存储与导出回归测试（194 项）
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. 运行 WPF 桌面端交互、布局与双语测试（146 项）
+# 3. 运行 WPF 桌面端交互、布局与双语测试（148 项）
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. 运行 7 项界面、WCAG AA 对比度与代码质量静态门禁
@@ -110,10 +112,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### 本地离线打包（安装版 + 便携版）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.0.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.1.0
 ```
 
-打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.0.0_win-x64.exe`、`RFPlanner_Portable_v1.0.0_win-x64.zip` 与 `SHA256SUMS.txt`。
+打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.1.0_win-x64.exe`、`RFPlanner_Portable_v1.1.0_win-x64.zip` 与 `SHA256SUMS.txt`。
 
 ---
 

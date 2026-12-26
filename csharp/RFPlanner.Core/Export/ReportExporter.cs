@@ -75,8 +75,9 @@ public static class ReportExporter
             if (res == null) continue;
             string vendor = string.IsNullOrWhiteSpace(st.Vendor) ? Pick("未标注", "Unspecified") : st.Vendor.Trim();
             string part = string.IsNullOrWhiteSpace(st.PartNumber) ? st.Name.Trim() : st.PartNumber.Trim();
-            double dcKey = Math.Round(Math.Max(st.DcVoltageV, 0.0) * Math.Max(st.DcCurrentMa, 0.0) * 1e-3, 6);
-            double costKey = Math.Round(Math.Max(st.UnitCost, 0.0), 6);
+            static double SanPos(double v) => double.IsFinite(v) ? Math.Max(v, 0.0) : 0.0;
+            double dcKey = Math.Round(SanPos(st.DcVoltageV) * SanPos(st.DcCurrentMa) * 1e-3, 6);
+            double costKey = Math.Round(SanPos(st.UnitCost), 6);
             var key = (vendor.ToUpperInvariant(), part.ToUpperInvariant(), st.Kind, dcKey, costKey);
             if (!map.TryGetValue(key, out var entry))
             {
@@ -95,7 +96,7 @@ public static class ReportExporter
             var items = entry.Items;
             var first = items[0].Stage;
             string refs = string.Join(", ", items.Select(x => $"S{x.Idx}"));
-            double totalRatedDc = items.Sum(x => Math.Max(x.Stage.DcVoltageV, 0.0) * Math.Max(x.Stage.DcCurrentMa, 0.0) * 1e-3);
+            double totalRatedDc = items.Sum(x => (double.IsFinite(x.Stage.DcVoltageV) ? Math.Max(x.Stage.DcVoltageV, 0.0) : 0.0) * (double.IsFinite(x.Stage.DcCurrentMa) ? Math.Max(x.Stage.DcCurrentMa, 0.0) : 0.0) * 1e-3);
             double unitDc = totalRatedDc / items.Count;
             double totalDc = items.Sum(x => x.Res.DcPowerW);
             double totalCost = items.Sum(x => x.Res.UnitCost);
@@ -132,7 +133,8 @@ public static class ReportExporter
         IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null,
         MonteCarloConfig? mcConfig = null,
         IReadOnlyList<PhaseNoiseConfig>? pnProfiles = null,
-        int? spurMaxOrderOverride = null)
+        int? spurMaxOrderOverride = null,
+        MonteCarloResult? precomputedMc = null)
     {
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -144,7 +146,7 @@ public static class ReportExporter
         string detailedSvg = DiagramExporter.RenderDetailedDiagramSvg(project, eval, idPrefix: "det-");
 
         // Unified single-source snapshot shared with Word/Excel exporters
-        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true);
+        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true, precomputedMc: precomputedMc);
         var spSegments = snap.SParamSegments;
         double worstVswr = snap.WorstVswr;
         var specChecks = snap.SpecChecks;
@@ -200,16 +202,17 @@ public static class ReportExporter
             string col11 = isTx
                 ? (s.PaePct.HasValue ? string.Format(Inv, "{0:F1}%", s.PaePct.Value) : "—")
                 : string.Format(Inv, "{0:F1}", s.SensitivityDbm);
-            string stateIip3 = s.HasIncompleteOip3Data
-                ? (s.TotalIip3Dbm.HasValue ? Pick($"{FmtOpt(s.TotalIip3Dbm)} (缺 OIP3)", $"{FmtOpt(s.TotalIip3Dbm)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
-                : FmtOpt(s.TotalIip3Dbm);
+            double? stateIp3Val = isTx ? s.TotalOip3Dbm : s.TotalIip3Dbm;
+            string stateIp3 = s.HasIncompleteOip3Data
+                ? (stateIp3Val.HasValue ? Pick($"{FmtOpt(stateIp3Val)} (缺 OIP3)", $"{FmtOpt(stateIp3Val)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
+                : FmtOpt(stateIp3Val);
             string stateOp1 = s.HasIncompleteOp1dbData
                 ? (s.TotalOp1dbDbm.HasValue ? Pick($"{FmtOpt(s.TotalOp1dbDbm)} (缺 OP1dB)", $"{FmtOpt(s.TotalOp1dbDbm)} (no OP1dB)") : Pick("未知 (缺 OP1dB)", "N/A (no OP1dB)"))
                 : FmtOpt(s.TotalOp1dbDbm);
             stateRows.AppendFormat(Inv,
                 "<tr><td>{0}</td><td>{1:+0.0;-0.0;0.0}</td><td>{2}</td><td>{3:0.######} MHz</td><td>{4:F0}°C</td><td><b>{5:+0.00;-0.00;0.00}</b></td><td><b>{6:F2}</b></td><td>{7}</td><td>{8}</td><td>{9:+0.0;-0.0;0.0}</td><td>{10}</td><td>{11:F2} W</td><td>{12}</td></tr>\n",
-                HtmlEsc(s.ActiveStateName), s.EffectivePinDbm, FmtFreq(s.EffectiveFreqMhz), s.EffectiveBandwidthMhz,
-                s.EffectiveTempK - 273.15, s.TotalGainDb, s.TotalNfDb, HtmlEsc(stateIip3), HtmlEsc(stateOp1),
+                HtmlEsc(s.ActiveStateName), s.EffectivePinDbm, FmtFreq(isTx ? s.FinalFreqMhz : s.EffectiveFreqMhz), s.EffectiveBandwidthMhz,
+                s.EffectiveTempK - 273.15, s.TotalGainDb, s.TotalNfDb, HtmlEsc(stateIp3), HtmlEsc(stateOp1),
                 s.OutputPowerDbm, col11, s.TotalDcPowerW, s.WarningCount > 0 ? Pick($"{s.WarningCount} 项", $"{s.WarningCount}") : Pick("正常", "OK"));
         }
 
@@ -236,6 +239,7 @@ public static class ReportExporter
             var spCfg = secItem.Config;
             var sp = secItem.Result;
             var st = secItem.Stage;
+            bool isUp = spCfg.Mode.IsUpConversion();
             var spRows = new StringBuilder();
             foreach (var item in sp.InBandSpurs.Take(10))
             {
@@ -244,19 +248,20 @@ public static class ReportExporter
                     HtmlEsc(item.Formula), HtmlEsc(item.Category), item.SpurMinMhz, item.SpurMaxMhz, item.LevelDbc, item.LevelDbm);
             }
             if (spRows.Length == 0)
-                spRows.Append($"<tr><td colspan=\"5\" style=\"text-align:center\">{Pick("当前中频通带内未检出超过门限的交调杂散", "No in-band intermodulation spurs detected above threshold")}</td></tr>");
+                spRows.Append($"<tr><td colspan=\"5\" style=\"text-align:center\">{(isUp ? Pick("当前输出射频通带内未检出超过门限的交调杂散", "No in-band intermodulation spurs detected in RF output passband") : Pick("当前中频通带内未检出超过门限的交调杂散", "No in-band intermodulation spurs detected above threshold"))}</td></tr>");
 
             var cleanWins = sp.CleanWindows.Take(3).ToList();
             string winHint = cleanWins.Count > 0
-                ? Pick("推荐干净中频窗口：", "Recommended clean IF windows: ") + string.Join(" | ", cleanWins.Select(w =>
+                ? (isUp ? Pick("推荐干净输出 RF 窗口：", "Recommended clean RF output windows: ") : Pick("推荐干净中频窗口：", "Recommended clean IF windows: ")) + string.Join(" | ", cleanWins.Select(w =>
                     Pick(string.Format(Inv, "{0:F0}~{1:F0} MHz（无低阶杂散）", w.IfStartMhz, w.IfStopMhz),
                          string.Format(Inv, "{0:F0}~{1:F0} MHz (spur-free)", w.IfStartMhz, w.IfStopMhz))))
                 : Pick("当前搜索范围内无完全无杂散窗口", "No completely spur-free window in search span");
 
+            string bandLbl = isUp ? Pick("输出射频通带：", "RF Output Passband: ") : Pick("中频通带：", "IF Passband: ");
             spurSb.AppendFormat(Inv,
                 Pick("""
                 <h3>S{0} · {1} ({2}) — 本振 {3} · {4}</h3>
-                <p class="meta">中频通带：{5:0.######} ~ {6:0.######} MHz ｜ 镜像频段：{7:0.######} ~ {8:0.######} MHz ｜ {9}</p>
+                <p class="meta">{11}{5:0.######} ~ {6:0.######} MHz ｜ 镜像频段：{7:0.######} ~ {8:0.######} MHz ｜ {9}</p>
                 <table>
                   <thead><tr><th>杂散阶数</th><th>类型</th><th>落入频段</th><th>抑制比</th><th>估算电平</th></tr></thead>
                   <tbody>{10}</tbody>
@@ -264,7 +269,7 @@ public static class ReportExporter
                 """,
                 """
                 <h3>S{0} · {1} ({2}) — LO {3} · {4}</h3>
-                <p class="meta">IF Passband: {5:0.######} ~ {6:0.######} MHz | Image Band: {7:0.######} ~ {8:0.######} MHz | {9}</p>
+                <p class="meta">{11}{5:0.######} ~ {6:0.######} MHz | Image Band: {7:0.######} ~ {8:0.######} MHz | {9}</p>
                 <table>
                   <thead><tr><th>Spur Formula</th><th>Category</th><th>Band</th><th>Level (dBc)</th><th>Est. Power</th></tr></thead>
                   <tbody>{10}</tbody>
@@ -272,21 +277,26 @@ public static class ReportExporter
                 """),
                 mxIdx + 1, HtmlEsc(st.Name), HtmlEsc(st.PartNumber), FmtFreq(spCfg.LoFreqMhz),
                 st.Mixer!.Mode.Label(), sp.IfLowMhz, sp.IfHighMhz, sp.ImageLowMhz, sp.ImageHighMhz,
-                HtmlEsc(winHint), spRows);
+                HtmlEsc(winHint), spRows, bandLbl);
         }
 
-        // 6. Phase Noise & Reciprocal Mixing Summary
+        // 6. Phase Noise & Reciprocal Mixing / TX OOB Emission Summary
         var pnSb = new StringBuilder();
         if (snap.PhaseNoiseRows.Count > 0)
         {
+            bool isTxPn = sum.Direction == ChainDirection.Transmit;
             var pnRows = new StringBuilder();
             foreach (var x in snap.PhaseNoiseRows)
             {
                 var pr = x.Result;
                 pnRows.AppendFormat(Inv,
-                    "<tr><td>{0}</td><td>{1}</td><td><b>{2:F3}°</b></td><td>{3:F1} fs</td><td>{4:F2} dBc</td><td>{5:F1} dBm</td><td><b>{6:F2} dB</b></td></tr>\n",
+                    isTxPn
+                        ? "<tr><td>{0}</td><td>{1}</td><td><b>{2:F3}°</b></td><td>{3:F1} fs</td><td>{4:F2} dBc</td><td>{5:F1} dBm/Hz</td><td><b>{6:F1} dBm/Hz</b></td></tr>\n"
+                        : "<tr><td>{0}</td><td>{1}</td><td><b>{2:F3}°</b></td><td>{3:F1} fs</td><td>{4:F2} dBc</td><td>{5:F1} dBm</td><td><b>{6:F2} dB</b></td></tr>\n",
                     HtmlEsc(x.Label), FmtFreq(x.Config.CarrierFreqMhz), pr.RmsPhaseDeg, pr.RmsJitterFs,
-                    pr.IntegratedDbc, pr.ReciprocalNoiseDbm, pr.DesensitizationDb);
+                    pr.IntegratedDbc,
+                    isTxPn ? pr.TxOutOfBandPhaseNoiseDbmHz : pr.ReciprocalNoiseDbm,
+                    isTxPn ? pr.TxTotalOutOfBandNoiseDbmHz : pr.DesensitizationDb);
             }
             if (snap.CombinedPhaseNoise is { } comb)
             {
@@ -294,19 +304,24 @@ public static class ReportExporter
                     ? Pick("双本振合成 (LO1 + LO2 RSS)", "Dual-LO Combined (LO1 + LO2 RSS)")
                     : Pick($"多本振合成 ({snap.PhaseNoiseRows.Count} 路 LO RSS)", $"Multi-LO Combined ({snap.PhaseNoiseRows.Count}-LO RSS)");
                 pnRows.AppendFormat(Inv,
-                    "<tr class=\"total-row\"><td>{0}</td><td>—</td><td><b>{1:F3}°</b></td><td>{2:F1} fs</td><td>{3:F2} dBc</td><td>{4:F1} dBm</td><td><b>{5:F2} dB</b></td></tr>\n",
+                    isTxPn
+                        ? "<tr class=\"total-row\"><td>{0}</td><td>—</td><td><b>{1:F3}°</b></td><td>{2:F1} fs</td><td>{3:F2} dBc</td><td>{4:F1} dBm/Hz</td><td><b>{5:F1} dBm/Hz</b></td></tr>\n"
+                        : "<tr class=\"total-row\"><td>{0}</td><td>—</td><td><b>{1:F3}°</b></td><td>{2:F1} fs</td><td>{3:F2} dBc</td><td>{4:F1} dBm</td><td><b>{5:F2} dB</b></td></tr>\n",
                     HtmlEsc(combLabel), comb.RmsPhaseDeg, comb.RmsJitterFs, comb.IntegratedDbc,
-                    comb.ReciprocalNoiseDbm, comb.DesensitizationDb);
+                    isTxPn ? comb.TxOutOfBandPhaseNoiseDbmHz : comb.ReciprocalNoiseDbm,
+                    isTxPn ? comb.TxTotalOutOfBandNoiseDbmHz : comb.DesensitizationDb);
             }
+            string col6 = isTxPn ? Pick("带外相噪辐射", "OOB PN Emission") : Pick("倒易混频噪底", "Recip. Noise");
+            string col7 = isTxPn ? Pick("合成带外噪密", "Total OOB Noise") : Pick("灵敏度恶化", "Desense");
             pnSb.Append(Pick($"""
                 <table>
-                  <thead><tr><th>本振源</th><th>本振频率</th><th>RMS 相位抖动</th><th>时间抖动</th><th>积分相噪</th><th>倒易混频噪底</th><th>灵敏度恶化</th></tr></thead>
+                  <thead><tr><th>本振源</th><th>本振频率</th><th>RMS 相位抖动</th><th>时间抖动</th><th>积分相噪</th><th>{col6}</th><th>{col7}</th></tr></thead>
                   <tbody>{pnRows}</tbody>
                 </table>
                 """,
                 $"""
                 <table>
-                  <thead><tr><th>LO Source</th><th>LO Freq</th><th>RMS Phase</th><th>RMS Jitter</th><th>Int. PN</th><th>Recip. Noise</th><th>Desense</th></tr></thead>
+                  <thead><tr><th>LO Source</th><th>LO Freq</th><th>RMS Phase</th><th>RMS Jitter</th><th>Int. PN</th><th>{col6}</th><th>{col7}</th></tr></thead>
                   <tbody>{pnRows}</tbody>
                 </table>
                 """));
@@ -314,30 +329,40 @@ public static class ReportExporter
 
         // 7. Monte Carlo using actual project/user config
         var mc = snap.MonteCarlo!;
+        bool mcTx = sum.Direction == ChainDirection.Transmit;
+        string mcIp3Name = mcTx ? "OIP3" : "IIP3";
+        var mcIp3Stats = mcTx ? mc.Oip3 : mc.Iip3;
 
         var tornadoRows = new StringBuilder();
-        foreach (var sens in mc.Sensitivities.OrderByDescending(x => x.NfSharePct + x.Iip3SharePct + x.GainSharePct).Take(8))
+        foreach (var sens in mc.Sensitivities.OrderByDescending(x => x.NfSharePct + (mcTx ? x.Oip3SharePct : x.Iip3SharePct) + x.GainSharePct).Take(8))
         {
+            double ip3Share = mcTx ? sens.Oip3SharePct : sens.Iip3SharePct;
+            double ip3HalfSpan = (mcTx ? sens.Oip3SpanDb : sens.Iip3SpanDb) * 0.5;
             tornadoRows.AppendFormat(Inv,
                 "<tr><td>S{0}</td><td>{1}</td><td>{2}</td><td>{3:F1}% (±{4:F2} dB)</td><td><b>{5:F1}%</b> (±{6:F2} dB)</td><td><b>{7:F1}%</b> (±{8:F2} dB)</td></tr>\n",
                 sens.StageIndex, HtmlEsc(sens.StageName), HtmlEsc(sens.PartNumber),
                 sens.GainSharePct, sens.GainSpanDb * 0.5,
                 sens.NfSharePct, sens.NfSpanDb * 0.5,
-                sens.Iip3SharePct, sens.Iip3SpanDb * 0.5);
+                ip3Share, ip3HalfSpan);
         }
 
         string iip3McLabel = mc.HasIncompleteOip3
-            ? Pick("系统 IIP3 (dBm，缺 OIP3 局部参考)", "System IIP3 (dBm, partial - missing OIP3)")
-            : Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)");
+            ? Pick($"系统 {mcIp3Name} (dBm，缺 OIP3 局部参考)", $"System {mcIp3Name} (dBm, partial - missing OIP3)")
+            : Pick($"系统 {mcIp3Name} (dBm)", $"System {mcIp3Name} (dBm)");
         string iip3McRow = mc.Iip3Available
             ? string.Format(Inv,
                 "<tr><td>" + iip3McLabel + "</td><td>{0:+0.00;-0.00;0.00}</td><td>{1:+0.00;-0.00;0.00}</td><td>{2:F2}</td><td>{3:+0.00;-0.00;0.00} ~ {4:+0.00;-0.00;0.00}</td><td>{5:+0.00;-0.00;0.00} ~ {6:+0.00;-0.00;0.00}</td></tr>",
-                mc.Iip3.Nominal, mc.Iip3.Mean, mc.Iip3.StdDev, mc.Iip3.P5, mc.Iip3.P95, mc.Iip3.WorstCaseLow, mc.Iip3.WorstCaseHigh)
+                mcIp3Stats.Nominal, mcIp3Stats.Mean, mcIp3Stats.StdDev, mcIp3Stats.P5, mcIp3Stats.P95, mcIp3Stats.WorstCaseLow, mcIp3Stats.WorstCaseHigh)
             : (eval.Stages.Count == 0
-                ? $"<tr><td>{Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick("空链路（无器件，不适用 IIP3 统计）", "Empty chain (IIP3 statistics N/A)")}</td></tr>"
+                ? $"<tr><td>{Pick($"系统 {mcIp3Name} (dBm)", $"System {mcIp3Name} (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick($"空链路（无器件，不适用 {mcIp3Name} 统计）", $"Empty chain ({mcIp3Name} statistics N/A)")}</td></tr>"
                 : snap.IsConfirmedLinearPassive
-                    ? $"<tr><td>{Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick("当前为纯无源/直通理想线性链路（不适用 IIP3 统计）", "Linear passive/thru chain (IIP3 statistics N/A)")}</td></tr>"
-                    : $"<tr><td>{Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick("链路含未填 OIP3 的有源/非线性器件（无法统计 IIP3 分布）", "Active/nonlinear stage missing OIP3 (IIP3 distribution unavailable)")}</td></tr>");
+                    ? $"<tr><td>{Pick($"系统 {mcIp3Name} (dBm)", $"System {mcIp3Name} (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick($"当前为纯无源/直通理想线性链路（不适用 {mcIp3Name} 统计）", $"Linear passive/thru chain ({mcIp3Name} statistics N/A)")}</td></tr>"
+                    : $"<tr><td>{Pick($"系统 {mcIp3Name} (dBm)", $"System {mcIp3Name} (dBm)")}</td><td colspan=\"5\" style=\"text-align:center\">{Pick($"链路含未填 OIP3 的有源/非线性器件（无法统计 {mcIp3Name} 分布）", $"Active/nonlinear stage missing OIP3 ({mcIp3Name} distribution unavailable)")}</td></tr>");
+        string poutMcRow = mcTx || project.Config.TargetMinPoutDbm.HasValue
+            ? string.Format(Inv,
+                "<tr><td>" + Pick("输出功率 Pout (dBm)", "Output Power Pout (dBm)") + "</td><td>{0:+0.00;-0.00;0.00}</td><td>{1:+0.00;-0.00;0.00}</td><td>{2:F2}</td><td>{3:+0.00;-0.00;0.00} ~ {4:+0.00;-0.00;0.00}</td><td>{5:+0.00;-0.00;0.00} ~ {6:+0.00;-0.00;0.00}</td></tr>",
+                mc.Pout.Nominal, mc.Pout.Mean, mc.Pout.StdDev, mc.Pout.P5, mc.Pout.P95, mc.Pout.WorstCaseLow, mc.Pout.WorstCaseHigh)
+            : "";
 
         // 8. BOM & SWaP-C Rollup
         var bomRows = snap.BomGroups;
@@ -443,9 +468,9 @@ public static class ReportExporter
               <div class="kpi-grid">
                 <div class="kpi"><div class="k">{Pick("总增益 Gain / 输出功率", "Total Gain / Output Power")}</div><div class="v">{sum.TotalGainDb.ToString("+0.00;-0.00;0.00", Inv)} dB</div><div class="s">Pout {sum.OutputPowerDbm.ToString("+0.00;-0.00;0.00", Inv)} dBm</div></div>
                 <div class="kpi"><div class="k">{Pick("级联噪声系数 NF", "Cascaded Noise Figure")}</div><div class="v">{sum.TotalNfDb.ToString("F2", Inv)} dB</div><div class="s">{(isTx ? Pick($"输出噪密 {sum.OutputNoiseDensityDbmHz.ToString("F1", Inv)} dBm/Hz", $"Out Noise {sum.OutputNoiseDensityDbmHz.ToString("F1", Inv)} dBm/Hz") : $"MDS {sum.MdsDbm.ToString("F1", Inv)} dBm")}</div></div>
-                <div class="kpi"><div class="k">{Pick("系统 IIP3 / OIP3", "System IIP3 / OIP3")}</div><div class="v">{HtmlEsc(iip3Kpi)}</div><div class="s">OIP3 {HtmlEsc(oip3Kpi)}</div></div>
+                <div class="kpi"><div class="k">{(isTx ? Pick("输出 OIP3 / IIP3", "Output OIP3 / IIP3") : Pick("系统 IIP3 / OIP3", "System IIP3 / OIP3"))}</div><div class="v">{HtmlEsc(isTx ? oip3Kpi : iip3Kpi)}</div><div class="s">{(isTx ? $"IIP3 {HtmlEsc(iip3Kpi)}" : $"OIP3 {HtmlEsc(oip3Kpi)}")}</div></div>
                 <div class="kpi"><div class="k">{Pick("压缩点 OP1dB / IP1dB", "Compression OP1dB / IP1dB")}</div><div class="v">{HtmlEsc(op1Kpi)}</div><div class="s">IP1dB {HtmlEsc(ip1Kpi)}</div></div>
-                <div class="kpi"><div class="k">{Pick("无杂散动态范围 SFDR", "Spurious-Free Dynamic Range")}</div><div class="v">{HtmlEsc(sfdrKpi)}</div><div class="s">{Pick("系统 IIP2", "System IIP2")} {FmtOptUnit(sum.TotalIip2Dbm, "dBm")}</div></div>
+                <div class="kpi"><div class="k">{Pick("无杂散动态范围 SFDR", "Spurious-Free Dynamic Range")}</div><div class="v">{HtmlEsc(sfdrKpi)}</div><div class="s">{(isTx ? Pick($"最小 P1 裕量 {FmtOptUnit(eval.Stages.Where(st => !st.Bypassed && st.BackoffToP1db.HasValue).Min(st => st.BackoffToP1db), "dB")}", $"Min P1 Margin {FmtOptUnit(eval.Stages.Where(st => !st.Bypassed && st.BackoffToP1db.HasValue).Min(st => st.BackoffToP1db), "dB")}") : $"{Pick("系统 IIP2", "System IIP2")} {FmtOptUnit(sum.TotalIip2Dbm, "dBm")}")}</div></div>
                 <div class="kpi"><div class="k">{(isTx ? Pick("发射效率 PAE", "Power-Added Efficiency (PAE)") : Pick("接收灵敏度", "Receiver Sensitivity"))}</div><div class="v">{(isTx ? (sum.PaePct.HasValue ? $"{sum.PaePct.Value.ToString("F1", Inv)}%" : "—") : $"{sum.SensitivityDbm.ToString("F1", Inv)} dBm")}</div><div class="s">{(isTx ? Pick($"输出噪底 {sum.OutputNoiseFloorDbm.ToString("F1", Inv)} dBm", $"Out Noise Floor {sum.OutputNoiseFloorDbm.ToString("F1", Inv)} dBm") : Pick($"输出 SNR {sum.SnrOutDb.ToString("F1", Inv)} dB", $"Output SNR {sum.SnrOutDb.ToString("F1", Inv)} dB"))}</div></div>
                 <div class="kpi"><div class="k">{Pick("整机 DC 功耗 / SWaP-C", "Total DC Power / SWaP-C")}</div><div class="v">{sum.TotalDcPowerW.ToString("F2", Inv)} W</div><div class="s">{Pick("估算 BOM 成本", "Est. BOM Cost")} {sum.TotalBomCost.ToString("F1", Inv)}</div></div>
                 <div class="kpi"><div class="k">{Pick("最差端口驻波 / 核验状态", "Worst Port VSWR / Status")}</div><div class="v">{(spSegments.Count > 0 ? $"{worstVswr.ToString("F2", Inv)}:1" : "—")}</div><div class="s">{FormatChainHealth(sum.WarningCount, specChecks.Count(x => !x.Passed), sum.ArchitectureWarningCount)}</div></div>
@@ -480,13 +505,13 @@ public static class ReportExporter
 
         body.Append(NextSec(Pick("Cascade 逐级链路预算、主导贡献与功耗表", "Stage-by-Stage Cascade Budget, Contributors & DC Power")));
         body.Append(Pick(
-            $"<table><thead><tr><th>#</th><th>分组</th><th>器件 / 厂商与型号</th><th>G(dB)</th><th>NF(dB)</th><th>OIP3</th><th>∑Gain</th><th>∑NF</th><th>NF占比</th><th>IIP3占比</th><th>Pout</th><th>输出频率</th><th>DC功耗</th><th style=\"text-align:center\">状态</th></tr></thead><tbody>{stageRows}</tbody></table>",
-            $"<table><thead><tr><th>#</th><th>Group</th><th>Stage / Vendor &amp; Part</th><th>G(dB)</th><th>NF(dB)</th><th>OIP3</th><th>∑Gain</th><th>∑NF</th><th>NF %</th><th>IIP3 %</th><th>Pout</th><th>Out Freq</th><th>DC</th><th style=\"text-align:center\">Status</th></tr></thead><tbody>{stageRows}</tbody></table>"));
+            $"<table><thead><tr><th>#</th><th>分组</th><th>器件 / 厂商与型号</th><th>G(dB)</th><th>NF(dB)</th><th>OIP3</th><th>∑Gain</th><th>∑NF</th><th>NF占比</th><th>IP3占比</th><th>Pout</th><th>输出频率</th><th>DC功耗</th><th style=\"text-align:center\">状态</th></tr></thead><tbody>{stageRows}</tbody></table>",
+            $"<table><thead><tr><th>#</th><th>Group</th><th>Stage / Vendor &amp; Part</th><th>G(dB)</th><th>NF(dB)</th><th>OIP3</th><th>∑Gain</th><th>∑NF</th><th>NF %</th><th>IP3 %</th><th>Pout</th><th>Out Freq</th><th>DC</th><th style=\"text-align:center\">Status</th></tr></thead><tbody>{stageRows}</tbody></table>"));
 
         body.Append(NextSec(Pick("多工作状态指标对比", "Multi-State Performance Comparison")));
         body.Append(Pick(
-            $"<table><thead><tr><th>工作状态</th><th>Pin(dBm)</th><th>输入频率</th><th>带宽</th><th>温度</th><th>总增益(dB)</th><th>总NF(dB)</th><th>IIP3(dBm)</th><th>OP1dB(dBm)</th><th>Pout(dBm)</th><th>{(isTx ? "PAE(%)" : "灵敏度(dBm)")}</th><th>DC功耗</th><th>告警</th></tr></thead><tbody>{stateRows}</tbody></table>",
-            $"<table><thead><tr><th>State</th><th>Pin(dBm)</th><th>Freq In</th><th>BW</th><th>Temp</th><th>Gain(dB)</th><th>NF(dB)</th><th>IIP3(dBm)</th><th>OP1dB(dBm)</th><th>Pout(dBm)</th><th>{(isTx ? "PAE(%)" : "Sens.(dBm)")}</th><th>DC</th><th>Warn</th></tr></thead><tbody>{stateRows}</tbody></table>"));
+            $"<table><thead><tr><th>工作状态</th><th>Pin(dBm)</th><th>{(isTx ? "输出频率" : "输入频率")}</th><th>带宽</th><th>温度</th><th>总增益(dB)</th><th>总NF(dB)</th><th>{(isTx ? "OIP3(dBm)" : "IIP3(dBm)")}</th><th>OP1dB(dBm)</th><th>Pout(dBm)</th><th>{(isTx ? "PAE(%)" : "灵敏度(dBm)")}</th><th>DC功耗</th><th>告警</th></tr></thead><tbody>{stateRows}</tbody></table>",
+            $"<table><thead><tr><th>State</th><th>Pin(dBm)</th><th>{(isTx ? "Freq Out" : "Freq In")}</th><th>BW</th><th>Temp</th><th>Gain(dB)</th><th>NF(dB)</th><th>{(isTx ? "OIP3(dBm)" : "IIP3(dBm)")}</th><th>OP1dB(dBm)</th><th>Pout(dBm)</th><th>{(isTx ? "PAE(%)" : "Sens.(dBm)")}</th><th>DC</th><th>Warn</th></tr></thead><tbody>{stateRows}</tbody></table>"));
 
         if (spSegments.Count > 0)
         {
@@ -504,26 +529,32 @@ public static class ReportExporter
 
         if (pnSb.Length > 0)
         {
-            body.Append(NextSec(Pick("本振相位噪声与倒易混频评估", "LO Phase Noise & Reciprocal Mixing")));
+            body.Append(NextSec(isTx
+                ? Pick("本振相位噪声与发射带外辐射评估", "LO Phase Noise & TX OOB Emission")
+                : Pick("本振相位噪声与倒易混频评估", "LO Phase Noise & Reciprocal Mixing")));
             body.Append(pnSb);
         }
 
-        var mcParts = new List<string>(3);
+        var mcParts = new List<string>(4);
         if (project.Config.TargetMinGainDb.HasValue)
             mcParts.Add($"Gain {mc.GainYieldPct.ToString("F1", Inv)}%");
         if (project.Config.TargetMaxNfDb.HasValue)
             mcParts.Add($"NF {mc.NfYieldPct.ToString("F1", Inv)}%");
-        if (project.Config.TargetMinIip3Dbm.HasValue)
+        double? activeIp3Tgt = isTx ? project.Config.TargetMinOip3Dbm : project.Config.TargetMinIip3Dbm;
+        double activeIp3Yield = isTx ? mc.Oip3YieldPct : mc.Iip3YieldPct;
+        if (activeIp3Tgt.HasValue)
         {
             if (mc.HasIncompleteOip3)
-                mcParts.Add(Pick($"IIP3 {mc.Iip3YieldPct.ToString("F1", Inv)}% (缺 OIP3)", $"IIP3 {mc.Iip3YieldPct.ToString("F1", Inv)}% (no OIP3)"));
+                mcParts.Add(Pick($"{mcIp3Name} {activeIp3Yield.ToString("F1", Inv)}% (缺 OIP3)", $"{mcIp3Name} {activeIp3Yield.ToString("F1", Inv)}% (no OIP3)"));
             else if (mc.Iip3Available)
-                mcParts.Add($"IIP3 {mc.Iip3YieldPct.ToString("F1", Inv)}%");
+                mcParts.Add($"{mcIp3Name} {activeIp3Yield.ToString("F1", Inv)}%");
             else if (snap.IsConfirmedLinearPassive)
-                mcParts.Add(Pick($"IIP3 {mc.Iip3YieldPct.ToString("F1", Inv)}% (无源线性)", $"IIP3 {mc.Iip3YieldPct.ToString("F1", Inv)}% (passive linear)"));
+                mcParts.Add(Pick($"{mcIp3Name} {activeIp3Yield.ToString("F1", Inv)}% (无源线性)", $"{mcIp3Name} {activeIp3Yield.ToString("F1", Inv)}% (passive linear)"));
             else
-                mcParts.Add(Pick("IIP3 不适用 (空链路)", "IIP3 N/A (empty)"));
+                mcParts.Add(Pick($"{mcIp3Name} 不适用 (空链路)", $"{mcIp3Name} N/A (empty)"));
         }
+        if (project.Config.TargetMinPoutDbm.HasValue)
+            mcParts.Add($"Pout {mc.PoutYieldPct.ToString("F1", Inv)}%");
         string mcBreakdown = mcParts.Count > 0 ? string.Join(" · ", mcParts) : Pick("未配置单项门限", "No individual targets set");
         body.Append(NextSec(Pick(
             $"统计容差、蒙特卡洛良率与敏感度分析（{mc.Iterations} 次仿真 · 综合良率 {mc.YieldPct.ToString("F1", Inv)}% ｜ 单项：{mcBreakdown}）",
@@ -535,10 +566,11 @@ public static class ReportExporter
                 <tr><td>总增益 (dB)</td><td>{mc.Gain.Nominal.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.Mean.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.StdDev.ToString("F2", Inv)}</td><td>{mc.Gain.P5.ToString("+0.00;-0.00;0.00", Inv)} ~ {mc.Gain.P95.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.WorstCaseLow.ToString("+0.00;-0.00;0.00", Inv)} ~ {mc.Gain.WorstCaseHigh.ToString("+0.00;-0.00;0.00", Inv)}</td></tr>
                 <tr><td>级联 NF (dB)</td><td>{mc.Nf.Nominal.ToString("F2", Inv)}</td><td>{mc.Nf.Mean.ToString("F2", Inv)}</td><td>{mc.Nf.StdDev.ToString("F2", Inv)}</td><td>{mc.Nf.P5.ToString("F2", Inv)} ~ {mc.Nf.P95.ToString("F2", Inv)}</td><td>{mc.Nf.WorstCaseLow.ToString("F2", Inv)} ~ {mc.Nf.WorstCaseHigh.ToString("F2", Inv)}</td></tr>
                 {iip3McRow}
+                {poutMcRow}
               </tbody>
             </table>
             <table>
-              <thead><tr><th>#</th><th>关键敏感器件</th><th>型号</th><th>Gain 方差占比</th><th>NF 方差占比</th><th>IIP3 方差占比</th></tr></thead>
+              <thead><tr><th>#</th><th>关键敏感器件</th><th>型号</th><th>Gain 方差占比</th><th>NF 方差占比</th><th>{mcIp3Name} 方差占比</th></tr></thead>
               <tbody>{tornadoRows}</tbody>
             </table>
             """,
@@ -549,10 +581,11 @@ public static class ReportExporter
                 <tr><td>Total Gain (dB)</td><td>{mc.Gain.Nominal.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.Mean.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.StdDev.ToString("F2", Inv)}</td><td>{mc.Gain.P5.ToString("+0.00;-0.00;0.00", Inv)} ~ {mc.Gain.P95.ToString("+0.00;-0.00;0.00", Inv)}</td><td>{mc.Gain.WorstCaseLow.ToString("+0.00;-0.00;0.00", Inv)} ~ {mc.Gain.WorstCaseHigh.ToString("+0.00;-0.00;0.00", Inv)}</td></tr>
                 <tr><td>Cascaded NF (dB)</td><td>{mc.Nf.Nominal.ToString("F2", Inv)}</td><td>{mc.Nf.Mean.ToString("F2", Inv)}</td><td>{mc.Nf.StdDev.ToString("F2", Inv)}</td><td>{mc.Nf.P5.ToString("F2", Inv)} ~ {mc.Nf.P95.ToString("F2", Inv)}</td><td>{mc.Nf.WorstCaseLow.ToString("F2", Inv)} ~ {mc.Nf.WorstCaseHigh.ToString("F2", Inv)}</td></tr>
                 {iip3McRow}
+                {poutMcRow}
               </tbody>
             </table>
             <table>
-              <thead><tr><th>#</th><th>Sensitive Stage</th><th>Part</th><th>Gain Var. %</th><th>NF Var. %</th><th>IIP3 Var. %</th></tr></thead>
+              <thead><tr><th>#</th><th>Sensitive Stage</th><th>Part</th><th>Gain Var. %</th><th>NF Var. %</th><th>{mcIp3Name} Var. %</th></tr></thead>
               <tbody>{tornadoRows}</tbody>
             </table>
             """));

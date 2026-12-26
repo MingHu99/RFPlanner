@@ -447,7 +447,8 @@ internal static class Batch47To49UiAuditDesktopTests
         check("b50_system_settings_spec_table_order_labels_and_dimensionless_vswr", app =>
         {
             var dlg = new SystemSettingsDialog(app);
-            assert(dlg.FindName("TargetPoutBox") == null, "Output power Pout requirement row must be removed");
+            var rowPout = (Grid?)dlg.FindName("RowPoutGrid");
+            assert(rowPout == null || rowPout.Visibility == Visibility.Collapsed, "Output power Pout requirement row must be hidden in RX mode");
             var unitVswr = (TextBlock)dlg.FindName("UnitVswrText")!;
             assert(unitVswr.Text == "—", $"VSWR unit must be dimensionless '—', got '{unitVswr.Text}'");
 
@@ -812,8 +813,8 @@ internal static class Batch47To49UiAuditDesktopTests
             assert(Equals(colCumIip3.Header, "∑OIP3"), $"TX ColCumIip3 header must be '∑OIP3', got '{colCumIip3.Header}'");
             var ribbon = (UniformGrid)cascade.FindName("TopKpiRibbon")!;
             string ribbonTexts = string.Join(" | ", findTextBlocks(ribbon).Select(t => t.Text));
-            assert(ribbonTexts.Contains("发射输出三阶截点") && !ribbonTexts.Contains("IIP3 门限"),
-                $"TX OIP3 KPI card must show clear TX label without leaking RX IIP3 spec, got: {ribbonTexts}");
+            assert(ribbonTexts.Contains("∑OIP3") && !ribbonTexts.Contains("IIP3 门限") && !ribbonTexts.Contains("-5.00"),
+                $"TX OIP3 KPI card must show TX OIP3 card without leaking RX IIP3 spec, got: {ribbonTexts}");
 
             // Bypass a powered stage and confirm TX PAE remains visible in SummaryCol2
             int poweredIdx = app.Project.Stages.FindIndex(s => s.DcVoltageV > 0 && s.DcCurrentMa > 0);

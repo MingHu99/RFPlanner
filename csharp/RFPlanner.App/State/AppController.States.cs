@@ -140,9 +140,11 @@ public sealed partial class AppController
         double rfLo = Math.Min(rfStartMhz, rfStopMhz);
         double rfHi = Math.Max(rfStartMhz, rfStopMhz);
         double rfMid = 0.5 * (rfLo + rfHi);
-        if (mode == MixerMode.UpConvert)
+        if (mode.IsUpConversion())
         {
-            WhatIfScanStartMhz = Math.Round(Math.Max(rfHi + Math.Max(ifBwMhz, 100.0), 100.0));
+            double minUpStart = mode == MixerMode.UpConvert ? (rfHi + 10.0) : 10.0;
+            double prefStart = Math.Max(mode == MixerMode.UpConvert ? (rfHi + Math.Max(ifBwMhz, 100.0)) : Math.Max(ifBwMhz, 100.0), 100.0);
+            WhatIfScanStartMhz = Math.Round(Math.Min(prefStart, Math.Max(minUpStart, ifCenterMhz * 0.75)));
             WhatIfScanStopMhz = Math.Round(Math.Max(ifCenterMhz * 1.6, WhatIfScanStartMhz + 4000.0));
         }
         else if (mode == MixerMode.LowSideDown)
@@ -268,5 +270,60 @@ public sealed partial class AppController
             McResult.ElapsedMs.ToString("F1", CultureInfo.InvariantCulture),
             McResult.YieldPct.ToString("F1", CultureInfo.InvariantCulture));
         Notify();
+    }
+
+    public bool IsMonteCarloRunning { get; private set; }
+
+    public MonteCarloResult? GetReusableMonteCarloForReport()
+    {
+        if (McResult == null || McDirty || McUseTempTargets) return null;
+        var cfg = McConfig;
+        if (McResult.Iterations != cfg.Iterations) return null;
+        bool isTx = Project.Config.Direction == ChainDirection.Transmit;
+        if (McResult.TargetMinGainDb != Project.Config.TargetMinGainDb) return null;
+        if (McResult.TargetMaxNfDb != Project.Config.TargetMaxNfDb) return null;
+        if (isTx)
+        {
+            if (McResult.TargetMinOip3Dbm != Project.Config.TargetMinOip3Dbm) return null;
+            if (McResult.TargetMinPoutDbm != Project.Config.TargetMinPoutDbm) return null;
+        }
+        else
+        {
+            if (McResult.TargetMinIip3Dbm != Project.Config.TargetMinIip3Dbm) return null;
+        }
+        return McResult;
+    }
+
+    public async Task RunMonteCarloAsync()
+    {
+        if (IsMonteCarloRunning) return;
+        IsMonteCarloRunning = true;
+        ulong snapPRev = ProjectRev;
+        ulong snapSRev = S2pRev;
+        var snapProj = Project.Clone();
+        var snapCfg = McConfig.Clone();
+        var snapS2p = new Dictionary<string, Touchstone2Port>(S2pMap, StringComparer.Ordinal);
+        SetStatus(AppLanguage.Pick($"正在后台运行蒙特卡洛仿真（{snapCfg.Iterations} 次）…", $"Running Monte Carlo simulation ({snapCfg.Iterations} trials)…"), StatusSeverity.Info);
+        NotifyShellMeta();
+        try
+        {
+            var res = await Task.Run(() => MonteCarloEngine.Run(snapProj, snapCfg, snapS2p));
+            if (ProjectRev != snapPRev || S2pRev != snapSRev)
+            {
+                McDirty = true;
+                return;
+            }
+            McResult = res;
+            McDirty = false;
+            StatusMessage = Loc.Format("Ctrl.McComplete",
+                McResult.Iterations,
+                McResult.ElapsedMs.ToString("F1", CultureInfo.InvariantCulture),
+                McResult.YieldPct.ToString("F1", CultureInfo.InvariantCulture));
+            Notify();
+        }
+        finally
+        {
+            IsMonteCarloRunning = false;
+        }
     }
 }

@@ -128,6 +128,8 @@
                                 <TextBlock Text="{loc:Tr Plots.AgcMaxLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
                                 <TextBox x:Name="AgcMaxBox" Style="{StaticResource CompactField}" Width="46" Text="30" TextChanged="AgcRange_Changed" />
                                 <TextBlock Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="3,0,0,0" />
+                                <Button x:Name="AgcApplyBestBtn" Style="{StaticResource CompactPillButton}" Margin="8,0,0,0"
+                                        Visibility="Collapsed" Click="AgcApplyBest_Click" />
                             </StackPanel>
                         </WrapPanel>
                     </DockPanel>
@@ -152,15 +154,15 @@
                                    Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                     </DockPanel>
 
-                    <!-- Quick Combination Presets (Uniform 24px SM Tier) -->
-                    <UniformGrid x:Name="CascadePresetBar" Grid.Row="1" Columns="4" Margin="0,0,0,7">
-                        <Button Content="{loc:Tr Plots.Preset.Level}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                    <!-- Quick Combination Presets (2×2 Grid prevents EN clipping at 125–150% DPI) -->
+                    <UniformGrid x:Name="CascadePresetBar" Grid.Row="1" Columns="2" Margin="0,0,0,5">
+                        <Button Content="{loc:Tr Plots.Preset.Level}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,4,4"
                                 Click="PresetLevel_Click" ToolTip="{loc:Tr Plots.Preset.LevelTip}" />
-                        <Button Content="{loc:Tr Plots.Preset.GainNf}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                        <Button Content="{loc:Tr Plots.Preset.GainNf}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,0,4"
                                 Click="PresetGainNf_Click" ToolTip="{loc:Tr Plots.Preset.GainNfTip}" />
-                        <Button Content="{loc:Tr Plots.Preset.Lin}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                        <Button Content="{loc:Tr Plots.Preset.Lin}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,4,0"
                                 Click="PresetLinearity_Click" ToolTip="{loc:Tr Plots.Preset.LinTip}" />
-                        <Button Content="{loc:Tr Plots.Preset.Overview}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12"
+                        <Button Content="{loc:Tr Plots.Preset.Overview}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12"
                                 Click="PresetOverview_Click" ToolTip="{loc:Tr Plots.Preset.OverviewTip}" />
                     </UniformGrid>
 

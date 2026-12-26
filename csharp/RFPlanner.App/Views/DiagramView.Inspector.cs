@@ -168,9 +168,7 @@ public partial class DiagramView
                 lines.Add($"LO {CascadeEngine.FormatFreq(sr.EffectiveLoFreqMhz.Value)} → Out {CascadeEngine.FormatFreq(sr.FreqOutMhz)}");
             LinkedStageSummaryText.Text = string.Join("\n", lines);
             string expectedTitle = $"S{sr.Index} {st.Name}";
-            string expectedParam = sr.Bypassed
-                ? "BYPASS"
-                : FormattableString.Invariant($"G {sr.StageGainDb:+0.0;-0.0;0.0} / NF {sr.StageNfDb:F2}");
+            string expectedParam = CustomDiagramEngine.FormatStageParamText(sr, eval.Summary.Direction == ChainDirection.Transmit);
             bool inSync = node.Symbol == CustomDiagramEngine.MapStageToSymbol(sr)
                 && string.Equals(node.Title ?? "", expectedTitle, StringComparison.Ordinal)
                 && string.Equals(node.Subtitle ?? "", st.PartNumber ?? "", StringComparison.Ordinal)
@@ -256,7 +254,7 @@ public partial class DiagramView
         if (hChanged) node.Height = h;
         CustomDiagramEngine.RefitAutoFitGroups(CustomCanvas.Document);
         CustomCanvas.RefreshVisual();
-        _app.MarkCustomDiagramDirty(fullNotify: true);
+        _app.MarkCustomDiagramDirty(fullNotify: false);
     }
 
     private void NodeSize_LostFocus(object sender, RoutedEventArgs e)
@@ -450,7 +448,7 @@ public partial class DiagramView
         GroupAutoFitCheck.IsChecked = false;
         _syncingInspector = false;
         CustomCanvas.RefreshVisual();
-        _app.MarkCustomDiagramDirty(fullNotify: true);
+        _app.MarkCustomDiagramDirty(fullNotify: false);
     }
 
     private void GroupSize_LostFocus(object sender, RoutedEventArgs e)

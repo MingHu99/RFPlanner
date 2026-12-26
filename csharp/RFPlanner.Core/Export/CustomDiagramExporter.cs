@@ -254,7 +254,7 @@ public static class CustomDiagramExporter
         }
         if (n.Symbol == DiagramSymbolKind.RfPort)
         {
-            bool isOut = (n.Title ?? "").Contains("OUT", StringComparison.OrdinalIgnoreCase);
+            bool isOut = IsOutputPortNode(n);
             string fill = isOut ? "#F0FDF4" : "#EFF6FF";
             string stroke = isOut ? "#16A34A" : "#3B82F6";
             string fg = isOut ? "#15803D" : "#1D4ED8";
@@ -483,7 +483,7 @@ public static class CustomDiagramExporter
         double shiftY = minY < 0.0 ? -minY : 0.0;
 
         var sb = new StringBuilder(4096);
-        sb.AppendLine($"<mxfile host=\"RFPlanner\"><diagram name=\"{DrawioAttrEsc(string.IsNullOrWhiteSpace(doc.Title) ? "Custom RF Block Diagram" : doc.Title)}\" id=\"rf-custom-diagram\">");
+        sb.AppendLine($"<mxfile host=\"RFPlanner\"><diagram name=\"{DrawioAttrEsc(string.IsNullOrWhiteSpace(doc.Title) ? RFPlanner.Core.Localization.AppLanguage.Pick("自定义射频原理框图", "Custom RF Block Diagram") : doc.Title)}\" id=\"rf-custom-diagram\">");
         sb.AppendLine($"  <mxGraphModel dx=\"1200\" dy=\"760\" grid=\"1\" gridSize=\"10\" guides=\"1\" tooltips=\"1\" connect=\"1\" arrows=\"1\" fold=\"1\" page=\"1\" pageScale=\"1\" pageWidth=\"{F(Math.Max(pageW, 1200.0))}\" pageHeight=\"{F(Math.Max(pageH, 760.0))}\">");
         sb.AppendLine("    <root><mxCell id=\"0\"/><mxCell id=\"1\" parent=\"0\"/>");
 
@@ -536,7 +536,7 @@ public static class CustomDiagramExporter
                 DiagramSymbolKind.PowerMonitor => "rounded=1;whiteSpace=wrap;html=0;fillColor=#ECFDF5;strokeColor=#059669;fontStyle=1;",
                 DiagramSymbolKind.McuCtrl or DiagramSymbolKind.FpgaCtrl or DiagramSymbolKind.CommBus => "rounded=1;whiteSpace=wrap;html=0;fillColor=#EEF2FF;strokeColor=#4F46E5;fontStyle=1;",
                 DiagramSymbolKind.PllSynth => "rounded=1;whiteSpace=wrap;html=0;fillColor=#F5F3FF;strokeColor=#7C3AED;fontStyle=1;",
-                DiagramSymbolKind.RfPort => (n.Title ?? "").Contains("OUT", StringComparison.OrdinalIgnoreCase)
+                DiagramSymbolKind.RfPort => IsOutputPortNode(n)
                     ? "rounded=1;whiteSpace=wrap;html=0;fillColor=#F0FDF4;strokeColor=#16A34A;fontColor=#15803D;fontStyle=1;"
                     : "rounded=1;whiteSpace=wrap;html=0;fillColor=#EFF6FF;strokeColor=#3B82F6;fontColor=#1D4ED8;fontStyle=1;",
                 DiagramSymbolKind.Note => "rounded=1;whiteSpace=wrap;html=0;fillColor=#FFFBEB;strokeColor=#FCD34D;fontColor=#78350F;",
@@ -586,5 +586,12 @@ public static class CustomDiagramExporter
 
         sb.AppendLine("    </root></mxGraphModel></diagram></mxfile>");
         return sb.ToString();
+    }
+
+    private static bool IsOutputPortNode(DiagramNode n)
+    {
+        if (string.Equals(n.StageId, "__OUT__", StringComparison.Ordinal)) return true;
+        string t = n.Title ?? "";
+        return t.Contains("OUT", StringComparison.OrdinalIgnoreCase) || t.Contains("输出", StringComparison.Ordinal);
     }
 }

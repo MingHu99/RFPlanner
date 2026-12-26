@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using RFPlanner.Core.Models;
+using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Storage;
 
@@ -23,7 +24,7 @@ public sealed partial class LibraryDatabase
 
         byte[] manifestBytes = new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(list, ProjectStorage.JsonOptions));
         if (manifestBytes.LongLength > MaxRflibManifestBytes)
-            throw new InvalidDataException($"器件包 manifest.json 超过导出大小上限（>{MaxRflibManifestBytes / (1024 * 1024)} MB），请分批导出");
+            throw new InvalidDataException(Pick($"器件包 manifest.json 超过导出大小上限（>{MaxRflibManifestBytes / (1024 * 1024)} MB），请分批导出", $"Package manifest.json exceeds export limit (>{MaxRflibManifestBytes / (1024 * 1024)} MB); export in smaller batches"));
 
         try
         {
@@ -45,17 +46,17 @@ public sealed partial class LibraryDatabase
                         if (asset == null) continue;
                         string ownerLabel = item.Stage?.PartNumber ?? item.Id;
                         if (!TryNormalizeManagedAssetRelPath(asset.RelativePath, out string rel))
-                            throw new InvalidDataException($"导出失败：器件 {ownerLabel} 包含非法附件路径（{asset.RelativePath ?? ""}）");
+                            throw new InvalidDataException(Pick($"导出失败：器件 {ownerLabel} 包含非法附件路径（{asset.RelativePath ?? ""}）", $"Export failed: component {ownerLabel} contains an invalid asset path ({asset.RelativePath ?? ""})"));
                         string? abs = ResolveSafePath(rel);
                         if (abs == null || !File.Exists(abs))
-                            throw new InvalidDataException($"导出失败：器件 {ownerLabel} 的附件文件缺失（{rel}）");
+                            throw new InvalidDataException(Pick($"导出失败：器件 {ownerLabel} 的附件文件缺失（{rel}）", $"Export failed: missing asset file for {ownerLabel} ({rel})"));
                         if (!addedPaths.Add(rel)) continue;
                         if (++entryCount > MaxRflibArchiveEntries)
-                            throw new InvalidDataException($"器件包条目数超过导出上限（>{MaxRflibArchiveEntries}），请分批导出");
+                            throw new InvalidDataException(Pick($"器件包条目数超过导出上限（>{MaxRflibArchiveEntries}），请分批导出", $"Package entry count exceeds export limit (>{MaxRflibArchiveEntries}); export in smaller batches"));
                         string assetLabel = $"{ownerLabel} ({Path.GetFileName(rel)})";
                         var fi = new FileInfo(abs);
                         if (fi.Length > MaxRflibSingleAssetBytes)
-                            throw new InvalidDataException($"附件超过单文件导出上限（>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB）：{assetLabel}");
+                            throw new InvalidDataException(Pick($"附件超过单文件导出上限（>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB）：{assetLabel}", $"Asset exceeds single-file export limit (>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB): {assetLabel}"));
                         var ze = zip.CreateEntry(rel, CompressionLevel.Optimal);
                         using var src = new FileStream(abs, FileMode.Open, FileAccess.Read, FileShare.Read);
                         using var dst = ze.Open();
@@ -66,9 +67,9 @@ public sealed partial class LibraryDatabase
                             fileWritten += read;
                             totalAssetBytes += read;
                             if (fileWritten > MaxRflibSingleAssetBytes)
-                                throw new InvalidDataException($"附件超过单文件导出上限（>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB）：{assetLabel}");
+                                throw new InvalidDataException(Pick($"附件超过单文件导出上限（>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB）：{assetLabel}", $"Asset exceeds single-file export limit (>{MaxRflibSingleAssetBytes / (1024 * 1024)} MB): {assetLabel}"));
                             if (totalAssetBytes > MaxRflibTotalUncompressedBytes)
-                                throw new InvalidDataException($"器件包附件总体积超过导出上限（>{MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB），超限附件：{assetLabel}");
+                                throw new InvalidDataException(Pick($"器件包附件总体积超过导出上限（>{MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB），超限附件：{assetLabel}", $"Package total asset size exceeds export limit (>{MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB) at: {assetLabel}"));
                             dst.Write(copyBuf, 0, read);
                         }
                     }
@@ -142,7 +143,7 @@ public sealed partial class LibraryDatabase
                 var cleanAssets = new List<LibraryAsset>(entry.Assets.Count);
                 foreach (var a in entry.Assets)
                 {
-                    if (a == null || !TryNormalizeManagedAssetRelPath(a.RelativePath, out string canon)) continue;
+                    if (a == null || !Enum.IsDefined(a.Kind) || !TryNormalizeManagedAssetRelPath(a.RelativePath, out string canon)) continue;
                     a.RelativePath = canon;
                     cleanAssets.Add(a);
                 }
@@ -150,7 +151,7 @@ public sealed partial class LibraryDatabase
             }
             else
             {
-                entry.Assets.RemoveAll(a => a == null);
+                entry.Assets.RemoveAll(a => a == null || !Enum.IsDefined(a.Kind));
             }
             result.Add(entry);
         }
@@ -167,7 +168,7 @@ public sealed partial class LibraryDatabase
         {
             total += read;
             if (total > maxBytes)
-                throw new InvalidDataException($"器件包 {label} 超过安全大小上限（>{maxBytes / (1024 * 1024)} MB），已拒绝导入");
+                throw new InvalidDataException(Pick($"器件包 {label} 超过安全大小上限（>{maxBytes / (1024 * 1024)} MB），已拒绝导入", $"Package {label} exceeds safety limit (>{maxBytes / (1024 * 1024)} MB); import rejected"));
             ms.Write(buf, 0, read);
         }
         return Encoding.UTF8.GetString(ms.ToArray());
@@ -185,7 +186,7 @@ public sealed partial class LibraryDatabase
         {
             copied += read;
             if (copied > limit)
-                throw new InvalidDataException($"器件包解压数据超出安全配额（已拦截疑似压缩炸弹）：{entry.FullName}");
+                throw new InvalidDataException(Pick($"器件包解压数据超出安全配额（已拦截疑似压缩炸弹）：{entry.FullName}", $"Extracted package data exceeds safety quota (suspected zip bomb blocked): {entry.FullName}"));
             dst.Write(buf, 0, read);
         }
         return copied;
@@ -200,11 +201,11 @@ public sealed partial class LibraryDatabase
     {
         using var zip = ZipFile.OpenRead(packagePath);
         if (zip.Entries.Count > MaxRflibArchiveEntries)
-            throw new InvalidDataException($"器件包条目数过多（{zip.Entries.Count} > {MaxRflibArchiveEntries}），已拒绝导入");
+            throw new InvalidDataException(Pick($"器件包条目数过多（{zip.Entries.Count} > {MaxRflibArchiveEntries}），已拒绝导入", $"Package has too many entries ({zip.Entries.Count} > {MaxRflibArchiveEntries}); import rejected"));
 
         var manifest = zip.Entries.FirstOrDefault(ze =>
                 string.Equals(ze.FullName.Replace('\\', '/').Trim().TrimStart('/'), "manifest.json", StringComparison.OrdinalIgnoreCase))
-            ?? throw new InvalidDataException("无效的 .rflib 器件包：缺少 manifest.json");
+            ?? throw new InvalidDataException(Pick("无效的 .rflib 器件包：缺少 manifest.json", "Invalid .rflib package: missing manifest.json"));
 
         // 1. Parse and validate manifest with bounded memory read BEFORE touching disk or DB
         List<LibraryEntry> entries;
@@ -212,11 +213,11 @@ public sealed partial class LibraryDatabase
         {
             string manifestJson = ReadBoundedUtf8(mStream, MaxRflibManifestBytes, "manifest.json");
             if (string.IsNullOrWhiteSpace(manifestJson))
-                throw new InvalidDataException("无效的 .rflib 器件包：manifest.json 内容为空");
+                throw new InvalidDataException(Pick("无效的 .rflib 器件包：manifest.json 内容为空", "Invalid .rflib package: manifest.json is empty"));
             entries = DeserializeValidatedLibraryEntries(manifestJson, allowLibraryWrapper: false, stripUnsafeAssets: false);
         }
 
-        // 2. Validate EVERY archive path in memory first (blocks traversal even when manifest is empty)
+        // 2. Validate EVERY archive path in memory first (blocks traversal & rooted paths even when manifest is empty)
         var zipAssetsByNorm = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var zEntry in zip.Entries)
         {
@@ -224,15 +225,17 @@ public sealed partial class LibraryDatabase
             string rawNorm = zEntry.FullName.Replace('\\', '/').Trim();
             if (string.Equals(rawNorm.TrimStart('/'), "manifest.json", StringComparison.OrdinalIgnoreCase)) continue;
 
+            if (rawNorm.StartsWith('/') || rawNorm.IndexOf(':') >= 0)
+                throw new InvalidDataException(Pick($"器件包包含不安全路径（已拦截）：{zEntry.FullName}", $"Package contains unsafe path (blocked): {zEntry.FullName}"));
             if (TryNormalizeManagedAssetRelPath(rawNorm, out string canonZipPath))
             {
                 if (ResolveSafePath(canonZipPath) == null)
-                    throw new InvalidDataException($"器件包包含不安全路径（已拦截）：{zEntry.FullName}");
+                    throw new InvalidDataException(Pick($"器件包包含不安全路径（已拦截）：{zEntry.FullName}", $"Package contains unsafe path (blocked): {zEntry.FullName}"));
                 zipAssetsByNorm.TryAdd(canonZipPath, zEntry);
             }
-            else if (ResolveSafePath(rawNorm.TrimStart('/')) == null)
+            else if (ResolveSafePath(rawNorm) == null)
             {
-                throw new InvalidDataException($"器件包包含不安全路径（已拦截）：{zEntry.FullName}");
+                throw new InvalidDataException(Pick($"器件包包含不安全路径（已拦截）：{zEntry.FullName}", $"Package contains unsafe path (blocked): {zEntry.FullName}"));
             }
         }
 
@@ -279,7 +282,7 @@ public sealed partial class LibraryDatabase
                 {
                     var asset = e.Assets[i];
                     if (!TryNormalizeManagedAssetRelPath(asset.RelativePath, out string origRel) || ResolveSafePath(origRel) == null)
-                        throw new InvalidDataException($"器件包清单包含非法附件路径：{asset.RelativePath}");
+                        throw new InvalidDataException(Pick($"器件包清单包含非法附件路径：{asset.RelativePath}", $"Package manifest contains invalid asset path: {asset.RelativePath}"));
 
                     if (!zipAssetsByNorm.TryGetValue(origRel, out var zEntry))
                     {
@@ -297,12 +300,12 @@ public sealed partial class LibraryDatabase
                     while (plannedDestinations.Contains(targetRel) || IsAssetOwnedByOtherComponent(conn, tx, targetRel, targetCompId))
                     {
                         if (++attempt > 16)
-                            throw new InvalidDataException($"无法为器件包附件分配唯一安全路径：{safeFile}");
+                            throw new InvalidDataException(Pick($"无法为器件包附件分配唯一安全路径：{safeFile}", $"Unable to allocate unique safe path for asset: {safeFile}"));
                         targetRel = $"assets/{sub}/{safeVendor}/{safePart}/{BuildUniqueVaultFileName(safeFile)}";
                     }
 
                     string finalAbs = ResolveSafePath(targetRel)
-                        ?? throw new InvalidDataException($"无法解析安全附件目标路径：{targetRel}");
+                        ?? throw new InvalidDataException(Pick($"无法解析安全附件目标路径：{targetRel}", $"Unable to resolve safe target path: {targetRel}"));
 
                     asset.RelativePath = targetRel;
                     plannedDestinations.Add(targetRel);
@@ -316,11 +319,11 @@ public sealed partial class LibraryDatabase
                 foreach (var (zEntry, targetRel, finalAbs) in plannedExtractions)
                 {
                     string stageAbs = WorkspacePaths.ResolvePathUnderRoot(stageDir, targetRel)
-                        ?? throw new InvalidDataException($"非法暂存路径：{targetRel}");
+                        ?? throw new InvalidDataException(Pick($"非法暂存路径：{targetRel}", $"Invalid staging path: {targetRel}"));
                     Directory.CreateDirectory(Path.GetDirectoryName(stageAbs)!);
                     long remaining = MaxRflibTotalUncompressedBytes - totalCopied;
                     if (remaining <= 0)
-                        throw new InvalidDataException($"器件包总解压体积超出 {MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB 安全配额");
+                        throw new InvalidDataException(Pick($"器件包总解压体积超出 {MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB 安全配额", $"Package total extracted size exceeds {MaxRflibTotalUncompressedBytes / (1024 * 1024)} MB safety quota"));
                     totalCopied += ExtractEntryBounded(zEntry, stageAbs, MaxRflibSingleAssetBytes, remaining);
                     stagedFiles.Add((stageAbs, finalAbs));
                 }

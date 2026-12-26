@@ -91,7 +91,7 @@ public partial class DiagramView
                 title = _app.DiagramDetailed
                     ? Pick($"{_app.Project.Config.Name} — 详细工程原理框图", $"{_app.Project.Config.Name} — Detailed Engineering Block Diagram")
                     : Pick($"{_app.Project.Config.Name} — 简要原理框图", $"{_app.Project.Config.Name} — Brief Block Diagram");
-                subtitle = $"{eval.Summary.ActiveStateName}  |  {CascadeEngine.FormatFreq(eval.Summary.EffectiveFreqMhz)} → {CascadeEngine.FormatFreq(eval.Summary.FinalFreqMhz)}  |  Gain {eval.Summary.TotalGainDb:+0.0;-0.0;0.0} dB  |  NF {eval.Summary.TotalNfDb:F2} dB";
+                subtitle = CustomDiagramEngine.FormatDiagramSubtitle(eval.Summary);
             }
 
             WordReportExporter.ExportSingleDiagramDocx(dlg.FileName, title, subtitle, pngBytes, customDoc);

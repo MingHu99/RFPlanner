@@ -43,7 +43,8 @@ public static partial class Loc
 
         Register("MixerMode.HighSideDown", "高本振下变频 |fLO - fRF|", "High-Side LO |fLO - fRF|");
         Register("MixerMode.LowSideDown", "低本振下变频 |fRF - fLO|", "Low-Side LO |fRF - fLO|");
-        Register("MixerMode.UpConvert", "上变频 fRF + fLO", "Up-Convert fRF + fLO");
+        Register("MixerMode.UpConvert", "低本振上变频 fIF + fLO", "Low-LO Up-Convert fIF + fLO");
+        Register("MixerMode.UpConvertDiff", "高本振上变频 |fLO - fIF|", "High-LO Up-Convert |fLO - fIF|");
         Register("MixerNf.Ssb", "SSB 单边带", "SSB (Single Sideband)");
         Register("MixerNf.DsbToSsb", "DSB→SSB (+3dB)", "DSB→SSB (+3 dB)");
         Register("Iip3Method.Coherent", "相干电压叠加", "Coherent Voltage");
@@ -63,6 +64,8 @@ public static partial class Loc
         Register("Spec.Name.Nf", "级联噪声系数 NF", "Cascade Noise Figure");
         Register("Spec.Name.Op1db", "输出压缩点 OP1dB", "Output P1dB (OP1dB)");
         Register("Spec.Name.Iip3", "系统 IIP3", "System IIP3");
+        Register("Spec.Name.Oip3", "输出三阶截点 OIP3", "Output IP3 (OIP3)");
+        Register("Spec.Name.Pout", "输出功率 Pout", "Output Power (Pout)");
         Register("Spec.Name.Vswr", "端口驻波 VSWR", "Port VSWR");
         Register("Spec.Name.Spur", "混频带内杂散", "In-Band Mixer Spur");
         Register("Spec.Name.Sfdr", "无杂散动态范围 SFDR", "SFDR");
@@ -127,7 +130,9 @@ public static partial class Loc
         Register("Settings.Spec.TipGain", "链路总增益目标下限（≥ 目标值，dB）", "Minimum total cascade gain target (≥ target, dB)");
         Register("Settings.Spec.TipNf", "级联噪声系数目标上限（≤ 目标值，dB）", "Maximum cascade noise figure target (≤ target, dB)");
         Register("Settings.Spec.TipOp1db", "整机输出 1 dB 压缩点（P-1）目标下限（≥ 目标值，dBm）", "Minimum output 1 dB compression point target (≥ target, dBm)");
+        Register("Settings.Spec.TipPout", "发射输出功率目标下限（≥ 目标值，dBm）", "Minimum TX output power target (≥ target, dBm)");
         Register("Settings.Spec.TipIip3", "系统三阶截点目标下限（≥ 目标值，dBm）", "Minimum system IIP3 target (≥ target, dBm)");
+        Register("Settings.Spec.TipOip3", "输出三阶截点目标下限（≥ 目标值，dBm）", "Minimum system OIP3 target (≥ target, dBm)");
         Register("Settings.Spec.TipVswr", "端口驻波目标上限（≤ 目标值，须 ≥ 1.0，无量纲）", "Maximum port VSWR target (≤ target, ≥ 1.0, unitless)");
         Register("Settings.Spec.TipSpur", "最大杂散电平目标上限（≤ 目标值，例如 -65，同步驱动杂散分析与 WhatIF 规格目标）",
             "Maximum in-band spur target (≤ target, e.g., -65 dBc; drives Spur & WhatIF thresholds)");
@@ -264,11 +269,14 @@ public static partial class Loc
         Register("Curve.CascadeNf.Name", "级联 NF", "Cascade NF");
         Register("Curve.FreqNf.Tip", "随频率变化的级联噪声系数 / 噪声温度", "Cascade noise figure / noise temperature vs. frequency");
         Register("Curve.SysIip3.Name", "系统 IIP3", "System IIP3");
+        Register("Curve.SysOip3.Name", "系统 OIP3", "System OIP3");
         Register("Curve.FreqIip3.Tip", "随频率变化的系统输入三阶截点（自动分配右轴）", "System IIP3 vs. frequency (auto-assigned to right axis)");
+        Register("Curve.FreqOip3.Tip", "随频率变化的系统输出三阶截点（自动分配右轴）", "System OIP3 vs. frequency (auto-assigned to right axis)");
         Register("Curve.FreqPout.Tip", "扫描频段内末端输出功率", "Chain output power across sweep band");
         Register("Curve.AgcGain.Tip", "不同衰减态下的系统总增益", "Total system gain vs. attenuation step");
         Register("Curve.AgcNf.Tip", "衰减量增大时的级联噪声系数恶化轨迹", "Cascade NF degradation as attenuation increases");
         Register("Curve.AgcIip3.Tip", "衰减量增大时的系统 IIP3 改善轨迹（自动分配右轴）", "System IIP3 improvement as attenuation increases (right axis)");
+        Register("Curve.AgcOip3.Tip", "衰减量增大时的系统 OIP3 变化轨迹（自动分配右轴）", "System OIP3 vs. attenuation step (right axis)");
         Register("Curve.Sfdr.Name", "动态 SFDR", "SFDR");
         Register("Curve.AgcSfdr.Tip", "三阶无杂散动态范围 SFDR", "Third-order spurious-free dynamic range (SFDR)");
         Register("Curve.AgcPout.Tip", "各衰减态下的链路输出功率", "Chain output power across attenuation steps");
@@ -291,13 +299,18 @@ public static partial class Loc
         // Shared SpurMatrixControl
         Register("SpurMatrix.MainSignalTip", "1×1 期望主信号基准 (0.0 dBc)", "1×1 Desired main signal reference (0.0 dBc)");
         Register("SpurMatrix.LocInBand", "落入中频通带", "In IF passband");
+        Register("SpurMatrix.LocInBandRf", "落入发射通带", "In RF passband");
         Register("SpurMatrix.LocVisibleOob", "左图可见（带外）", "Visible on chart (out-of-band)");
         Register("SpurMatrix.LocHidden", "超出左图视口或低于底噪", "Outside chart viewport or below floor");
         Register("SpurMatrix.NearestFreq", "\n最近频点：{0} ≈ {1}（{2}）", "\nNearest freq: {0} ≈ {1} ({2})");
         Register("SpurMatrix.CustomNote", " · 已手工修改", " · Custom edited");
         Register("SpurMatrix.BaseTip", "({0}·RF ± {1}·LO) 手册基准 {2} dBc{3} · 当前工况 {4} dBc · 门限 {5} dBc{6}",
             "({0}·RF ± {1}·LO) Datasheet {2} dBc{3} · Operating {4} dBc · Limit {5} dBc{6}");
+        Register("SpurMatrix.BaseTipTx", "({0}·IF ± {1}·LO) 手册基准 {2} dBc{3} · 当前工况 {4} dBc · 门限 {5} dBc{6}",
+            "({0}·IF ± {1}·LO) Datasheet {2} dBc{3} · Operating {4} dBc · Limit {5} dBc{6}");
         Register("SpurMatrix.OpTip", "({0}·RF ± {1}·LO){2}\n手册基准：{3} dBc\n功率修正：{4} dB\n实时工况：{5} dBc（门限 {6} dBc，裕量 {7} dB）{8}",
             "({0}·RF ± {1}·LO){2}\nDatasheet: {3} dBc\nPower Scaling: {4} dB\nOperating: {5} dBc (Limit {6} dBc, Margin {7} dB){8}");
+        Register("SpurMatrix.OpTipTx", "({0}·IF ± {1}·LO){2}\n手册基准：{3} dBc\n功率修正：{4} dB\n实时工况：{5} dBc（门限 {6} dBc，裕量 {7} dB）{8}",
+            "({0}·IF ± {1}·LO){2}\nDatasheet: {3} dBc\nPower Scaling: {4} dB\nOperating: {5} dBc (Limit {6} dBc, Margin {7} dB){8}");
     }
 }

@@ -74,6 +74,7 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
     private FreqPlanAnalysis? _analysis;
     private FreqDisplayUnit _unit = FreqDisplayUnit.Mhz;
     private bool _perStageAutoScale = true;
+    private bool _isTransmit;
     private Point? _hoverPt;
     private readonly List<HoverLaneInfo> _laneHitRegions = new();
 
@@ -121,12 +122,13 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
         else _themeDirty = true;
     }
 
-    public void UpdateData(List<StageBandRow> rows, FreqPlanAnalysis? analysis, FreqDisplayUnit unit, bool perStageAutoScale)
+    public void UpdateData(List<StageBandRow> rows, FreqPlanAnalysis? analysis, FreqDisplayUnit unit, bool perStageAutoScale, bool isTransmit = false)
     {
         _rows = rows;
         _analysis = analysis;
         _unit = unit;
         _perStageAutoScale = perStageAutoScale;
+        _isTransmit = isTransmit;
         InvalidateMeasure();
         InvalidateVisual();
     }
@@ -387,7 +389,9 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
 
         var filterFill = ResBrush("ChartFilterFillBrush", dark ? Color.FromArgb(42, 34, 211, 238) : Color.FromArgb(31, 8, 145, 178));
 
-        // Render one clean lane per active mixer; overlay upstream BPF passband & extra cascaded images on Lane 0
+        // Render one clean lane per active mixer; overlay extra cascaded responses on Lane 0 (RX input) or last lane (TX output)
+        bool isTxMap = _isTransmit || (_rows.Count > 0 && _rows[^1].IsUpConvert);
+        int cascadedLaneIdx = isTxMap ? _rows.Count - 1 : 0;
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
@@ -415,7 +419,7 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
                 if (r.ImageFreqMhz > 0.1) { pts.Add(Math.Max(r.ImageFreqMhz - hbRaw, 0)); pts.Add(r.ImageFreqMhz + hbRaw); }
                 if (r.FilterStartMhz.HasValue) pts.Add(r.FilterStartMhz.Value);
                 if (r.FilterStopMhz.HasValue && r.FilterStopMhz.Value < 1e6) pts.Add(r.FilterStopMhz.Value);
-                if (i == 0)
+                if (i == cascadedLaneIdx)
                 {
                     foreach (var ci in extraCascaded)
                     {
@@ -508,8 +512,8 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
                 else topLabels.Add((anchorX, lbl, stroke.Brush));
             }
 
-            // On the 1st mixer's RF-input lane, overlay ONLY the extra cascaded images (zero duplicate frequencies!)
-            if (i == 0 && extraCascaded.Count > 0)
+            // On the system-port mixer lane (1st mixer for RX input, last mixer for TX RF output), overlay extra cascaded images
+            if (i == cascadedLaneIdx && extraCascaded.Count > 0)
             {
                 foreach (var ci in extraCascaded)
                 {
@@ -604,13 +608,15 @@ public sealed class FreqPlanMapCanvas : FrameworkElement
             };
             if (!string.IsNullOrEmpty(r.FilterLabel))
                 tipLines.Add(($"{filtSideWord}{filtRoleWord}: {r.FilterLabel}", r.FilterIsBandStop ? tipWarn : tipFilter));
-            var laneExtras = i == 0
+            var laneExtras = i == cascadedLaneIdx
                 ? extraCascaded
                 : r.CascadedResponses.Where(c => c.Kind is CascadedResponseKind.CascadedPrimaryImage or CascadedResponseKind.CascadedDoubleImage).ToList();
             foreach (var cr in laneExtras)
             {
                 Color c = cr.OverlapsSystemInputBand ? tipDanger : tipWarn;
-                string warn = cr.OverlapsSystemInputBand ? Pick(" [⚠落入输入通带]", " [⚠ In Input Band]") : "";
+                string warn = cr.OverlapsSystemInputBand
+                    ? (isTxMap ? Pick(" [⚠落入输出通带]", " [⚠ In Output Band]") : Pick(" [⚠落入输入通带]", " [⚠ In Input Band]"))
+                    : "";
                 string fml = string.IsNullOrEmpty(cr.SymbolicFormula) ? "" : $" ({cr.SymbolicFormula})";
                 tipLines.Add(($"{cr.ShortTag}{fml} = {FormatTooltipFreq(cr.InputFreqMhz)}{warn}: {cr.PathFormula}", c));
             }

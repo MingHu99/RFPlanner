@@ -55,6 +55,7 @@ public sealed class SpurMatrixControl : Grid
     private double _rfPinDbm = -30.0;
     private double _loDriveDbm = 13.0;
     private bool _editBaseline = true;
+    private bool _isUpConvert;
     private double _thresholdDbc = -65.0;
     private (int M, int N)? _highlightedCell;
     private IReadOnlyDictionary<(int M, int N), SpurCellLinkInfo>? _cellLinks;
@@ -271,7 +272,8 @@ public sealed class SpurMatrixControl : Grid
         (int M, int N)? highlightedCell = null,
         IReadOnlyDictionary<(int M, int N), SpurCellLinkInfo>? cellLinks = null,
         string? linkContextSig = null,
-        FreqDisplayUnit freqUnit = FreqDisplayUnit.Mhz)
+        FreqDisplayUnit freqUnit = FreqDisplayUnit.Mhz,
+        bool isUpConvert = false)
     {
         EnsurePoolInitialized();
 
@@ -284,6 +286,7 @@ public sealed class SpurMatrixControl : Grid
         _rfPinDbm = rfPinDbm;
         _loDriveDbm = loDriveDbm;
         _editBaseline = editBaseline;
+        _isUpConvert = isUpConvert;
         _thresholdDbc = thresholdDbc;
         _cellLinks = cellLinks;
         _freqUnit = freqUnit;
@@ -293,7 +296,7 @@ public sealed class SpurMatrixControl : Grid
 
         string hiSig = _highlightedCell.HasValue ? $"{_highlightedCell.Value.M},{_highlightedCell.Value.N}" : "";
         bool isDark = ThemeManager.IsDark;
-        string sig = $"{AppLanguage.CurrentTag}|{(isDark ? "D" : "L")}|{_activeMaxOrder}|{editBaseline}|{rfPinDbm:F1}|{loDriveDbm:F1}|{thresholdDbc:F1}|{hiSig}|{(int)_freqUnit}|{linkContextSig ?? ""}|{table.ComputeSignature()}";
+        string sig = $"{AppLanguage.CurrentTag}|{(isDark ? "D" : "L")}|{(isUpConvert ? "U" : "D")}|{_activeMaxOrder}|{editBaseline}|{rfPinDbm:F1}|{loDriveDbm:F1}|{thresholdDbc:F1}|{hiSig}|{(int)_freqUnit}|{linkContextSig ?? ""}|{table.ComputeSignature()}";
         if (!forceRefresh && _lastRenderSig == sig) return;
         _lastRenderSig = sig;
         _lastThemeDark = isDark;
@@ -350,15 +353,22 @@ public sealed class SpurMatrixControl : Grid
         double rowH = compact ? Math.Max(CellRowHeight - 2, 23) : CellRowHeight;
         _colDefs[0].Width = new GridLength(compact ? 38 : 44);
 
+        if (_cornerHeader.Child is TextBlock cornerTb)
+            cornerTb.Text = _isUpConvert ? "IF\\LO" : "RF\\LO";
+        string inRowSym = _isUpConvert ? "IF" : "RF";
         for (int i = 0; i <= MaxSupportedOrder; i++)
         {
             bool vis = i <= _activeMaxOrder;
             _rowDefs[i + 1].Height = vis ? new GridLength(rowH) : new GridLength(0);
             _colDefs[i + 1].Width = vis ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            _colDefs[i + 1].MinWidth = vis ? (compact ? 40.0 : 44.0) : 0.0;
+            _colDefs[i + 1].MinWidth = vis ? (compact ? 46.0 : 48.0) : 0.0;
             _rowHeaders[i].Visibility = vis ? Visibility.Visible : Visibility.Collapsed;
             _colHeaders[i].Visibility = vis ? Visibility.Visible : Visibility.Collapsed;
-            if (_rowHeaders[i].Child is TextBlock rtb) rtb.FontSize = headerFont;
+            if (_rowHeaders[i].Child is TextBlock rtb)
+            {
+                rtb.FontSize = headerFont;
+                rtb.Text = $"{i}{inRowSym}";
+            }
             if (_colHeaders[i].Child is TextBlock ctb) ctb.FontSize = headerFont;
         }
 
@@ -426,7 +436,7 @@ public sealed class SpurMatrixControl : Grid
                     : (_freqUnit == FreqDisplayUnit.Ghz
                         ? $"{link.NearestFreqMhz * 0.001:0.###} GHz"
                         : $"{link.NearestFreqMhz:0.#} MHz");
-                string locDesc = inIfBand ? Loc.Get("SpurMatrix.LocInBand")
+                string locDesc = inIfBand ? Loc.Get(_isUpConvert ? "SpurMatrix.LocInBandRf" : "SpurMatrix.LocInBand")
                     : visOnActive ? Loc.Get("SpurMatrix.LocVisibleOob")
                     : Loc.Get("SpurMatrix.LocHidden");
                 string freqLine = link != null
@@ -445,7 +455,7 @@ public sealed class SpurMatrixControl : Grid
                     cell.BorderBrush = isHighlighted ? accent : hairline;
                     cell.BorderThickness = new Thickness(isHighlighted ? 1.8 : 0.5);
                     Panel.SetZIndex(cell, isHighlighted ? 5 : 0);
-                    cell.ToolTip = Loc.Format("SpurMatrix.BaseTip", m, n,
+                    cell.ToolTip = Loc.Format(_isUpConvert ? "SpurMatrix.BaseTipTx" : "SpurMatrix.BaseTip", m, n,
                         baseDbc.ToString("F1", CultureInfo.InvariantCulture), customNote,
                         opDbc.ToString("F1", CultureInfo.InvariantCulture),
                         critThr.ToString("F0", CultureInfo.InvariantCulture), freqLine);
@@ -462,7 +472,7 @@ public sealed class SpurMatrixControl : Grid
                     cell.BorderBrush = isHighlighted ? accent : hairline;
                     cell.BorderThickness = new Thickness(isHighlighted ? 1.8 : 0.5);
                     Panel.SetZIndex(cell, isHighlighted ? 5 : 0);
-                    cell.ToolTip = Loc.Format("SpurMatrix.OpTip", m, n, customNote,
+                    cell.ToolTip = Loc.Format(_isUpConvert ? "SpurMatrix.OpTipTx" : "SpurMatrix.OpTip", m, n, customNote,
                         baseDbc.ToString("F1", CultureInfo.InvariantCulture),
                         delta.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture),
                         opDbc.ToString("F1", CultureInfo.InvariantCulture),

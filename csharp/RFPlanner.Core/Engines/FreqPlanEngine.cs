@@ -86,21 +86,24 @@ public static class FreqPlanEngine
 {
     /// <summary>
     /// Computes the output-side local image frequency: for downconversion |2·LO − fIn| (opposite side of LO);
-    /// for upconversion |LO − fIn| (the unwanted lower sideband emitted at the mixer output port).
+    /// for sum upconversion |LO − fIn| (unwanted LSB); for diff upconversion LO + fIn (unwanted USB).
     /// </summary>
-    public static double ComputeOutputImageMhz(double freqInMhz, double loFreqMhz, MixerMode mode) =>
-        mode == MixerMode.UpConvert
-            ? Math.Abs(loFreqMhz - freqInMhz)
-            : Math.Abs(2.0 * loFreqMhz - freqInMhz);
+    public static double ComputeOutputImageMhz(double freqInMhz, double loFreqMhz, MixerMode mode) => mode switch
+    {
+        MixerMode.UpConvert => Math.Abs(loFreqMhz - freqInMhz),
+        MixerMode.UpConvertDiff => loFreqMhz + freqInMhz,
+        _ => Math.Abs(2.0 * loFreqMhz - freqInMhz)
+    };
 
     /// <summary>
     /// Computes the unwanted input-port image frequency that converts to the desired output frequency:
-    /// for downconversion |2·LO − fIn|; for upconversion fIn + 2·LO (= fOut + LO, down-converting via fIn' − LO = fOut).
+    /// for downconversion |2·LO − fIn|; for sum upconversion fIn + 2·LO; for diff upconversion |2·LO − fIn|.
     /// </summary>
-    public static double ComputeInputPortImageMhz(double freqInMhz, double loFreqMhz, MixerMode mode) =>
-        mode == MixerMode.UpConvert
-            ? freqInMhz + 2.0 * loFreqMhz
-            : Math.Abs(2.0 * loFreqMhz - freqInMhz);
+    public static double ComputeInputPortImageMhz(double freqInMhz, double loFreqMhz, MixerMode mode) => mode switch
+    {
+        MixerMode.UpConvert => freqInMhz + 2.0 * loFreqMhz,
+        _ => Math.Abs(2.0 * loFreqMhz - freqInMhz)
+    };
 
     /// <summary>Backward-compatible alias for <see cref="ComputeOutputImageMhz"/>.</summary>
     public static double ComputeLocalImageMhz(double freqInMhz, double loFreqMhz, MixerMode mode) =>
@@ -110,7 +113,8 @@ public static class FreqPlanEngine
         IReadOnlyList<ActiveMixerNode> activeMixers,
         double systemInputMhz,
         double bandwidthMhz,
-        bool includeCascaded = true)
+        bool includeCascaded = true,
+        ChainDirection direction = ChainDirection.Receive)
     {
         double bw = Math.Max(bandwidthMhz, 1e-5);
         double finalOut = activeMixers.Count > 0 ? activeMixers[^1].FreqOutMhz : systemInputMhz;
@@ -125,6 +129,12 @@ public static class FreqPlanEngine
         if (activeMixers.Count == 0)
             return result;
 
+        if (direction == ChainDirection.Transmit)
+        {
+            AnalyzeTransmitForward(activeMixers, systemInputMhz, finalOut, bw, includeCascaded, result);
+            return result;
+        }
+
         var raw = new List<CascadedImageResponse>();
 
         // Local-only mode: report each active mixer's own single-stage local image without multi-stage back-propagation
@@ -133,23 +143,27 @@ public static class FreqPlanEngine
             for (int k = 0; k < activeMixers.Count; k++)
             {
                 var mk = activeMixers[k];
-                bool isUp = mk.Mode == MixerMode.UpConvert;
+                bool isUp = mk.Mode.IsUpConversion();
                 double imgMhz = isUp
                     ? ComputeOutputImageMhz(mk.FreqInMhz, mk.LoFreqMhz, mk.Mode)
                     : ComputeInputPortImageMhz(mk.FreqInMhz, mk.LoFreqMhz, mk.Mode);
                 if (imgMhz <= 1e-4) continue;
                 int ord1 = k + 1;
                 var terms = isUp
-                    ? NormalizeLeadingSign(mk.LoFreqMhz >= mk.FreqInMhz
-                        ? [(+1, $"LO{ord1}", mk.LoFreqMhz), (-1, $"IF{ord1}", mk.FreqInMhz)]
-                        : [(+1, $"IF{ord1}", mk.FreqInMhz), (-1, $"LO{ord1}", mk.LoFreqMhz)])
+                    ? NormalizeLeadingSign(mk.Mode == MixerMode.UpConvertDiff
+                        ? [(+1, $"LO{ord1}", mk.LoFreqMhz), (+1, $"IF{ord1}", mk.FreqInMhz)]
+                        : (mk.LoFreqMhz >= mk.FreqInMhz
+                            ? [(+1, $"LO{ord1}", mk.LoFreqMhz), (-1, $"IF{ord1}", mk.FreqInMhz)]
+                            : [(+1, $"IF{ord1}", mk.FreqInMhz), (-1, $"LO{ord1}", mk.LoFreqMhz)]))
                     : NormalizeLeadingSign(BuildLocalImageTerms(mk, ord1));
+                string sideLblCn = mk.Mode == MixerMode.UpConvertDiff ? "上边带" : "下边带";
+                string sideLblEn = mk.Mode == MixerMode.UpConvertDiff ? "USB" : "LSB";
                 string stageTag = isUp
-                    ? (k == 0 ? Pick("一混下边带", "M1 LSB") : (k == 1 ? Pick("二混下边带", "M2 LSB") : Pick($"{ord1}混下边带", $"M{ord1} LSB")))
+                    ? (k == 0 ? Pick($"一混{sideLblCn}", $"M1 {sideLblEn}") : (k == 1 ? Pick($"二混{sideLblCn}", $"M2 {sideLblEn}") : Pick($"{ord1}混{sideLblCn}", $"M{ord1} {sideLblEn}")))
                     : (k == 0 ? Pick("一混镜像", "M1 Image") : (k == 1 ? Pick("二混镜像", "M2 Image") : Pick($"{ord1}混镜像", $"M{ord1} Image")));
                 string path = isUp
-                    ? Pick($"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber}输出下边带] {FmtMhz(imgMhz)} (主频 {FmtMhz(mk.FreqOutMhz)})",
-                           $"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber} Output LSB] {FmtMhz(imgMhz)} (Main {FmtMhz(mk.FreqOutMhz)})")
+                    ? Pick($"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber}输出{sideLblCn}] {FmtMhz(imgMhz)} (主频 {FmtMhz(mk.FreqOutMhz)})",
+                           $"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber} Output {sideLblEn}] {FmtMhz(imgMhz)} (Main {FmtMhz(mk.FreqOutMhz)})")
                     : Pick($"{FmtMhz(imgMhz)} →[S{mk.StageNumber}本级镜像] {FmtMhz(mk.FreqOutMhz)}",
                            $"{FmtMhz(imgMhz)} →[S{mk.StageNumber} Local Image] {FmtMhz(mk.FreqOutMhz)}");
                 raw.Add(MakeResponse(
@@ -379,7 +393,7 @@ public static class FreqPlanEngine
     private static List<(int Sign, string Name, double ValueMhz)> BuildLocalImageTerms(ActiveMixerNode m, int ord1)
     {
         string lo = $"LO{ord1}";
-        string outTok = m.Mode == MixerMode.UpConvert ? $"RF{ord1}" : $"IF{ord1}";
+        string outTok = m.Mode.IsUpConversion() ? $"RF{ord1}" : $"IF{ord1}";
         return ResolvePhysicalBranch(m) switch
         {
             PhysicalMixerBranch.HighSideDown => [(+1, lo, m.LoFreqMhz), (+1, outTok, m.FreqOutMhz)],
@@ -387,6 +401,269 @@ public static class FreqPlanEngine
                 ? [(+1, lo, m.LoFreqMhz), (-1, outTok, m.FreqOutMhz)]
                 : [(+1, outTok, m.FreqOutMhz), (-1, lo, m.LoFreqMhz)],
             _ => [(+1, lo, m.LoFreqMhz), (+1, outTok, m.FreqOutMhz)]
+        };
+    }
+
+    /// <summary>
+    /// Forward multi-stage TX sideband, LO-leakage, and feedthrough propagation to the final RF output port.
+    /// In TX mode, unwanted products originate inside upstream mixers and propagate forward through downstream
+    /// upconverters where they must be rejected by inter-stage IF filters and post-mixer RF filters/SFBs.
+    /// </summary>
+    private static void AnalyzeTransmitForward(
+        IReadOnlyList<ActiveMixerNode> activeMixers,
+        double systemInputMhz,
+        double finalOutMhz,
+        double bwMhz,
+        bool includeCascaded,
+        FreqPlanAnalysis result)
+    {
+        var raw = new List<CascadedImageResponse>();
+        int n = activeMixers.Count;
+
+        for (int k = 0; k < n; k++)
+        {
+            var mk = activeMixers[k];
+            int ord1 = k + 1;
+            bool isDiffUp = mk.Mode == MixerMode.UpConvertDiff;
+            bool isSumUp = mk.Mode == MixerMode.UpConvert;
+            // In TX forward propagation, a downconverter stage's unwanted 1x1 output sideband is LO + fIn (sum product),
+            // whereas UpConvertDiff's unwanted output sideband is LO + fIF and UpConvert's is |LO - fIF|.
+            double localOutImg = isSumUp
+                ? Math.Abs(mk.LoFreqMhz - mk.FreqInMhz)
+                : (mk.LoFreqMhz + mk.FreqInMhz);
+            string sideCn = isDiffUp ? "上边带" : (isSumUp ? "下边带" : "和频边带");
+            string sideEn = isDiffUp ? "USB" : (isSumUp ? "LSB" : "Sum SB");
+            var localTerms = NormalizeLeadingSign(isSumUp
+                ? (mk.LoFreqMhz >= mk.FreqInMhz
+                    ? [(+1, $"LO{ord1}", mk.LoFreqMhz), (-1, $"IF{ord1}", mk.FreqInMhz)]
+                    : [(+1, $"IF{ord1}", mk.FreqInMhz), (-1, $"LO{ord1}", mk.LoFreqMhz)])
+                : [(+1, $"LO{ord1}", mk.LoFreqMhz), (+1, $"IF{ord1}", mk.FreqInMhz)]);
+
+            // 1. Local unwanted sideband at mixer k's own output
+            if (localOutImg > 1e-4 && (!includeCascaded || k == n - 1))
+            {
+                string tag = n == 1
+                    ? Pick($"上混{sideCn}", $"Tx {sideEn}")
+                    : (k == n - 1 ? Pick($"末级{sideCn}", $"M{ord1} {sideEn}") : Pick($"{ord1}混{sideCn}", $"M{ord1} {sideEn}"));
+                string path = Pick(
+                    $"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber}输出{sideCn}] {FmtMhz(localOutImg)} (主频 {FmtMhz(mk.FreqOutMhz)})",
+                    $"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber} Output {sideEn}] {FmtMhz(localOutImg)} (Main {FmtMhz(mk.FreqOutMhz)})");
+                raw.Add(MakeTxResponse(
+                    CascadedResponseKind.PrimaryStageImage, k, mk.StageNumber,
+                    outFreqMhz: localOutImg, intermFreqMhz: localOutImg, finalOutMhz: k == n - 1 ? finalOutMhz : mk.FreqOutMhz,
+                    bwMhz: bwMhz, shortTag: tag, symbolicFormula: FormatSignedTerms(localTerms),
+                    formulaTerms: localTerms, pathFormula: path, isLoLeakage: false, isCascaded: false));
+            }
+
+            if (!includeCascaded) continue;
+
+            // 2. Final mixer direct LO leakage at RF output port
+            if (k == n - 1 && mk.LoFreqMhz > 1e-4)
+            {
+                var loTerms = new List<(int, string, double)> { (+1, $"LO{ord1}", mk.LoFreqMhz) };
+                raw.Add(MakeTxResponse(
+                    CascadedResponseKind.DirectFinalFeedthrough, k, mk.StageNumber,
+                    outFreqMhz: mk.LoFreqMhz, intermFreqMhz: mk.LoFreqMhz, finalOutMhz: finalOutMhz,
+                    bwMhz: bwMhz, shortTag: Pick($"LO{ord1} 泄漏", $"LO{ord1} Leak"),
+                    symbolicFormula: $"LO{ord1}", formulaTerms: loTerms,
+                    pathFormula: Pick($"LO{ord1} {FmtMhz(mk.LoFreqMhz)} →[S{mk.StageNumber} LO→RF泄漏] {FmtMhz(mk.LoFreqMhz)}",
+                                      $"LO{ord1} {FmtMhz(mk.LoFreqMhz)} →[S{mk.StageNumber} LO→RF Leak] {FmtMhz(mk.LoFreqMhz)}"),
+                    isLoLeakage: true, isCascaded: false));
+            }
+
+            if (k >= n - 1) continue;
+
+            // 3. Forward-propagate mixer k's unwanted sideband through downstream mixers j = k+1 .. n-1
+            if (localOutImg > 1e-4)
+            {
+                var branches = new List<(double FreqMhz, int Flips, string Path, List<(int Sign, string Name, double ValueMhz)> Terms)>
+                {
+                    (localOutImg, 0, $"{FmtMhz(mk.FreqInMhz)} →[S{mk.StageNumber}{Pick(sideCn, " " + sideEn)}] {FmtMhz(localOutImg)}", localTerms)
+                };
+                for (int j = k + 1; j < n; j++)
+                {
+                    var mj = activeMixers[j];
+                    string loTok = $"LO{j + 1}";
+                    var next = new List<(double FreqMhz, int Flips, string Path, List<(int Sign, string Name, double ValueMhz)> Terms)>();
+                    foreach (var br in branches)
+                    {
+                        foreach (var (outF, isOpposite, op) in ForwardPropagateOneMixer(br.FreqMhz, mj))
+                        {
+                            if (outF <= 1e-4) continue;
+                            int flips = br.Flips + (isOpposite ? 1 : 0);
+                            if (flips > 2) continue;
+                            string hop = isOpposite ? $"S{mj.StageNumber}{Pick("镜像边带", " Sideband")}" : $"S{mj.StageNumber}{Pick("主路", " Main")}";
+                            var nextTerms = CombineTerms(loTok, mj.LoFreqMhz, br.Terms, op);
+                            next.Add((outF, flips, $"{br.Path} →[{hop}] {FmtMhz(outF)}", nextTerms));
+                        }
+                    }
+                    branches = next.Take(32).ToList();
+                }
+
+                foreach (var br in branches)
+                {
+                    var normTerms = NormalizeLeadingSign(br.Terms);
+                    bool isDouble = br.Flips > 0;
+                    string tag = isDouble
+                        ? Pick($"M{ord1}边带双折算", $"M{ord1} Double SB")
+                        : Pick($"M{ord1}{sideCn}前传", $"M{ord1} {sideEn} Fwd");
+                    raw.Add(MakeTxResponse(
+                        isDouble ? CascadedResponseKind.CascadedDoubleImage : CascadedResponseKind.CascadedPrimaryImage,
+                        k, mk.StageNumber, outFreqMhz: br.FreqMhz, intermFreqMhz: localOutImg, finalOutMhz: finalOutMhz,
+                        bwMhz: bwMhz, shortTag: tag, symbolicFormula: FormatSignedTerms(normTerms),
+                        formulaTerms: normTerms, pathFormula: br.Path, isLoLeakage: false, isCascaded: true));
+                }
+            }
+
+            // 4. Forward-propagate mixer k's LO leakage through downstream mixers to final RF output
+            if (mk.LoFreqMhz > 1e-4)
+            {
+                var loBranches = new List<(double FreqMhz, string Path, List<(int Sign, string Name, double ValueMhz)> Terms)>
+                {
+                    (mk.LoFreqMhz, $"LO{ord1} {FmtMhz(mk.LoFreqMhz)} →[S{mk.StageNumber}{Pick("泄漏", " Leak")}]", [(+1, $"LO{ord1}", mk.LoFreqMhz)])
+                };
+                for (int j = k + 1; j < n; j++)
+                {
+                    var mj = activeMixers[j];
+                    string loTok = $"LO{j + 1}";
+                    var next = new List<(double FreqMhz, string Path, List<(int Sign, string Name, double ValueMhz)> Terms)>();
+                    foreach (var br in loBranches)
+                    {
+                        foreach (var (outF, isOpposite, op) in ForwardPropagateOneMixer(br.FreqMhz, mj))
+                        {
+                            if (outF <= 1e-4) continue;
+                            string oppLbl = op == BackPropOp.LoPlusTarget ? Pick("和频", " Sum") : Pick("差频", " Diff");
+                            string hop = isOpposite ? $"S{mj.StageNumber}{oppLbl}" : $"S{mj.StageNumber}{Pick("主路", " Main")}";
+                            next.Add((outF, $"{br.Path} →[{hop}] {FmtMhz(outF)}", CombineTerms(loTok, mj.LoFreqMhz, br.Terms, op)));
+                        }
+                    }
+                    loBranches = next.Take(16).ToList();
+                }
+
+                foreach (var br in loBranches)
+                {
+                    var normTerms = NormalizeLeadingSign(br.Terms);
+                    raw.Add(MakeTxResponse(
+                        CascadedResponseKind.DirectIfFeedthrough, k, mk.StageNumber,
+                        outFreqMhz: br.FreqMhz, intermFreqMhz: mk.LoFreqMhz, finalOutMhz: finalOutMhz,
+                        bwMhz: bwMhz, shortTag: Pick($"LO{ord1}混频串扰", $"LO{ord1} Mix Leak"),
+                        symbolicFormula: FormatSignedTerms(normTerms), formulaTerms: normTerms,
+                        pathFormula: br.Path, isLoLeakage: true, isCascaded: true));
+                }
+            }
+        }
+
+        // 5. System input IF leaking straight through upstream mixers into final mixer
+        if (includeCascaded && n > 1 && systemInputMhz > 1e-4)
+        {
+            var lastM = activeMixers[^1];
+            string bypass = string.Join("·", activeMixers.Take(n - 1).Select(m => $"S{m.StageNumber}"));
+            foreach (var (outF, isOpposite, op) in ForwardPropagateOneMixer(systemInputMhz, lastM))
+            {
+                if (outF <= 1e-4) continue;
+                var terms = NormalizeLeadingSign(CombineTerms($"LO{n}", lastM.LoFreqMhz, [(+1, "IF_in", systemInputMhz)], op));
+                raw.Add(MakeTxResponse(
+                    CascadedResponseKind.DirectImageFeedthrough, n - 1, lastM.StageNumber,
+                    outFreqMhz: outF, intermFreqMhz: systemInputMhz, finalOutMhz: finalOutMhz,
+                    bwMhz: bwMhz, shortTag: Pick("输入IF直通混频", "IF-In Feedthru"),
+                    symbolicFormula: FormatSignedTerms(terms), formulaTerms: terms,
+                    pathFormula: $"{FmtMhz(systemInputMhz)} →[{bypass}{Pick("直通", " Thru")}] →[S{lastM.StageNumber}{(isOpposite ? Pick("边带", " SB") : Pick("主路", " Main"))}] {FmtMhz(outF)}",
+                    isLoLeakage: false, isCascaded: true));
+            }
+        }
+
+        foreach (var item in raw)
+        {
+            bool dup = result.Responses.Any(r =>
+                r.Kind == item.Kind
+                && r.SourceMixerOrdinal == item.SourceMixerOrdinal
+                && Math.Abs(r.InputFreqMhz - item.InputFreqMhz) < 1e-4);
+            if (!dup)
+                result.Responses.Add(item);
+        }
+    }
+
+    private static IEnumerable<(double OutFreqMhz, bool IsOppositeBranch, BackPropOp Op)> ForwardPropagateOneMixer(double inFreqMhz, ActiveMixerNode m)
+    {
+        if (inFreqMhz <= 1e-4) yield break;
+        double sumF = m.LoFreqMhz + inFreqMhz;
+        double diffF = Math.Abs(m.LoFreqMhz - inFreqMhz);
+        BackPropOp diffOp = m.LoFreqMhz >= inFreqMhz ? BackPropOp.LoMinusTarget : BackPropOp.TargetMinusLo;
+        if (m.Mode == MixerMode.UpConvert)
+        {
+            yield return (sumF, false, BackPropOp.LoPlusTarget);
+            if (diffF > 1e-4) yield return (diffF, true, diffOp);
+        }
+        else if (m.Mode == MixerMode.UpConvertDiff)
+        {
+            if (diffF > 1e-4) yield return (diffF, false, diffOp);
+            yield return (sumF, true, BackPropOp.LoPlusTarget);
+        }
+        else
+        {
+            if (diffF > 1e-4) yield return (diffF, false, diffOp);
+            yield return (sumF, true, BackPropOp.LoPlusTarget);
+        }
+    }
+
+    private static CascadedImageResponse MakeTxResponse(
+        CascadedResponseKind kind,
+        int sourceOrd,
+        int sourceStageNum,
+        double outFreqMhz,
+        double intermFreqMhz,
+        double finalOutMhz,
+        double bwMhz,
+        string shortTag,
+        string symbolicFormula,
+        List<(int Sign, string Name, double ValueMhz)> formulaTerms,
+        string pathFormula,
+        bool isLoLeakage,
+        bool isCascaded)
+    {
+        double offset = outFreqMhz - finalOutMhz;
+        double absOff = Math.Abs(offset);
+        bool overlapsOut = absOff < bwMhz;
+        bool nearOut = !overlapsOut && absOff < bwMhz * 2.5;
+        string offFmt = absOff < 1.0 ? offset.ToString("+0.####;-0.####;0", CultureInfo.InvariantCulture) : offset.ToString("+0.#;-0.#;0", CultureInfo.InvariantCulture);
+
+        string risk;
+        if (overlapsOut)
+            risk = Pick($"⚠ 落入发射 RF 通带（偏移 {offFmt} MHz，后级射频滤波无法抑制，需调整中频或本振）",
+                        $"⚠ Falls inside TX RF passband (offset {offFmt} MHz; post-mixer RF filter cannot reject — adjust IF or LO)");
+        else if (nearOut)
+            risk = Pick($"⚠ 紧邻发射 RF 通带（偏移 {offFmt} MHz，需陡峭后级带通/开关滤波组或级间中频滤波抑制）",
+                        $"⚠ Close to TX RF passband (offset {offFmt} MHz; requires steep post-mixer RF/SFB or inter-stage IF filtering)");
+        else if (isLoLeakage)
+            risk = isCascaded
+                ? Pick("前级本振泄漏经后级混频前传：依赖级间中频带通滤波 + 前级 LO→RF 隔离度抑制",
+                       "Upstream LO leakage mixed forward: suppressed by inter-stage IF BPF + mixer LO→RF isolation")
+                : Pick("末级本振泄漏：依赖混频器 LO→RF 隔离度与后级射频带通/开关滤波组抑制",
+                       "Final-stage LO leakage: suppressed by mixer LO→RF isolation and post-mixer RF BPF/SFB");
+        else if (isCascaded)
+            risk = Pick("前级上混边带经后级混频前传：依赖级间中频滤波与后级射频滤波联合抑制",
+                        "Upstream sideband propagated through downstream mixer: suppressed by inter-stage IF + post-mixer RF filtering");
+        else
+            risk = Pick("发射无用边带：依赖后级射频带通滤波 / 开关滤波组或 I/Q 镜像抑制混频器抑制",
+                        "Unwanted TX sideband: suppressed by post-mixer RF BPF / filter bank or I/Q image-reject mixer");
+
+        return new CascadedImageResponse
+        {
+            Kind = kind,
+            SourceMixerOrdinal = sourceOrd,
+            SourceStageNumber = sourceStageNum,
+            InputFreqMhz = outFreqMhz,
+            IntermediateFreqMhz = intermFreqMhz,
+            FinalOutFreqMhz = finalOutMhz,
+            OffsetFromSystemInputMhz = offset,
+            OverlapsSystemInputBand = overlapsOut,
+            NearSystemInputBand = nearOut,
+            OverlapsIntermediateBand = false,
+            ShortTag = shortTag,
+            SymbolicFormula = symbolicFormula,
+            FormulaTerms = formulaTerms,
+            PathFormula = pathFormula,
+            RiskNote = risk
         };
     }
 

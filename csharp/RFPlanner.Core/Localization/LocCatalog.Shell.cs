@@ -26,6 +26,8 @@ public static partial class Loc
         Register("Nav.MonteCarloTip", "蒙特卡洛良率与容差灵敏度分析 · Ctrl+6", "Monte Carlo Yield & Tolerance Sensitivity · Ctrl+6");
         Register("Nav.Diagram", "原理框图", "Block Diagram");
         Register("Nav.DiagramTip", "原理框图与自由编辑导出 · Ctrl+7", "RF Block Diagram & Custom Diagram Export · Ctrl+7");
+        Register("Nav.RfTools", "射频工具", "RF Tools");
+        Register("Nav.RfToolsTip", "微带线 / 传输线阻抗计算与射频单位换算工具箱 · Ctrl+8", "Microstrip / Transmission-Line Impedance & RF Engineering Calculators · Ctrl+8");
 
         // Sidebar Operating Point Panel
         Register("Side.OperatingPoint", "工作点", "Operating Point");
@@ -52,7 +54,7 @@ public static partial class Loc
         Register("Side.BwBoxStateTip", "只修改当前工况的瞬时带宽", "Modify instantaneous bandwidth for active state only");
         Register("Side.BwBoxOverrideTip", "状态覆写中（标称基准：{0} MHz）· 支持 500 / 0.5G / 200k",
             "State override active (nominal: {0} MHz) · Supports 500 / 0.5G / 200k");
-        Register("Side.TempBoxTip", "环境温度（国内默认 25°C）", "Ambient temperature (default 25 °C)");
+        Register("Side.TempBoxTip", "环境温度（默认 25°C）", "Ambient temperature (default 25 °C)");
         Register("Side.TempBoxOverrideTip", "状态覆写中（标称基准：{0} °C）", "State override active (nominal: {0} °C)");
         Register("Side.OutFreqNoMixerTip", "无启用的混频器，输出跟随输入频率。点击箭头进入频率规划。",
             "No active mixer; output follows input frequency. Click arrow to open Frequency Planning.");
@@ -93,6 +95,19 @@ public static partial class Loc
             "RF operating conditions, spec targets, calculation models, and document metadata");
         Register("Menu.File.Save", "保存工程", "Save Project");
         Register("Menu.File.SaveAs", "另存为…", "Save As…");
+        Register("Menu.File.CheckUpdate", "检查更新…", "Check for Updates…");
+        Register("Menu.File.AutoCheckUpdates", "启动时自动检查更新", "Auto-Check Updates on Startup");
+        Register("Top.UpdateBadgeTip", "发现远程仓库新版本，点击查看更新详情并安装", "New version available on GitHub Releases; click to view and install");
+        Register("Update.Title", "软件更新", "Software Update");
+        Register("Update.Checking", "正在检查更新…", "Checking for Updates…");
+        Register("Update.NotesHeader", "更新说明", "Release Notes");
+        Register("Update.AutoCheck", "启动时自动检查更新", "Auto-check on startup");
+        Register("Update.SkipBtn", "跳过此版本", "Skip Version");
+        Register("Update.OpenGitHub", "GitHub 发布页", "GitHub Release");
+        Register("Update.DownloadInstallBtn", "下载并安装", "Download & Install");
+        Register("Update.DownloadPortableBtn", "下载便携版 (.zip)", "Download Portable (.zip)");
+        Register("Update.CancelDownloadBtn", "取消下载", "Cancel Download");
+        Register("Update.RecheckBtn", "重新检查", "Check Again");
 
         Register("Top.UndoTip", "撤销 (Ctrl+Z)", "Undo (Ctrl+Z)");
         Register("Top.RedoTip", "重做 (Ctrl+Y / Ctrl+Shift+Z)", "Redo (Ctrl+Y / Ctrl+Shift+Z)");
@@ -114,18 +129,17 @@ public static partial class Loc
         Register("Top.Arch.NoMixer", "无变频级", "No Mixer");
         Register("Top.Arch.ViewDetailsTip", "查看规格与器件明细", "View spec and stage diagnostics");
 
-        Register("Top.LibDrawerBtn", "器件库与工具", "Library & Tools");
-        Register("Top.LibDrawerTip", "全局展开/收起离线器件库与射频计算工具（Esc 关闭）",
-            "Toggle offline component library & RF calculators drawer (Esc to close)");
-        Register("Top.LibScrimTip", "点击遮罩收起器件库与工具抽屉 (Esc)", "Click backdrop to close Library & Tools drawer (Esc)");
+        Register("Top.LibDrawerBtn", "器件库", "Component Library");
+        Register("Top.LibDrawerTip", "全局展开/收起离线器件库抽屉（Esc 关闭）",
+            "Toggle offline component library drawer (Esc to close)");
+        Register("Top.LibScrimTip", "点击遮罩收起器件库抽屉 (Esc)", "Click backdrop to close Component Library drawer (Esc)");
 
         Register("Top.ExportBtn", "导出 ▾", "Export ▾");
         Register("Top.ExportBtnTip", "导出报告或表格", "Export reports or spreadsheets");
-        Register("Menu.Export.Word", "导出 Word 工程方案报告 (.docx · 含原理图)", "Export Word Engineering Proposal (.docx · with Diagrams)");
-        Register("Menu.Export.Html", "导出 HTML 网页评审报告 (.html)", "Export HTML Review Report (.html)");
-        Register("Menu.Export.CopyWord", "复制级联预算表到 Word / WPS（带格式表格）", "Copy Formatted Cascade Table to Word / Excel");
-        Register("Menu.Export.Excel", "导出 Excel 多表工作簿 (.xlsx · 含实时公式)", "Export Excel Multi-Sheet Workbook (.xlsx · Live Formulas)");
-        Register("Menu.Export.Csv", "导出单状态级联表 (.csv)", "Export Single-State Cascade Table (.csv)");
+        Register("Menu.Export.Word", "Word 报告 (.docx)", "Word Report (.docx)");
+        Register("Menu.Export.Html", "HTML 报告 (.html)", "HTML Report (.html)");
+        Register("Menu.Export.Excel", "Excel 工作簿 (.xlsx)", "Excel Workbook (.xlsx)");
+        Register("Menu.Export.Csv", "CSV 级联表 (.csv)", "CSV Table (.csv)");
 
         // Spec Bus Popup
         Register("SpecPopup.Title", "系统规格核验", "System Spec Compliance");
@@ -182,9 +196,6 @@ public static partial class Loc
             "Cleared operating-point overrides for \"{0}\" (restored nominal baseline)");
         Register("Status.ExportWordOk", "已导出 Word 方案报告：{0}", "Exported Word proposal: {0}");
         Register("Status.ExportWordFail", "导出 Word 报告失败：{0}", "Failed to export Word report: {0}");
-        Register("Status.CopyTableOk", "已复制带格式级联预算表，可直接 Ctrl+V 粘贴到 Word / WPS / Excel",
-            "Copied formatted cascade table (paste directly into Word / Excel with Ctrl+V)");
-        Register("Status.CopyTableFail", "复制预算表失败：{0}", "Failed to copy cascade table: {0}");
         Register("Status.ExportExcelOk", "已导出 Excel 工作簿：{0}", "Exported Excel workbook: {0}");
         Register("Status.ExportExcelFail", "导出 Excel 失败：{0}", "Failed to export Excel workbook: {0}");
         Register("Status.ExportHtmlOk", "已导出 HTML 报告：{0}", "Exported HTML report: {0}");

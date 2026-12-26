@@ -283,6 +283,7 @@ public partial class CascadeView : UserControl
 
         // 4. Bottom Panel: Permanent Top Spec KPI Ribbon + System Summary + Persistent Selected Stage Inspector + DataGrids
         ColCumIip3.Header = isTx ? "∑OIP3" : "∑IIP3";
+        ColCumIip2.Header = isTx ? "∑OIP2" : "∑IIP2";
         RefreshTableModeButtons();
         RefreshTopKpiRibbon(eval, specs, combinedRev);
         RefreshSystemSummary(eval, combinedRev);

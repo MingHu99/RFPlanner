@@ -192,7 +192,7 @@ public partial class FreqWorkbenchView : UserControl
             double fLo = eval.Stages[si].EffectiveLoFreqMhz ?? _app.Project.Stages[si].Mixer!.LoFreqMhz;
             double fOut = eval.Stages[si].FreqOutMhz;
             ribbonParts.Add($"LO{loOrd} {CascadeEngine.FormatFreq(fLo)}");
-            ribbonParts.Add($"{(_app.Project.Stages[si].Mixer!.Mode == MixerMode.UpConvert ? "RF" : "IF")}{loOrd} {FormatDisplayWithUnit(fOut)}");
+            ribbonParts.Add($"{(_app.Project.Stages[si].Mixer!.Mode.IsUpConversion() ? "RF" : "IF")}{loOrd} {FormatDisplayWithUnit(fOut)}");
         }
         PlanArchSummaryText.ToolTip = string.Join("  →  ", ribbonParts);
 

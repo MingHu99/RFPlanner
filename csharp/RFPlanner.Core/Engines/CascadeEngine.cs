@@ -68,6 +68,8 @@ public static partial class CascadeEngine
 
     public static double VswrToGamma(double vswr)
     {
+        if (double.IsPositiveInfinity(vswr)) return 1.0;
+        if (!double.IsFinite(vswr)) return 0.0;
         double v = Math.Max(vswr, 1.0);
         return (v - 1.0) / (v + 1.0);
     }
@@ -204,6 +206,7 @@ public static partial class CascadeEngine
         double iip2CoherentSqrtAcc = 0.0;
         double iip2NonCoherentAcc = 0.0;
         double invIp1dbAcc = 0.0;
+        double? minLimiterIp1dbDbm = null;
 
         double currentFreqMhz = startFreqMhz;
         double currentPowerDbm = inputPinDbm;
@@ -216,6 +219,7 @@ public static partial class CascadeEngine
         var stageDeltaF = new double[project.Stages.Count];
         var stageIip3Terms = new double[project.Stages.Count];
         var missingOip3StageIds = new List<string>();
+        var missingOip2StageIds = new List<string>();
         var missingOp1dbStageIds = new List<string>();
 
         for (int i = 0; i < project.Stages.Count; i++)
@@ -437,6 +441,7 @@ public static partial class CascadeEngine
                         MixerMode.HighSideDown => Math.Abs(loMhz - freqInMhz),
                         MixerMode.LowSideDown => Math.Abs(freqInMhz - loMhz),
                         MixerMode.UpConvert => freqInMhz + loMhz,
+                        MixerMode.UpConvertDiff => Math.Abs(loMhz - freqInMhz),
                         _ => freqInMhz
                     };
                 }
@@ -504,15 +509,29 @@ public static partial class CascadeEngine
                 iip2NonCoherentAcc += term;
                 iip2CoherentSqrtAcc += Math.Sqrt(term);
             }
+            else if (!bypassed && (!stage.Kind.IsPassive() || stage.Kind == StageKind.Limiter))
+            {
+                missingOip2StageIds.Add(stage.Id);
+            }
 
             if (effOp1db.HasValue)
             {
                 // IEEE standard 1 dB compression definition: IP1dB = OP1dB - G + 1.0 dB.
-                // Also exact for ideal hard limiters: 1 dB compression occurs 1 dB above clamp onset (Pin = Pclamp - G + 1 dB),
-                // ensuring CumOp1dbDbm = CumIp1dbDbm + CumGainDb - 1.0 equals OP1dB identically (matching Excel live formulas).
-                double op1dbLinRefMw = DbToLin(effOp1db.Value + 1.0);
-                double ip1dbMw = op1dbLinRefMw / Math.Max(gLin, 1e-300);
-                invIp1dbAcc += prevGainLin / Math.Max(ip1dbMw, 1e-300);
+                // Hard-clamping limiters clamp sharply at Pout = OP1dB without soft reciprocal-power pre-compression,
+                // so cascaded hard limiters govern the chain by minimum input-referred clamp threshold rather than -3 dB power sum.
+                if (stage.Kind == StageKind.Limiter && cfg.EnableLimiterClamping)
+                {
+                    double limIp1dbDbm = effOp1db.Value + 1.0 - cumGainDbAcc;
+                    minLimiterIp1dbDbm = minLimiterIp1dbDbm.HasValue
+                        ? Math.Min(minLimiterIp1dbDbm.Value, limIp1dbDbm)
+                        : limIp1dbDbm;
+                }
+                else
+                {
+                    double op1dbLinRefMw = DbToLin(effOp1db.Value + 1.0);
+                    double ip1dbMw = op1dbLinRefMw / Math.Max(gLin, 1e-300);
+                    invIp1dbAcc += prevGainLin / Math.Max(ip1dbMw, 1e-300);
+                }
             }
             else if (!bypassed && (!stage.Kind.IsPassive() || stage.Kind == StageKind.Limiter))
             {
@@ -554,7 +573,14 @@ public static partial class CascadeEngine
             };
             double? cumOip2Dbm = cumIip2Dbm.HasValue ? cumIip2Dbm.Value + cumGainDb : null;
 
-            double? cumIp1dbDbm = invIp1dbAcc > 0.0 ? LinToDb(1.0 / invIp1dbAcc) : null;
+            double? smoothIp1dbDbm = invIp1dbAcc > 0.0 ? LinToDb(1.0 / invIp1dbAcc) : null;
+            double? cumIp1dbDbm = (smoothIp1dbDbm, minLimiterIp1dbDbm) switch
+            {
+                (double s1, double l1) => Math.Min(s1, l1),
+                (double s1, null) => s1,
+                (null, double l1) => l1,
+                _ => null
+            };
             double? cumOp1dbDbm = cumIp1dbDbm.HasValue ? cumIp1dbDbm.Value + cumGainDb - 1.0 : null;
             double p1LinThreshold = effOp1db.HasValue
                 ? (stage.Kind == StageKind.Limiter ? effOp1db.Value : effOp1db.Value + 1.0)
@@ -764,6 +790,8 @@ public static partial class CascadeEngine
                 ArchitectureWarningCount = architectureWarningCount,
                 HasIncompleteOip3Data = missingOip3StageIds.Count > 0,
                 MissingOip3StageIds = missingOip3StageIds,
+                HasIncompleteOip2Data = missingOip2StageIds.Count > 0,
+                MissingOip2StageIds = missingOip2StageIds,
                 HasIncompleteOp1dbData = missingOp1dbStageIds.Count > 0,
                 MissingOp1dbStageIds = missingOp1dbStageIds
             }

@@ -135,10 +135,18 @@ internal static class AuditRegressionTests
             AssertNear(cfgBpfIn.RfFilterRejectionDb, 0.0, 1e-6, "Standalone BPF must give 0 dB rejection for in-band image");
 
             mix.Mixer.LoFreqMhz = 11200.0;
-            mix.Mixer.TargetIfMhz = 1200.0; // Image = 12400 MHz (OUT-OF-BAND)
-            var cfgBpfOut = SpurAnalysisConfig.FromChainMixer(proj, CascadeEngine.EvaluateChain(proj), 1)!;
-            AssertNear(cfgBpfOut.RfFilterRejectionDb, 55.0, 1e-6, "Standalone BPF must credit 55 dB for out-of-band image");
+            mix.Mixer.TargetIfMhz = 1200.0; // Image = 12400 MHz (near 12 GHz passband edge -> smooth roll-off, NOT brick-wall 55 dB)
+            var cfgBpfNear = SpurAnalysisConfig.FromChainMixer(proj, CascadeEngine.EvaluateChain(proj), 1)!;
+            Assert(cfgBpfNear.RfFilterRejectionDb > 0.0 && cfgBpfNear.RfFilterRejectionDb < 20.0,
+                $"Near-edge 12.4 GHz image past 8-12 GHz 5th-order BPF must roll off smoothly (<20 dB, not brick-wall 55 dB), got {cfgBpfNear.RfFilterRejectionDb:F3} dB");
 
+            mix.Mixer.LoFreqMhz = 13600.0;
+            mix.Mixer.TargetIfMhz = 3600.0; // Image = 17200 MHz (deep stopband -> full 55 dB rejection)
+            var cfgBpfOut = SpurAnalysisConfig.FromChainMixer(proj, CascadeEngine.EvaluateChain(proj), 1)!;
+            AssertNear(cfgBpfOut.RfFilterRejectionDb, 55.0, 1e-6, "Standalone BPF must credit 55 dB for deep out-of-band image");
+
+            mix.Mixer.LoFreqMhz = 11200.0;
+            mix.Mixer.TargetIfMhz = 1200.0;
             proj.Config.BandwidthMhz = 1000;
             var overlapping = SpurAnalysisConfig.FromChainMixer(proj, CascadeEngine.EvaluateChain(proj), 1)!;
             AssertNear(overlapping.RfFilterRejectionDb, 0, 1e-6, "11.9–12.9 GHz image overlaps the 12 GHz passband edge");

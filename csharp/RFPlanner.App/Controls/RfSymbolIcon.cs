@@ -127,7 +127,7 @@ public sealed class RfSymbolIcon : FrameworkElement
         base.OnRender(dc);
         double w = ActualWidth > 0 ? ActualWidth : Width;
         double h = ActualHeight > 0 ? ActualHeight : Height;
-        if (w <= 2 || h <= 2) return;
+        if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 2 || h <= 2) return;
 
         double scale = Math.Min(w / 50.0, h / 38.0);
         double dx = (w - 50.0 * scale) * 0.5;

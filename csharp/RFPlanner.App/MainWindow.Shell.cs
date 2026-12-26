@@ -12,6 +12,7 @@ using RFPlanner.App.Views;
 using RFPlanner.Core.Engines;
 using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
+using RFPlanner.Core.Services;
 using RFPlanner.Core.Storage;
 
 namespace RFPlanner.App;
@@ -21,6 +22,14 @@ public partial class MainWindow
     private readonly Dictionary<TextBox, double?> _sideDrafts = new();
     private ChainProject? _sideProject;
     private OperatingState? _sideState;
+    private ulong _lastExternalSyncRev = ulong.MaxValue;
+
+    private void ClearSideDrafts()
+    {
+        foreach (var box in _sideDrafts.Keys) box.Tag = null;
+        _sideDrafts.Clear();
+        SideInputErrText.Visibility = Visibility.Collapsed;
+    }
 
     private void SyncSidebarSystemPanel(EvaluationResult eval)
     {
@@ -31,12 +40,19 @@ public partial class MainWindow
         var st = isOverrideState ? _app.Project.States[_app.Project.ActiveState] : null;
         if (_sideProject != _app.Project || _sideState != st)
         {
-            foreach (var box in _sideDrafts.Keys) box.Tag = null;
-            _sideDrafts.Clear();
-            SideInputErrText.Visibility = Visibility.Collapsed;
+            ClearSideDrafts();
             _sideProject = _app.Project;
             _sideState = st;
         }
+        else if (_sideDrafts.Count > 0 && !SideFreqBox.IsKeyboardFocusWithin && !SidePinBox.IsKeyboardFocusWithin
+            && !SideBwBox.IsKeyboardFocusWithin && !SideTempCBox.IsKeyboardFocusWithin)
+        {
+            // Clear stale unfocused invalid drafts when external edits (System Settings, Reset, Undo) trigger Notify()
+            bool anyValidDraft = _sideDrafts.Values.Any(v => v.HasValue);
+            if (!anyValidDraft && _lastExternalSyncRev != _app.ProjectRev)
+                ClearSideDrafts();
+        }
+        _lastExternalSyncRev = _app.ProjectRev;
         string stateName = _app.Project.ActiveState >= 0 && _app.Project.ActiveState < _app.Project.States.Count
             ? _app.Project.States[_app.Project.ActiveState].Name
             : Loc.Get("Side.NominalState");
@@ -112,7 +128,7 @@ public partial class MainWindow
             _sidebarSyncing = false;
         }
 
-        string warning = baseCfg.OperatingPointWarning(cfg.CenterFreqMhz, cfg.InputPowerDbm, cfg.TemperatureK);
+        string warning = baseCfg.OperatingPointWarning(cfg.CenterFreqMhz, cfg.InputPowerDbm, cfg.TemperatureK, sum.FinalFreqMhz);
         SideBandText.Text = Loc.Format("Side.WorkBand", baseCfg.WorkBandLabel()) + (warning.Length == 0 ? "" : $"\n{warning}");
         SideBandText.SetResourceReference(TextBlock.ForegroundProperty, warning.Length == 0 ? "TextSecondaryBrush" : "WarningTextBrush");
     }
@@ -312,6 +328,7 @@ public partial class MainWindow
     private void SideResetOverride_Click(object s, RoutedEventArgs e)
     {
         if (_app.Project.ActiveState <= 0 || _app.Project.ActiveState >= _app.Project.States.Count) return;
+        ClearSideDrafts();
         _app.PushUndo();
         var st = _app.Project.States[_app.Project.ActiveState];
         st.CenterFreqMhz = null;
@@ -499,13 +516,13 @@ public partial class MainWindow
         var stages = eval.Stages.Where(s => !s.Bypassed);
         var missing = check.Metric == SpecMetric.Compression ? eval.Summary.MissingOp1dbStageIds : eval.Summary.MissingOip3StageIds;
         var target = check.MissingData
-            ? stages.FirstOrDefault(s => check.Metric is SpecMetric.Iip3 or SpecMetric.Sfdr or SpecMetric.Compression && missing.Contains(s.Id))
+            ? stages.FirstOrDefault(s => check.Metric is SpecMetric.Iip3 or SpecMetric.Oip3 or SpecMetric.Sfdr or SpecMetric.Compression && missing.Contains(s.Id))
             : check.Metric switch
             {
                 SpecMetric.NoiseFigure => stages.MaxBy(s => s.NfContributionPct),
-                SpecMetric.Iip3 => stages.MaxBy(s => s.Iip3ContributionPct),
+                SpecMetric.Iip3 or SpecMetric.Oip3 => stages.MaxBy(s => s.Iip3ContributionPct),
                 SpecMetric.DcPower => stages.MaxBy(s => s.DcPowerW),
-                SpecMetric.Compression => stages.Where(s => s.StageOp1dbDbm.HasValue)
+                SpecMetric.Compression or SpecMetric.Pout => stages.Where(s => s.StageOp1dbDbm.HasValue)
                     .MinBy(s => s.StageOp1dbDbm!.Value - s.CumGainDb),
                 SpecMetric.Spur => eval.Stages.ElementAtOrDefault(_app.WorstSpurStageIndex),
                 _ => null
@@ -701,18 +718,30 @@ public partial class MainWindow
         MiLangEn.IsChecked = pref == AppLanguagePreference.En;
     }
 
+    private bool _inLanguageApply;
+
     internal void ApplyLanguagePreference(AppLanguagePreference preference, bool persist = true)
     {
-        var resolved = LanguageManager.Apply(preference, _app.Preferences, persist: persist);
-        _app.RefreshForLanguageChange(resolved);
-        SyncLanguageMenuChecks();
-        SyncThemeMenuHeader();
-        _app.SetStatus(LanguageManager.FormatLanguageSwitchStatus(preference, resolved), StatusSeverity.Success);
-        RefreshShellAndActiveView();
+        _inLanguageApply = true;
+        try
+        {
+            var resolved = LanguageManager.Apply(preference, _app.Preferences, persist: persist);
+            _app.RefreshForLanguageChange(resolved);
+            SyncLanguageMenuChecks();
+            SyncThemeMenuHeader();
+            UpdatePendingBadgeUi();
+            _app.SetStatus(LanguageManager.FormatLanguageSwitchStatus(preference, resolved), StatusSeverity.Success);
+            RefreshShellAndActiveView();
+        }
+        finally
+        {
+            _inLanguageApply = false;
+        }
     }
 
     private void OnLanguageChanged(UiLanguage lang)
     {
+        if (_inLanguageApply) return;
         if (!Dispatcher.CheckAccess())
         {
             Dispatcher.BeginInvoke(() => OnLanguageChanged(lang));
@@ -721,10 +750,83 @@ public partial class MainWindow
         _app.RefreshForLanguageChange(lang);
         SyncLanguageMenuChecks();
         SyncThemeMenuHeader();
+        UpdatePendingBadgeUi();
         RefreshShellAndActiveView();
     }
 
     private void LangSystem_Click(object s, RoutedEventArgs e) => ApplyLanguagePreference(AppLanguagePreference.System);
     private void LangZhHans_Click(object s, RoutedEventArgs e) => ApplyLanguagePreference(AppLanguagePreference.ZhHans);
     private void LangEn_Click(object s, RoutedEventArgs e) => ApplyLanguagePreference(AppLanguagePreference.En);
+
+    public static bool DisableStartupUpdateCheckForTests { get; set; }
+    private AppUpdateInfo? _pendingUpdate;
+    private bool _startupUpdateCheckStarted;
+
+    internal void SyncUpdateMenuChecks()
+    {
+        MiAutoCheckUpdates.IsChecked = _app.Preferences.AutoCheckUpdates;
+        UpdatePendingBadgeUi();
+    }
+
+    internal void ApplyPendingUpdateInfo(AppUpdateInfo? info)
+    {
+        _pendingUpdate = info;
+        UpdatePendingBadgeUi();
+    }
+
+    private void UpdatePendingBadgeUi()
+    {
+        bool show = _pendingUpdate != null
+            && _pendingUpdate.IsUpdateAvailable
+            && !string.Equals(_pendingUpdate.LatestVersion, _app.Preferences.SkippedUpdateVersion, StringComparison.OrdinalIgnoreCase);
+        UpdateBadgeBtn.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        if (show)
+        {
+            UpdateBadgeText.Text = AppLanguage.Pick($"新版本 v{_pendingUpdate!.LatestVersion}", $"Update v{_pendingUpdate!.LatestVersion}");
+        }
+    }
+
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        if (_startupUpdateCheckStarted || DisableStartupUpdateCheckForTests || !_app.Preferences.AutoCheckUpdates)
+            return;
+        _startupUpdateCheckStarted = true;
+        try
+        {
+            await Task.Delay(1500);
+            if (!IsLoaded) return;
+            var res = await AppUpdateService.CheckForUpdateAsync();
+            if (!IsLoaded || !res.Success || res.Update == null || !res.Update.IsUpdateAvailable) return;
+            if (string.Equals(res.Update.LatestVersion, _app.Preferences.SkippedUpdateVersion, StringComparison.OrdinalIgnoreCase)) return;
+            ApplyPendingUpdateInfo(res.Update);
+            _app.SetStatus(AppLanguage.Pick(
+                $"发现新版本 v{res.Update.LatestVersion}，点击顶栏「新版本」查看更新",
+                $"New version v{res.Update.LatestVersion} available — click the top Update pill"), StatusSeverity.Info);
+            RefreshShellMetaOnly();
+        }
+        catch { }
+    }
+
+    private void CheckUpdate_Click(object s, RoutedEventArgs e) => OpenUpdateDialog(initialUpdate: null);
+
+    private void UpdateBadge_Click(object s, RoutedEventArgs e) => OpenUpdateDialog(initialUpdate: _pendingUpdate);
+
+    private void OpenUpdateDialog(AppUpdateInfo? initialUpdate)
+    {
+        var dlg = new UpdateDialog(_app, initialUpdate) { Owner = this };
+        dlg.PreferencesChanged += SyncUpdateMenuChecks;
+        dlg.VersionSkipped += _ => UpdatePendingBadgeUi();
+        dlg.ShowDialog();
+        SyncUpdateMenuChecks();
+    }
+
+    private void AutoCheckUpdates_Click(object s, RoutedEventArgs e)
+    {
+        _app.Preferences.AutoCheckUpdates = MiAutoCheckUpdates.IsChecked;
+        _app.Preferences.Save();
+        _app.SetStatus(AppLanguage.Pick(
+            _app.Preferences.AutoCheckUpdates ? "已开启启动时自动检查更新" : "已关闭启动时自动检查更新",
+            _app.Preferences.AutoCheckUpdates ? "Enabled automatic startup update checks" : "Disabled automatic startup update checks"), StatusSeverity.Info);
+        RefreshShellMetaOnly();
+    }
 }

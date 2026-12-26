@@ -14,7 +14,7 @@ public static partial class SpurEngine
         return cache;
     }
 
-    private static List<CleanWindow> FindCleanIfWindows(SpurAnalysisConfig cfg, double scanMinMhz, double scanMaxMhz)
+    private static List<CleanWindow> FindCleanIfWindows(SpurAnalysisConfig cfg, double scanMinMhz, double scanMaxMhz, double thresholdDbc = -65.0)
     {
         var (sLo, sHi) = NormalizeWhatIfScanRange(scanMinMhz, scanMaxMhz);
         double rfLo = Math.Min(cfg.RfStartMhz, cfg.RfStopMhz);
@@ -26,7 +26,6 @@ public static partial class SpurEngine
         int maxN = Math.Clamp(cfg.MaxN, 1, 9);
         bool sweptLo = ShouldUseSweptLo(cfg, Math.Max(rfHi - rfLo, 0.0), ifBw);
         var levelCache = BuildSpurLevelCache(cfg, maxM, maxN);
-        double thresholdDbc = -65.0;
         var (achLo, achHi) = ComputeAchievableIfDomain(rfLo, rfHi, rfMid, halfBw, cfg.Mode, sweptLo);
         double domLo = Math.Max(sLo, achLo);
         double domHi = Math.Min(sHi, achHi);
@@ -226,7 +225,7 @@ public static partial class SpurEngine
                         if (dbc > worst)
                         {
                             worst = dbc;
-                            worstFormula = FormatSpurFormula(mAbs, nSigned);
+                            worstFormula = FormatSpurFormula(mAbs, nSigned, mode.IsUpConversion());
                         }
                     }
                 }
@@ -259,7 +258,8 @@ public static partial class SpurEngine
         {
             switch (mode)
             {
-                case MixerMode.HighSideDown: loBound = Math.Max(loBound, 10.0 - rfMid); break;
+                case MixerMode.HighSideDown:
+                case MixerMode.UpConvertDiff: loBound = Math.Max(loBound, 10.0 - rfMid); break;
                 case MixerMode.LowSideDown: hiBound = Math.Min(hiBound, rfMid - 10.0); break;
                 case MixerMode.UpConvert: loBound = Math.Max(loBound, rfMid + 10.0); break;
             }
@@ -268,7 +268,8 @@ public static partial class SpurEngine
         {
             switch (mode)
             {
-                case MixerMode.HighSideDown: loBound = Math.Max(loBound, 10.0 - rfLo); break;
+                case MixerMode.HighSideDown:
+                case MixerMode.UpConvertDiff: loBound = Math.Max(loBound, 10.0 - rfLo); break;
                 case MixerMode.LowSideDown: hiBound = Math.Min(hiBound, rfLo - 10.0); break;
                 case MixerMode.UpConvert: loBound = Math.Max(loBound, rfHi + 10.0); break;
             }
@@ -310,7 +311,7 @@ public static partial class SpurEngine
             cMax = Math.Max(t1, t2) + spread;
         }
 
-        string formula = FormatSpurFormula(mAbs, nSigned);
+        string formula = FormatSpurFormula(mAbs, nSigned, mode.IsUpConversion());
         void AddBranch(int denom)
         {
             double uLo, uHi;
@@ -381,6 +382,22 @@ public static partial class SpurEngine
                 lsCount = activeTotalCount;
                 lsMhz = activeTotalMhz;
                 var (_, _, hCnt, hMhz) = EvaluateWhatIfGrid(cfg, rfLo, rfHi, rfMid, halfBw, sLo, sHi, step, nBins, thresholdDbc, MixerMode.HighSideDown);
+                hsCount = hCnt;
+                hsMhz = hMhz;
+            }
+            else if (cfg.Mode == MixerMode.UpConvertDiff)
+            {
+                hsCount = activeTotalCount;
+                hsMhz = activeTotalMhz;
+                var (_, _, lCnt, lMhz) = EvaluateWhatIfGrid(cfg, rfLo, rfHi, rfMid, halfBw, sLo, sHi, step, nBins, thresholdDbc, MixerMode.UpConvert);
+                lsCount = lCnt;
+                lsMhz = lMhz;
+            }
+            else if (cfg.Mode == MixerMode.UpConvert)
+            {
+                lsCount = activeTotalCount;
+                lsMhz = activeTotalMhz;
+                var (_, _, hCnt, hMhz) = EvaluateWhatIfGrid(cfg, rfLo, rfHi, rfMid, halfBw, sLo, sHi, step, nBins, thresholdDbc, MixerMode.UpConvertDiff);
                 hsCount = hCnt;
                 hsMhz = hMhz;
             }

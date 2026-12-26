@@ -66,7 +66,7 @@ public partial class CascadeView
             .FirstOrDefault();
 
         // ── Column 0: Noise & Sensitivity (zero duplication with Top 5-Card KPI Ribbon!) ──
-        AddSectionHeader(SummaryCol0, Pick("噪声与灵敏度", "Noise & Sensitivity"), "TextSecondaryBrush");
+        AddSectionHeader(SummaryCol0, isTx ? Pick("发射噪声与效率", "TX Noise & Efficiency") : Pick("噪声与灵敏度", "Noise & Sensitivity"), "TextSecondaryBrush");
         if (isTx)
         {
             AddMetricRow(SummaryCol0, Pick("输出噪密", "Out Noise Density"), $"{sum.OutputNoiseDensityDbmHz:F1} dBm/Hz", bold: true);
@@ -100,15 +100,28 @@ public partial class CascadeView
             valueBrushKey: sum.HasIncompleteOip3Data ? "WarningTextBrush" : "TextPrimaryBrush",
             bold: true,
             tooltip: sum.HasIncompleteOip3Data ? Pick("链路存在未填写 OIP3 的有源/限幅级，当前截点仅供局部参考", "Some active/limiter stages lack OIP3; value is partial reference only") : null);
-        AddMetricRow(SummaryCol1, Pick("系统 IIP2", "System IIP2"), FmtSigned(sum.TotalIip2Dbm, "dBm"));
-        AddMetricRow(SummaryCol1, Pick("系统 OIP2", "System OIP2"), FmtSigned(sum.TotalOip2Dbm, "dBm"));
-        string sfdrDisp = sum.SfdrDb.HasValue
-            ? (sum.Sfdr2Db.HasValue ? $"{sum.SfdrDb.Value:F1} / {sum.Sfdr2Db.Value:F1} dB" : $"{sum.SfdrDb.Value:F1} dB")
-            : "—";
-        if (sum.HasIncompleteOip3Data)
-            sfdrDisp = sum.SfdrDb.HasValue ? $"{sfdrDisp}*" : Pick("未知 (缺 OIP3)", "Unknown (No OIP3)");
+        string oip2Tip = Pick("链路存在未填写 OIP2 的有源/限幅级，二阶线性度仅供局部参考", "Some active/limiter stages lack OIP2; 2nd-order linearity is partial reference only");
+        AddMetricRow(SummaryCol1, Pick("系统 IIP2", "System IIP2"),
+            sum.HasIncompleteOip2Data
+                ? (sum.TotalIip2Dbm.HasValue ? $"{FmtSigned(sum.TotalIip2Dbm, "dBm")}*" : Pick("未知 (缺 OIP2)", "Unknown (No OIP2)"))
+                : FmtSigned(sum.TotalIip2Dbm, "dBm"),
+            valueBrushKey: sum.HasIncompleteOip2Data ? "WarningTextBrush" : "TextPrimaryBrush",
+            tooltip: sum.HasIncompleteOip2Data ? oip2Tip : null);
+        AddMetricRow(SummaryCol1, Pick("系统 OIP2", "System OIP2"),
+            sum.HasIncompleteOip2Data
+                ? (sum.TotalOip2Dbm.HasValue ? $"{FmtSigned(sum.TotalOip2Dbm, "dBm")}*" : Pick("未知 (缺 OIP2)", "Unknown (No OIP2)"))
+                : FmtSigned(sum.TotalOip2Dbm, "dBm"),
+            valueBrushKey: sum.HasIncompleteOip2Data ? "WarningTextBrush" : "TextPrimaryBrush",
+            tooltip: sum.HasIncompleteOip2Data ? oip2Tip : null);
+        string sfdr3Part = sum.SfdrDb.HasValue ? $"{sum.SfdrDb.Value:F1}{(sum.HasIncompleteOip3Data ? "*" : "")}" : (sum.HasIncompleteOip3Data ? Pick("缺OIP3", "No OIP3") : "—");
+        string sfdr2Part = sum.Sfdr2Db.HasValue ? $"{sum.Sfdr2Db.Value:F1}{(sum.HasIncompleteOip2Data ? "*" : "")}" : (sum.HasIncompleteOip2Data ? Pick("缺OIP2", "No OIP2") : "—");
+        string sfdrDisp = (sum.SfdrDb.HasValue || sum.Sfdr2Db.HasValue)
+            ? (sum.Sfdr2Db.HasValue ? $"{sfdr3Part} / {sfdr2Part} dB" : $"{sfdr3Part} dB")
+            : (sum.HasIncompleteOip3Data ? Pick("未知 (缺 OIP3)", "Unknown (No OIP3)") : "—");
         AddMetricRow(SummaryCol1, "SFDR3 / 2", sfdrDisp,
-            valueBrushKey: sum.HasIncompleteOip3Data ? "WarningTextBrush" : "TextPrimaryBrush", bold: true);
+            valueBrushKey: (sum.HasIncompleteOip3Data || (sum.Sfdr2Db.HasValue && sum.HasIncompleteOip2Data)) ? "WarningTextBrush" : "TextPrimaryBrush",
+            bold: true,
+            tooltip: sum.HasIncompleteOip2Data ? oip2Tip : null);
         string ldrDisp = sum.HasIncompleteOp1dbData
             ? (ldrDb.HasValue ? $"{FmtUnsigned(ldrDb, "dB", "F1")}*" : Pick("未知 (缺 OP1dB)", "Unknown (No OP1dB)"))
             : FmtUnsigned(ldrDb, "dB", "F1");
@@ -461,7 +474,7 @@ public partial class CascadeView
                     else
                     {
                         committed = prev;
-                        if (!string.IsNullOrWhiteSpace(raw) && !double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                        if (!string.IsNullOrWhiteSpace(raw) && (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsedChk) || !double.IsFinite(parsedChk)))
                         {
                             tb.Tag = "Invalid";
                             _app.StatusMessage = Pick($"无效数值「{raw}」，请输入有效数字", $"Invalid value \"{raw}\"; enter a finite number.");
@@ -530,36 +543,47 @@ public partial class CascadeView
         host.Children.Add(border);
     }
 
+    private (ulong PRev, ulong SRev, int StageIdx, string Text)? _bypassDeltaCache;
+
     private string ComputeBypassDeltaSummary(EvaluationResult eval, int stageIdx)
     {
         if (stageIdx < 0 || stageIdx >= _app.Project.Stages.Count || stageIdx >= eval.Stages.Count)
             return "—";
         var sr = eval.Stages[stageIdx];
         if (sr.Bypassed) return Pick("已旁路", "Bypassed");
+        if (_bypassDeltaCache is { } cached && cached.PRev == _app.ProjectRev && cached.SRev == _app.S2pRev && cached.StageIdx == stageIdx)
+            return cached.Text;
         try
         {
-            var probe = _app.Project.Clone();
-            var stId = probe.Stages[stageIdx].Id;
-            if (probe.ActiveState >= 0 && probe.ActiveState < probe.States.Count)
-                probe.States[probe.ActiveState].StageBypassOverrides[stId] = true;
-            else
-                probe.Stages[stageIdx].Bypassed = true;
+            // Lightweight probe avoids cloning CustomDiagram, PhaseNoiseProfiles, and unused states on every click
+            var src = _app.Project;
+            var probe = new ChainProject
+            {
+                Config = src.Config,
+                Stages = src.Stages,
+                ActiveState = 0
+            };
+            OperatingState activeCopy = (src.ActiveState >= 0 && src.ActiveState < src.States.Count)
+                ? src.States[src.ActiveState].Clone()
+                : OperatingState.Nominal("probe", "Probe");
+            activeCopy.StageBypassOverrides[src.Stages[stageIdx].Id] = true;
+            probe.States = new List<OperatingState>(1) { activeCopy };
             var alt = CascadeEngine.EvaluateChain(probe, _app.S2pMap);
             double dNf = alt.Summary.TotalNfDb - eval.Summary.TotalNfDb;
             string nfPart = $"NF {dNf:+0.00;-0.00;0.00}";
             bool isTx = eval.Summary.Direction == ChainDirection.Transmit;
             double? curIp3 = isTx ? eval.Summary.TotalOip3Dbm : eval.Summary.TotalIip3Dbm;
             double? altIp3 = isTx ? alt.Summary.TotalOip3Dbm : alt.Summary.TotalIip3Dbm;
-            if (curIp3.HasValue && altIp3.HasValue)
-            {
-                double dIp3 = altIp3.Value - curIp3.Value;
-                return $"{nfPart} · {(isTx ? "OIP3" : "IIP3")} {dIp3:+0.0;-0.0;0.0}";
-            }
-            return nfPart;
+            string result = (curIp3.HasValue && altIp3.HasValue)
+                ? $"{nfPart} · {(isTx ? "OIP3" : "IIP3")} {altIp3.Value - curIp3.Value:+0.0;-0.0;0.0}"
+                : nfPart;
+            _bypassDeltaCache = (_app.ProjectRev, _app.S2pRev, stageIdx, result);
+            return result;
         }
         catch
         {
-            return $"NF {sr.NfContributionPct:F0}% · IIP3 {sr.Iip3ContributionPct:F0}%";
+            bool isTx = eval.Summary.Direction == ChainDirection.Transmit;
+            return $"NF {sr.NfContributionPct:F0}% · {(isTx ? "OIP3" : "IIP3")} {sr.Iip3ContributionPct:F0}%";
         }
     }
 
@@ -738,7 +762,7 @@ public partial class CascadeView
 
         var spGain = specs.FirstOrDefault(s => s.Metric == SpecMetric.Gain);
         var spNf = specs.FirstOrDefault(s => s.Metric == SpecMetric.NoiseFigure);
-        var spIp3 = isTx ? null : specs.FirstOrDefault(s => s.Metric == SpecMetric.Iip3);
+        var spIp3 = isTx ? specs.FirstOrDefault(s => s.Metric == SpecMetric.Oip3) : specs.FirstOrDefault(s => s.Metric == SpecMetric.Iip3);
         var spOp1 = specs.FirstOrDefault(s => s.Metric == SpecMetric.Compression);
 
         var worstP1 = eval.Stages
@@ -758,7 +782,7 @@ public partial class CascadeView
                 Padding = compact ? new Thickness(7, 3, 7, 3) : new Thickness(9, 5, 9, 5),
                 Margin = isLast ? new Thickness(0) : new Thickness(0, 0, compact ? 5 : 7, 0),
                 Cursor = onClick != null ? Cursors.Hand : Cursors.Arrow,
-                ToolTip = string.IsNullOrEmpty(tooltip) ? $"{label}：{value}（{sub}）" : tooltip
+                ToolTip = string.IsNullOrEmpty(tooltip) ? Pick($"{label}：{value}（{sub}）", $"{label}: {value} ({sub})") : tooltip
             };
             card.SetResourceReference(Border.BackgroundProperty, "GlassCardBrush");
             card.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
@@ -838,17 +862,18 @@ public partial class CascadeView
         {
             if (sp != null)
             {
+                string pillTxt = sp.MissingData ? $"? {sp.MarginText}" : (sp.Passed ? $"✓ {sp.MarginText}" : $"✗ {sp.MarginText}");
+                string bgKey = sp.MissingData ? "WarningSoftBrush" : (sp.Passed ? "SuccessSoftBrush" : "DangerSoftBrush");
+                string bdKey = sp.MissingData ? "WarningBorderBrush" : (sp.Passed ? "SuccessBorderBrush" : "DangerBorderBrush");
+                string fgKey = sp.MissingData ? "WarningTextBrush" : (sp.Passed ? "SuccessTextBrush" : "DangerTextBrush");
                 AddCard(label, val, Pick($"门限 {sp.RequirementText}", $"Goal {sp.RequirementText}"),
-                    sp.Passed ? $"✓ {sp.MarginText}" : $"✗ {sp.MarginText}",
-                    sp.Passed ? "SuccessSoftBrush" : "DangerSoftBrush",
-                    sp.Passed ? "SuccessBorderBrush" : "DangerBorderBrush",
-                    sp.Passed ? "SuccessTextBrush" : "DangerTextBrush",
+                    pillTxt, bgKey, bdKey, fgKey,
                     OpenSystemSettingsFromSummary, isLast, tooltip);
             }
             else
             {
                 // R2-P1-06: Eliminate KPI vs Summary sub-line duplication when no spec limit is configured
-                AddCard(label, val, unspecSub ?? Pick("未设门限 · 设置 ›", "No goal · Set ›"), null, "GlassCardBrush", "HairlineBrush", "TextMutedBrush", OpenSystemSettingsFromSummary, isLast, tooltip);
+                AddCard(label, val, unspecSub ?? "—", null, "GlassCardBrush", "HairlineBrush", "TextMutedBrush", OpenSystemSettingsFromSummary, isLast, tooltip ?? Pick("点击配置系统规格目标", "Click to configure spec targets"));
             }
         }
 
@@ -865,8 +890,7 @@ public partial class CascadeView
         AddSpecCard(isTx ? Pick("∑OIP3 线性度", "∑OIP3 Linearity") : Pick("∑IIP3 线性度", "∑IIP3 Linearity"), ribIp3Str, spIp3,
             tooltip: sum.HasIncompleteOip3Data
                 ? Pick("链路存在未填写 OIP3 的有源/限幅级，当前线性度仅供局部参考", "Some active/limiter stages lack OIP3; value is partial reference only")
-                : (isTx ? Pick("发射输出三阶截点 OIP3（规格门限在系统设置中按输入截点校验，不混标于此卡）", "TX Output IP3 (spec goal in System Settings checks IIP3, not mixed onto this card)") : null),
-            unspecSub: isTx ? Pick("发射输出三阶截点", "TX Output IP3") : null);
+                : (isTx ? Pick("发射链路输出三阶截点 OIP3（可在系统设置中配置 TX OIP3 规格门限）", "TX cascade Output IP3 (configure TX OIP3 spec goal in System Settings)") : null));
         AddSpecCard(Pick("∑OP1dB 压缩点", "∑OP1dB Comp."), ribOp1Str, spOp1,
             tooltip: sum.HasIncompleteOp1dbData ? Pick("链路存在未填写 OP1dB 的有源/限幅级，当前压缩点仅供局部参考", "Some active/limiter stages lack OP1dB; value is partial reference only") : null);
 

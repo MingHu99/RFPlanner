@@ -21,6 +21,7 @@ public partial class PlotsView : UserControl
     private bool _pinStopDirty;
     private bool _freqStartDirty;
     private bool _freqStopDirty;
+    private (ulong PRev, ulong SRev, int? StIdx, EvaluationResult Eval)? _compProbeCache;
 
     public PlotsView(AppController app, bool initialRefresh = true)
     {
@@ -155,17 +156,20 @@ public partial class PlotsView : UserControl
             }
         }
 
-        PlotKpiIp1.Text = OptUnit(s.TotalIp1dbDbm, "dBm");
+        PlotKpiIp1.Text = s.HasIncompleteOp1dbData
+            ? (s.TotalIp1dbDbm.HasValue ? $"{OptUnit(s.TotalIp1dbDbm, "dBm")}*" : Pick("未知", "Unknown"))
+            : OptUnit(s.TotalIp1dbDbm, "dBm");
         PlotKpiOp1Sub.Text = Pick($"输出 Pout {s.OutputPowerDbm:+0.0;-0.0;0.0} dBm", $"Pout {s.OutputPowerDbm:+0.0;-0.0;0.0} dBm");
 
         PlotKpiIp3Lbl.Text = isTx ? "∑OIP3" : "∑IIP3";
         double? ip3Val = isTx ? s.TotalOip3Dbm : s.TotalIip3Dbm;
+        double? ip3Lim = isTx ? cfg.TargetMinOip3Dbm : cfg.TargetMinIip3Dbm;
         if (s.HasIncompleteOip3Data)
         {
             PlotKpiIp3.Text = ip3Val.HasValue ? $"{OptUnit(ip3Val, "dBm")}*" : Pick("未知", "Unknown");
-            if (!isTx && cfg.TargetMinIip3Dbm.HasValue)
+            if (ip3Lim.HasValue)
             {
-                PlotKpiIp3Sub.Text = Pick($"✗ 缺 OIP3 (数据不全，目标 ≥{cfg.TargetMinIip3Dbm.Value:0.#})", $"✗ No OIP3 (incomplete, ≥{cfg.TargetMinIip3Dbm.Value:0.#})");
+                PlotKpiIp3Sub.Text = Pick($"✗ 缺 OIP3 (数据不全，目标 ≥{ip3Lim.Value:0.#})", $"✗ No OIP3 (incomplete, ≥{ip3Lim.Value:0.#})");
                 PlotKpiIp3Sub.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
             }
             else
@@ -177,17 +181,17 @@ public partial class PlotsView : UserControl
         else
         {
             PlotKpiIp3.Text = OptUnit(ip3Val, "dBm");
-            if (!isTx && cfg.TargetMinIip3Dbm.HasValue)
+            if (ip3Lim.HasValue)
             {
-                if (s.TotalIip3Dbm.HasValue)
+                if (ip3Val.HasValue)
                 {
-                    double mi = s.TotalIip3Dbm.Value - cfg.TargetMinIip3Dbm.Value;
-                    PlotKpiIp3Sub.Text = mi >= -1e-6 ? $"✓ +{mi:0.0} dB (≥{cfg.TargetMinIip3Dbm.Value:0.#})" : $"✗ {mi:0.0} dB (≥{cfg.TargetMinIip3Dbm.Value:0.#})";
+                    double mi = ip3Val.Value - ip3Lim.Value;
+                    PlotKpiIp3Sub.Text = mi >= -1e-6 ? $"✓ +{mi:0.0} dB (≥{ip3Lim.Value:0.#})" : $"✗ {mi:0.0} dB (≥{ip3Lim.Value:0.#})";
                     PlotKpiIp3Sub.SetResourceReference(TextBlock.ForegroundProperty, mi >= -1e-6 ? "SuccessTextBrush" : "DangerTextBrush");
                 }
                 else if (CascadeEngine.IsConfirmedLinearPassiveChain(eval))
                 {
-                    PlotKpiIp3Sub.Text = Pick($"✓ +∞ (线性，≥{cfg.TargetMinIip3Dbm.Value:0.#})", $"✓ +∞ (Linear, ≥{cfg.TargetMinIip3Dbm.Value:0.#})");
+                    PlotKpiIp3Sub.Text = Pick($"✓ +∞ (线性，≥{ip3Lim.Value:0.#})", $"✓ +∞ (Linear, ≥{ip3Lim.Value:0.#})");
                     PlotKpiIp3Sub.SetResourceReference(TextBlock.ForegroundProperty, "SuccessTextBrush");
                 }
                 else
@@ -287,7 +291,10 @@ public partial class PlotsView : UserControl
                 break;
 
             case ChartMetric.BottleneckRank:
-                ChartCanvas.SetGroupedBarChart(Pick("逐级 NF 与 IIP3 贡献度（归一化 100%）", "Stage NF & IIP3 Contributions (Normalized 100%)"), "%",
+                ChartCanvas.SetGroupedBarChart(
+                    isTx ? Pick("逐级 NF 与 OIP3 贡献度（归一化 100%）", "Stage NF & OIP3 Contributions (Normalized 100%)")
+                         : Pick("逐级 NF 与 IIP3 贡献度（归一化 100%）", "Stage NF & IIP3 Contributions (Normalized 100%)"),
+                    "%",
                     eval.Stages.Select(st => new BarCategoryItem
                     {
                         Label = $"S{st.Index}",
@@ -363,7 +370,13 @@ public partial class PlotsView : UserControl
                 int? stIdx = _app.Project.States.Count == 0
                     ? null
                     : Math.Clamp(_app.Project.ActiveState, 0, _app.Project.States.Count - 1);
-                compEval = CascadeEngine.EvaluateState(_app.Project, stIdx, compressionOverride: true, s2pMap: _app.S2pMap);
+                if (_compProbeCache is { } cp && cp.PRev == _app.ProjectRev && cp.SRev == _app.S2pRev && cp.StIdx == stIdx)
+                    compEval = cp.Eval;
+                else
+                {
+                    compEval = CascadeEngine.EvaluateState(_app.Project, stIdx, compressionOverride: true, s2pMap: _app.S2pMap);
+                    _compProbeCache = (_app.ProjectRev, _app.S2pRev, stIdx, compEval);
+                }
             }
         }
 
@@ -513,6 +526,17 @@ public partial class PlotsView : UserControl
                             });
                         }
                     }
+                    if (cfg.TargetMinPoutDbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, pu, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"Pout ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
                     break;
 
                 case "cum_op1":
@@ -603,6 +627,17 @@ public partial class PlotsView : UserControl
                         NullTooltipText = Pick("前级均为线性无源", "All prior stages linear passive"),
                         Values = eval.Stages.Select(st => RfUnits.FromDbm(st.CumOip3Dbm, opt.PowerUnit, z0)).ToList()
                     });
+                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    {
+                        double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
+                        refLines.Add(new ChartReferenceLine
+                        {
+                            Label = $"OIP3 ≥ {RfUnits.FormatPointValue(tgt, adaptive)} {unitLbl}",
+                            Value = tgt,
+                            Color = opt.Color,
+                            UseRightAxis = useRight
+                        });
+                    }
                     break;
 
                 case "cum_iip3":

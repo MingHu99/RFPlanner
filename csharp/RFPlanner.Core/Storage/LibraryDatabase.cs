@@ -2,7 +2,9 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
+using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Storage;
 
@@ -525,8 +527,8 @@ public sealed partial class LibraryDatabase
     /// </summary>
     public LibraryAsset AttachAssetFile(string componentId, LibraryAssetKind kind, string sourceFilePath, string? label = null, bool makeDefault = true)
     {
-        var entry = GetById(componentId) ?? throw new InvalidOperationException($"未找到器件 {componentId}");
-        if (!File.Exists(sourceFilePath)) throw new FileNotFoundException("找不到目标文件", sourceFilePath);
+        var entry = GetById(componentId) ?? throw new InvalidOperationException(Pick($"未找到器件 {componentId}", $"Component not found: {componentId}"));
+        if (!File.Exists(sourceFilePath)) throw new FileNotFoundException(Pick("找不到目标文件", "Target file not found"), sourceFilePath);
 
         string safeVendor = WorkspacePaths.SanitizeFileName(entry.Vendor);
         string safePart = WorkspacePaths.SanitizeFileName(entry.Stage.PartNumber);
@@ -540,11 +542,11 @@ public sealed partial class LibraryDatabase
         int attempt = 0;
         while (IsAssetOwnedByOtherComponent(conn, tx, relPath, componentId))
         {
-            if (++attempt > 16) throw new InvalidOperationException("无法分配唯一安全附件路径");
+            if (++attempt > 16) throw new InvalidOperationException(Pick("无法分配唯一安全附件路径", "Unable to allocate a unique safe attachment path"));
             relPath = $"assets/{kind.SubFolder()}/{safeVendor}/{safePart}/{BuildUniqueVaultFileName(safeFile)}";
         }
 
-        string destAbs = ResolveSafePath(relPath) ?? throw new InvalidOperationException("非法附件路径");
+        string destAbs = ResolveSafePath(relPath) ?? throw new InvalidOperationException(Pick("非法附件路径", "Invalid attachment path"));
         Directory.CreateDirectory(Path.GetDirectoryName(destAbs)!);
         bool needCopy = !string.Equals(Path.GetFullPath(sourceFilePath), destAbs, StringComparison.OrdinalIgnoreCase);
         string? stagedTmp = null;
@@ -764,8 +766,19 @@ public sealed partial class LibraryDatabase
         if (!string.IsNullOrWhiteSpace(q.SearchText))
         {
             string escaped = q.SearchText.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
-            whereParts.Add("(part_number LIKE @q ESCAPE '\\' OR name LIKE @q ESCAPE '\\' OR vendor LIKE @q ESCAPE '\\' OR freq_range LIKE @q ESCAPE '\\' OR notes LIKE @q ESCAPE '\\' OR matching_notes LIKE @q ESCAPE '\\')");
+            var searchClauses = new List<string> { "part_number LIKE @q ESCAPE '\\' OR name LIKE @q ESCAPE '\\' OR vendor LIKE @q ESCAPE '\\' OR freq_range LIKE @q ESCAPE '\\' OR notes LIKE @q ESCAPE '\\' OR matching_notes LIKE @q ESCAPE '\\'" };
             baseParams.Add(("@q", $"%{escaped}%"));
+            var (matchKinds, matchAliases) = PresetTextLocalizer.ExpandLibrarySearch(q.SearchText);
+            if (matchKinds.Count > 0)
+                searchClauses.Add($"kind IN ({string.Join(",", matchKinds.Select(k => (int)k))})");
+            for (int ai = 0; ai < matchAliases.Count; ai++)
+            {
+                string aEsc = matchAliases[ai].Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+                string pName = $"@qa{ai}";
+                searchClauses.Add($"name LIKE {pName} ESCAPE '\\'");
+                baseParams.Add((pName, $"%{aEsc}%"));
+            }
+            whereParts.Add($"({string.Join(" OR ", searchClauses)})");
         }
 
         switch (q.FreqFilter)
@@ -774,7 +787,7 @@ public sealed partial class LibraryDatabase
                 whereParts.Add("(freq_max_mhz IS NOT NULL AND freq_max_mhz <= 3500.0)");
                 break;
             case LibraryFreqFilter.Broadband2To18:
-                whereParts.Add("(freq_min_mhz IS NOT NULL AND freq_min_mhz <= 6000.0 AND (freq_max_mhz IS NULL OR freq_max_mhz >= 12000.0))");
+                whereParts.Add("(freq_min_mhz IS NOT NULL AND freq_min_mhz <= 3000.0 AND (freq_max_mhz IS NULL OR freq_max_mhz >= 16000.0))");
                 break;
             case LibraryFreqFilter.MicrowaveHigh:
                 whereParts.Add("((freq_max_mhz IS NOT NULL AND freq_max_mhz >= 6000.0) OR (freq_max_mhz IS NULL AND freq_min_mhz IS NOT NULL))");

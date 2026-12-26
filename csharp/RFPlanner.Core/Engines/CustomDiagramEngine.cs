@@ -35,7 +35,7 @@ public static class CustomDiagramEngine
         var doc = new CustomDiagramDocument
         {
             Title = $"{project.Config.Name} — {Pick("可编辑原理框图", "Editable Block Diagram")}",
-            Subtitle = FormattableString.Invariant($"{sum.ActiveStateName}  |  {CascadeEngine.FormatFreq(sum.EffectiveFreqMhz)} → {CascadeEngine.FormatFreq(sum.FinalFreqMhz)}  |  Gain {sum.TotalGainDb:+0.0;-0.0;0.0} dB  |  NF {sum.TotalNfDb:F2} dB"),
+            Subtitle = FormatDiagramSubtitle(sum),
             ShowGrid = true,
             SnapToGrid = true,
             ShowGroups = true
@@ -65,9 +65,7 @@ public static class CustomDiagramEngine
             var st = eval.Stages[i];
             var sym = MapStageToSymbol(st);
             var meta = DiagramSymbolCatalog.Get(sym);
-            string param = st.Bypassed
-                ? "BYPASS"
-                : FormattableString.Invariant($"G {st.StageGainDb:+0.0;-0.0;0.0} / NF {st.StageNfDb:F2}");
+            string param = FormatStageParamText(st, isTx);
             var node = new DiagramNode
             {
                 Id = NewNodeId(),
@@ -230,23 +228,46 @@ public static class CustomDiagramEngine
                 node.Symbol = MapStageToSymbol(matched);
                 node.Title = $"S{matched.Index} {matched.Name}";
                 node.Subtitle = matched.PartNumber;
-                node.ParamText = matched.Bypassed
-                    ? "BYPASS"
-                    : FormattableString.Invariant($"G {matched.StageGainDb:+0.0;-0.0;0.0} / NF {matched.StageNfDb:F2}");
+                node.ParamText = FormatStageParamText(matched, sum.Direction == ChainDirection.Transmit);
                 updated++;
             }
         }
 
         if (updated > 0)
         {
-            doc.Subtitle = FormattableString.Invariant($"{sum.ActiveStateName}  |  {CascadeEngine.FormatFreq(sum.EffectiveFreqMhz)} → {CascadeEngine.FormatFreq(sum.FinalFreqMhz)}  |  Gain {sum.TotalGainDb:+0.0;-0.0;0.0} dB  |  NF {sum.TotalNfDb:F2} dB");
+            doc.Subtitle = FormatDiagramSubtitle(sum);
         }
         return updated;
     }
 
+    public static string FormatDiagramSubtitle(ChainSummary sum)
+    {
+        if (sum.Direction == ChainDirection.Transmit)
+        {
+            string ip3Part = sum.TotalOip3Dbm.HasValue ? FormattableString.Invariant($"  |  OIP3 {sum.TotalOip3Dbm.Value:F1} dBm") : "";
+            string paePart = sum.PaePct.HasValue ? FormattableString.Invariant($"  |  PAE {sum.PaePct.Value:F1}%") : "";
+            return FormattableString.Invariant($"{sum.ActiveStateName}  |  {CascadeEngine.FormatFreq(sum.EffectiveFreqMhz)} → {CascadeEngine.FormatFreq(sum.FinalFreqMhz)}  |  Gain {sum.TotalGainDb:+0.0;-0.0;0.0} dB  |  Pout {sum.OutputPowerDbm:+0.0;-0.0;0.0} dBm{ip3Part}{paePart}");
+        }
+        return FormattableString.Invariant($"{sum.ActiveStateName}  |  {CascadeEngine.FormatFreq(sum.EffectiveFreqMhz)} → {CascadeEngine.FormatFreq(sum.FinalFreqMhz)}  |  Gain {sum.TotalGainDb:+0.0;-0.0;0.0} dB  |  NF {sum.TotalNfDb:F2} dB");
+    }
+
+    public static string FormatStageParamText(StageResult st, bool isTx)
+    {
+        if (st.Bypassed) return "BYPASS";
+        if (isTx)
+        {
+            return st.StageOip3Dbm.HasValue
+                ? FormattableString.Invariant($"G {st.StageGainDb:+0.0;-0.0;0.0} / OIP3 {st.StageOip3Dbm.Value:F1}")
+                : FormattableString.Invariant($"G {st.StageGainDb:+0.0;-0.0;0.0} / Pout {st.PoutDbm:+0.0;-0.0;0.0}");
+        }
+        return FormattableString.Invariant($"G {st.StageGainDb:+0.0;-0.0;0.0} / NF {st.StageNfDb:F2}");
+    }
+
     public static DiagramSymbolKind MapStageToSymbol(StageResult st) => st.Kind switch
     {
-        StageKind.Amplifier => st.Name.Contains("功放") || st.Name.Contains("PA", StringComparison.OrdinalIgnoreCase)
+        StageKind.Amplifier => st.Name.Contains("功放") || st.Name.Contains("功率放大")
+            || st.Name.Contains("PA", StringComparison.OrdinalIgnoreCase)
+            || st.Name.Contains("Power Amp", StringComparison.OrdinalIgnoreCase)
             ? DiagramSymbolKind.Pa
             : DiagramSymbolKind.Lna,
         StageKind.Mixer => DiagramSymbolKind.Mixer,
@@ -622,10 +643,10 @@ public static class CustomDiagramEngine
 
         string PickDefaultColor(string title)
         {
+            if (title.Contains("功放") || title.Contains("功率放大") || title.Contains("发射") || title.Contains("Power Amp", StringComparison.OrdinalIgnoreCase) || title.Contains("PA", StringComparison.OrdinalIgnoreCase) || title.Contains("Transmit", StringComparison.OrdinalIgnoreCase)) return "rose";
             if (title.Contains("电源") || title.Contains("供电") || title.Contains("DC", StringComparison.OrdinalIgnoreCase) || title.Contains("LDO", StringComparison.OrdinalIgnoreCase) || title.Contains("Power", StringComparison.OrdinalIgnoreCase)) return "red";
             if (title.Contains("控制") || title.Contains("MCU", StringComparison.OrdinalIgnoreCase) || title.Contains("FPGA", StringComparison.OrdinalIgnoreCase) || title.Contains("数字") || title.Contains("通信") || title.Contains("Control", StringComparison.OrdinalIgnoreCase) || title.Contains("Digital", StringComparison.OrdinalIgnoreCase)) return "teal";
             if (title.Contains("频综") || title.Contains("PLL", StringComparison.OrdinalIgnoreCase) || title.Contains("时钟") || title.Contains("Synth", StringComparison.OrdinalIgnoreCase) || title.Contains("Clock", StringComparison.OrdinalIgnoreCase)) return "indigo";
-            if (title.Contains("功放") || title.Contains("发射") || title.Contains("PA", StringComparison.OrdinalIgnoreCase) || title.Contains("Transmit", StringComparison.OrdinalIgnoreCase)) return "rose";
             if (title.Contains("监测") || title.Contains("检测") || title.Contains("保护") || title.Contains("Monitor", StringComparison.OrdinalIgnoreCase) || title.Contains("Protect", StringComparison.OrdinalIgnoreCase)) return "emerald";
             if (title.Contains("射频") || title.Contains("前端") || title.Contains("RF", StringComparison.OrdinalIgnoreCase) || title.Contains("Front-End", StringComparison.OrdinalIgnoreCase)) return "blue";
             if (title.Contains("变频") || title.Contains("本振") || title.Contains("LO", StringComparison.OrdinalIgnoreCase) || title.Contains("Conversion", StringComparison.OrdinalIgnoreCase) || title.Contains("Mixer", StringComparison.OrdinalIgnoreCase)) return "violet";
@@ -643,6 +664,7 @@ public static class CustomDiagramEngine
 
             if (existingByTitle.TryGetValue(grp.Key, out var box))
             {
+                if (!box.AutoFit) continue;
                 box.X = Math.Round(gx1);
                 box.Y = Math.Round(gy1);
                 box.Width = Math.Round(Math.Max(gx2 - gx1, 140.0));

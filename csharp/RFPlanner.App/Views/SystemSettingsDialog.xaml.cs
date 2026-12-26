@@ -16,8 +16,11 @@ public partial class SystemSettingsDialog : Window
     private readonly AppController _app;
     private Iip3Method _iip3Method;
     private bool _ready;
+    private bool _ip3TargetIsTx;
+    private string _savedIip3Text = "";
+    private string _savedOip3Text = "";
     public const int RequirementsTab = 3;
-    private (ulong PRev, ulong SRev, Iip3Method Method, bool Clamp, bool Comp, ChainProject Proj, EvaluationResult Eval)? _draftEvalCache;
+    private (ulong PRev, ulong SRev, Iip3Method Method, ChainDirection Dir, double BwMhz, bool Clamp, bool Comp, ChainProject Proj, EvaluationResult Eval, double? MaxVswr)? _draftEvalCache;
     private (ulong PRev, ulong SRev, int MaxOrd, Iip3Method Method, bool Clamp, bool Comp, double? TargetSpur, bool HasActiveMixer, double? WorstSpur)? _spurPreviewCache;
     internal int SpurPreviewComputeCount { get; private set; }
 
@@ -59,7 +62,12 @@ public partial class SystemSettingsDialog : Window
         TargetGainBox.Text = _app.Project.Config.TargetMinGainDb?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         TargetNfBox.Text = _app.Project.Config.TargetMaxNfDb?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         TargetOp1dbBox.Text = _app.Project.Config.TargetMinOp1dbDbm?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
-        TargetIip3Box.Text = _app.Project.Config.TargetMinIip3Dbm?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        TargetPoutBox.Text = _app.Project.Config.TargetMinPoutDbm?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        _savedIip3Text = _app.Project.Config.TargetMinIip3Dbm?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        _savedOip3Text = _app.Project.Config.TargetMinOip3Dbm?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        _ip3TargetIsTx = baseline.Direction == ChainDirection.Transmit;
+        TargetIip3Box.Text = _ip3TargetIsTx ? _savedOip3Text : _savedIip3Text;
+        ApplyDirectionSpecChrome();
         TargetVswrBox.Text = _app.Project.Config.TargetMaxVswr?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         TargetSpurBox.Text = _app.Project.Config.TargetMaxSpurDbc?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         MirrorInterfererBox.Text = _app.Project.Config.MirrorInterfererDbm?.ToString(CultureInfo.InvariantCulture) ?? "";
@@ -105,6 +113,20 @@ public partial class SystemSettingsDialog : Window
     private void DefinitionChanged(object sender, RoutedEventArgs e)
     {
         if (!_ready) return;
+        if (sender == DirectionBox)
+        {
+            bool nextTx = DirectionBox.SelectedIndex == 1;
+            if (nextTx != _ip3TargetIsTx)
+            {
+                if (_ip3TargetIsTx) _savedOip3Text = TargetIip3Box.Text ?? "";
+                else _savedIip3Text = TargetIip3Box.Text ?? "";
+                _ip3TargetIsTx = nextTx;
+                _ready = false;
+                TargetIip3Box.Text = _ip3TargetIsTx ? _savedOip3Text : _savedIip3Text;
+                ApplyDirectionSpecChrome();
+                _ready = true;
+            }
+        }
         if (sender == BandwidthMhzBox || sender == DirectionBox)
         {
             _draftEvalCache = null;
@@ -142,7 +164,7 @@ public partial class SystemSettingsDialog : Window
         if (!cfg.WorkFrequencyStartMhz.HasValue) hints.Add(Loc.Get("Settings.Req.HintBand"));
         if (!cfg.MinInputPowerDbm.HasValue) hints.Add(Loc.Get("Settings.Req.HintPower"));
         if (!cfg.MinTemperatureC.HasValue) hints.Add(Loc.Get("Settings.Req.HintTemp"));
-        var warning = cfg.OperatingPointWarning(sum.EffectiveFreqMhz, sum.EffectivePinDbm, sum.EffectiveTempK);
+        var warning = cfg.OperatingPointWarning(sum.EffectiveFreqMhz, sum.EffectivePinDbm, sum.EffectiveTempK, sum.FinalFreqMhz);
         if (warning.Length > 0) hints.Add(warning);
         if (sum.ArchitectureWarningCount > 0) hints.Add(Loc.Format("Settings.Req.HintArch", sum.ArchitectureWarningCount));
         DefinitionSummary.Text = Loc.Format("Settings.Req.Summary", cfg.Direction.Label(), cfg.WorkBandLabel(), CascadeEngine.FormatFreq(cfg.BandwidthMhz));
@@ -216,18 +238,32 @@ public partial class SystemSettingsDialog : Window
         if (definition.ReferenceImpedanceOhm == null) errors.Add(Loc.Get("Settings.Err.NeedZ0"));
         if (definition.WorkFrequencyStartMhz.HasValue != definition.WorkFrequencyStopMhz.HasValue ||
             definition.WorkFrequencyStartMhz >= definition.WorkFrequencyStopMhz)
+        {
+            WorkFrequencyStartMhzBox.Tag = "Invalid";
+            WorkFrequencyStopMhzBox.Tag = "Invalid";
             errors.Add(Loc.Get("Settings.Err.BandRange"));
+        }
         if (definition.MinInputPowerDbm.HasValue != definition.MaxInputPowerDbm.HasValue ||
             definition.MinInputPowerDbm > definition.MaxInputPowerDbm)
+        {
+            MinInputPowerDbmBox.Tag = "Invalid";
+            MaxInputPowerDbmBox.Tag = "Invalid";
             errors.Add(Loc.Get("Settings.Err.PowerRange"));
+        }
         if (definition.MinTemperatureC.HasValue != definition.MaxTemperatureC.HasValue ||
             definition.MinTemperatureC > definition.MaxTemperatureC)
+        {
+            MinTemperatureCBox.Tag = "Invalid";
+            MaxTemperatureCBox.Tag = "Invalid";
             errors.Add(Loc.Get("Settings.Err.TempRange"));
+        }
         bool definitionValid = errors.Count == 0;
         CheckOptional(TargetGainBox, Loc.Get("Spec.Name.Gain"));
         CheckOptional(TargetNfBox, Loc.Get("Spec.Name.Nf"), 0.0);
         CheckOptional(TargetOp1dbBox, Loc.Get("Spec.Name.Op1db"));
-        CheckOptional(TargetIip3Box, Loc.Get("Settings.Spec.RowIip3"));
+        if (_ip3TargetIsTx) CheckOptional(TargetPoutBox, Loc.Get("Spec.Name.Pout"));
+        else TargetPoutBox.Tag = null;
+        CheckOptional(TargetIip3Box, _ip3TargetIsTx ? Loc.Get("Spec.Name.Oip3") : Loc.Get("Settings.Spec.RowIip3"));
         CheckOptional(TargetVswrBox, Loc.Get("Spec.Name.Vswr"), 1.0);
         CheckOptional(TargetSpurBox, Loc.Get("Settings.Spec.RowSpur"), -140.0, 0.0);
         CheckOptional(MirrorInterfererBox, Loc.Get("Settings.Spec.MirrorInterferer"));
@@ -237,7 +273,7 @@ public partial class SystemSettingsDialog : Window
         CheckOptional(TargetSfdrBox, Loc.Get("Spec.Name.Sfdr"), 0.0);
         CheckOptional(TargetDcBox, Loc.Get("Spec.Name.Dc"), 0.01);
 
-        if (!TryParseDouble(SnrBox.Text ?? "", out _))
+        if (!_ip3TargetIsTx && !TryParseDouble(SnrBox.Text ?? "", out _))
         {
             SnrBox.Tag = "Invalid";
             errors.Add(Loc.Format("Settings.Err.NeedNumber", Loc.Get("Settings.Spec.SnrLabel")));
@@ -261,7 +297,7 @@ public partial class SystemSettingsDialog : Window
         var sum = eval.Summary;
         ShowDefinition(definition, sum);
         bool hasActiveStages = eval.Stages.Any(s => !s.Bypassed);
-        double? vswr = modelChanged ? SParamEngine.EvaluateAllSegments(draftProj, eval, _app.S2pMap).Item2 : _app.GetCachedMaxVswr();
+        double? vswr = modelChanged ? _draftEvalCache?.MaxVswr : _app.GetCachedMaxVswr();
         double? editedSpurTarget = TargetSpurBox.Tag == null ? ParseOpt(TargetSpurBox) : _app.Project.Config.TargetMaxSpurDbc;
         bool spurTargetChanged = editedSpurTarget.HasValue != _app.Project.Config.TargetMaxSpurDbc.HasValue
             || (editedSpurTarget.HasValue && Math.Abs(editedSpurTarget.Value - _app.Project.Config.TargetMaxSpurDbc!.Value) > 1e-9);
@@ -436,7 +472,9 @@ public partial class SystemSettingsDialog : Window
         UpdateRow(TargetGainBox, ActGainText, MarGainText, VerdictGainBadge, VerdictGainText, sum.TotalGainDb, false, "dB");
         UpdateRow(TargetNfBox, ActNfText, MarNfText, VerdictNfBadge, VerdictNfText, sum.TotalNfDb, true, "dB");
         UpdateRow(TargetOp1dbBox, ActOp1dbText, MarOp1dbText, VerdictOp1dbBadge, VerdictOp1dbText, sum.TotalOp1dbDbm, false, "dB", "F2", nullMeansInfiniteLinear: true, requireCompleteOp1db: true);
-        UpdateRow(TargetIip3Box, ActIip3Text, MarIip3Text, VerdictIip3Badge, VerdictIip3Text, sum.TotalIip3Dbm, false, "dB", "F2", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+        if (_ip3TargetIsTx)
+            UpdateRow(TargetPoutBox, ActPoutText, MarPoutText, VerdictPoutBadge, VerdictPoutText, sum.OutputPowerDbm, false, "dB", "F2");
+        UpdateRow(TargetIip3Box, ActIip3Text, MarIip3Text, VerdictIip3Badge, VerdictIip3Text, _ip3TargetIsTx ? sum.TotalOip3Dbm : sum.TotalIip3Dbm, false, "dB", "F2", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
         UpdateRow(TargetVswrBox, ActVswrText, MarVswrText, VerdictVswrBadge, VerdictVswrText, vswr, true, "");
 
         // Row 6: Mixer Spur Rejection (strictly matches CascadeEngine.EvaluateSpecCompliance!)
@@ -509,9 +547,13 @@ public partial class SystemSettingsDialog : Window
             SpecOverallBadge.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
         }
         double snrPreview = TryParseDouble(SnrBox.Text ?? "", out double sv) ? sv : _app.Project.Config.RequiredSnrDb;
-        SpecLiveReadout.Text = Loc.Format("Settings.Spec.SensitivityPreview",
-            (sum.MdsDbm + snrPreview).ToString("F1", CultureInfo.InvariantCulture),
-            sum.MdsDbm.ToString("F1", CultureInfo.InvariantCulture));
+        SpecLiveReadout.Text = _ip3TargetIsTx
+            ? RFPlanner.Core.Localization.AppLanguage.Pick(
+                string.Format(CultureInfo.InvariantCulture, "发射预览：Pout {0:+0.0;-0.0;0.0} dBm · 输出噪密 {1:F1} dBm/Hz", sum.OutputPowerDbm, sum.OutputNoiseDensityDbmHz),
+                string.Format(CultureInfo.InvariantCulture, "TX Preview: Pout {0:+0.0;-0.0;0.0} dBm · Out Noise {1:F1} dBm/Hz", sum.OutputPowerDbm, sum.OutputNoiseDensityDbmHz))
+            : Loc.Format("Settings.Spec.SensitivityPreview",
+                (sum.MdsDbm + snrPreview).ToString("F1", CultureInfo.InvariantCulture),
+                sum.MdsDbm.ToString("F1", CultureInfo.InvariantCulture));
         return ok;
     }
 
@@ -533,6 +575,8 @@ public partial class SystemSettingsDialog : Window
             && dc.PRev == _app.ProjectRev
             && dc.SRev == _app.S2pRev
             && dc.Method == _iip3Method
+            && dc.Dir == definition.Direction
+            && Math.Abs(dc.BwMhz - definition.BandwidthMhz) <= 1e-9
             && dc.Clamp == draftClamp
             && dc.Comp == draftComp)
             return (dc.Proj, dc.Eval, true);
@@ -543,7 +587,8 @@ public partial class SystemSettingsDialog : Window
         draftProj.Config.EnableLimiterClamping = draftClamp;
         draftProj.Config.EnableCompressionPropagation = draftComp;
         var draftEval = CascadeEngine.EvaluateChain(draftProj, _app.S2pMap);
-        _draftEvalCache = (_app.ProjectRev, _app.S2pRev, _iip3Method, draftClamp, draftComp, draftProj, draftEval);
+        double? draftVswr = SParamEngine.EvaluateAllSegments(draftProj, draftEval, _app.S2pMap).Item2;
+        _draftEvalCache = (_app.ProjectRev, _app.S2pRev, _iip3Method, definition.Direction, definition.BandwidthMhz, draftClamp, draftComp, draftProj, draftEval, draftVswr);
         return (draftProj, draftEval, true);
     }
 
@@ -582,7 +627,22 @@ public partial class SystemSettingsDialog : Window
         draftCfg.TargetMinGainDb = ParseOpt(TargetGainBox);
         draftCfg.TargetMaxNfDb = ParseOpt(TargetNfBox);
         draftCfg.TargetMinOp1dbDbm = ParseOpt(TargetOp1dbBox);
-        draftCfg.TargetMinIip3Dbm = ParseOpt(TargetIip3Box);
+        if (_ip3TargetIsTx)
+            draftCfg.TargetMinPoutDbm = ParseOpt(TargetPoutBox);
+        if (_ip3TargetIsTx)
+        {
+            draftCfg.TargetMinOip3Dbm = ParseOpt(TargetIip3Box);
+            draftCfg.TargetMinIip3Dbm = string.IsNullOrWhiteSpace(_savedIip3Text)
+                ? null
+                : TryParseDouble(_savedIip3Text, out double i3v) ? i3v : _app.Project.Config.TargetMinIip3Dbm;
+        }
+        else
+        {
+            draftCfg.TargetMinIip3Dbm = ParseOpt(TargetIip3Box);
+            draftCfg.TargetMinOip3Dbm = string.IsNullOrWhiteSpace(_savedOip3Text)
+                ? null
+                : TryParseDouble(_savedOip3Text, out double o3v) ? o3v : _app.Project.Config.TargetMinOip3Dbm;
+        }
         draftCfg.TargetMaxVswr = ParseOpt(TargetVswrBox);
         draftCfg.TargetMaxSpurDbc = ParseOpt(TargetSpurBox);
         draftCfg.MirrorInterfererDbm = ParseOpt(MirrorInterfererBox);
@@ -610,6 +670,17 @@ public partial class SystemSettingsDialog : Window
         _app.Notify();
         ValidateAllInputs();
         return true;
+    }
+
+    private void ApplyDirectionSpecChrome()
+    {
+        RowPoutGrid.Visibility = _ip3TargetIsTx ? Visibility.Visible : Visibility.Collapsed;
+        RowIp3Label.Text = _ip3TargetIsTx ? Loc.Get("Spec.Name.Oip3") : Loc.Get("Settings.Spec.RowIip3");
+        TargetIip3Box.ToolTip = _ip3TargetIsTx ? Loc.Get("Settings.Spec.TipOip3") : Loc.Get("Settings.Spec.TipIip3");
+        SnrRowLabel.Visibility = _ip3TargetIsTx ? Visibility.Collapsed : Visibility.Visible;
+        SnrBox.Visibility = _ip3TargetIsTx ? Visibility.Collapsed : Visibility.Visible;
+        Grid.SetColumn(SpecLiveReadout, _ip3TargetIsTx ? 0 : 2);
+        Grid.SetColumnSpan(SpecLiveReadout, _ip3TargetIsTx ? 6 : 4);
     }
 
     private void ApplyOnly_Click(object sender, RoutedEventArgs e) => CommitChanges();

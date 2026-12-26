@@ -126,7 +126,7 @@ public sealed class SpurAnalysisConfig
 
         int startIdx, endIdx;
         double raw1, raw2;
-        if (effMode == MixerMode.UpConvert)
+        if (effMode.IsUpConversion())
         {
             int nextActiveMixer = project.Stages.Count;
             for (int i = mixerStageIdx + 1; i < project.Stages.Count && i < eval.Stages.Count; i++)
@@ -139,8 +139,8 @@ public sealed class SpurAnalysisConfig
             }
             startIdx = mixerStageIdx + 1;
             endIdx = nextActiveMixer;
-            raw1 = effLo - rfBandLo;
-            raw2 = effLo - rfBandHi;
+            raw1 = effMode == MixerMode.UpConvertDiff ? effLo + rfBandLo : effLo - rfBandLo;
+            raw2 = effMode == MixerMode.UpConvertDiff ? effLo + rfBandHi : effLo - rfBandHi;
         }
         else
         {
@@ -402,6 +402,7 @@ public static partial class SpurEngine
             MixerMode.HighSideDown => rfCenterMhz + targetIfMhz,
             MixerMode.LowSideDown => rfCenterMhz - targetIfMhz,
             MixerMode.UpConvert => targetIfMhz - rfCenterMhz,
+            MixerMode.UpConvertDiff => rfCenterMhz + targetIfMhz,
             _ => rfCenterMhz + targetIfMhz
         };
         return lo >= 10.0 ? lo : null;
@@ -414,6 +415,7 @@ public static partial class SpurEngine
             MixerMode.HighSideDown => loMhz - targetIfMhz,
             MixerMode.LowSideDown => loMhz + targetIfMhz,
             MixerMode.UpConvert => targetIfMhz - loMhz,
+            MixerMode.UpConvertDiff => loMhz - targetIfMhz,
             _ => loMhz - targetIfMhz
         };
         return rf >= 1.0 ? rf : null;
@@ -424,6 +426,7 @@ public static partial class SpurEngine
         MixerMode.HighSideDown => Math.Abs(loMhz - inputFreqMhz),
         MixerMode.LowSideDown => Math.Abs(inputFreqMhz - loMhz),
         MixerMode.UpConvert => inputFreqMhz + loMhz,
+        MixerMode.UpConvertDiff => Math.Abs(loMhz - inputFreqMhz),
         _ => Math.Abs(loMhz - inputFreqMhz)
     };
 
@@ -438,25 +441,25 @@ public static partial class SpurEngine
         var list = new List<LoCandidate>(3);
         if (inputFreqMhz <= 0.0 || outputFreqMhz <= 0.0) return list;
 
-        if (outputFreqMhz > inputFreqMhz + 10.0)
+        if (outputFreqMhz >= inputFreqMhz + 10.0 - 1e-9)
         {
             double? upLo = ComputeLoForTargetIf(inputFreqMhz, outputFreqMhz, MixerMode.UpConvert);
             if (upLo.HasValue)
-                list.Add(new LoCandidate(Math.Round(upLo.Value, 2), MixerMode.UpConvert, Pick("上变频 (IF+LO)", "Up-Convert (IF+LO)")));
+                list.Add(new LoCandidate(Math.Round(upLo.Value, 6), MixerMode.UpConvert, Pick("低本振上变频 (IF+LO)", "Low-LO Up-Conv (IF+LO)")));
 
-            double? hiDiffLo = ComputeLoForTargetIf(inputFreqMhz, outputFreqMhz, MixerMode.HighSideDown);
+            double? hiDiffLo = ComputeLoForTargetIf(inputFreqMhz, outputFreqMhz, MixerMode.UpConvertDiff);
             if (hiDiffLo.HasValue)
-                list.Add(new LoCandidate(Math.Round(hiDiffLo.Value, 2), MixerMode.HighSideDown, Pick("高本振 (LO−RF)", "High-Side LO (LO−RF)")));
+                list.Add(new LoCandidate(Math.Round(hiDiffLo.Value, 6), MixerMode.UpConvertDiff, Pick("高本振上变频 (LO−IF)", "High-LO Up-Conv (LO−IF)")));
         }
         else
         {
             double? hiLo = ComputeLoForTargetIf(inputFreqMhz, outputFreqMhz, MixerMode.HighSideDown);
             if (hiLo.HasValue)
-                list.Add(new LoCandidate(Math.Round(hiLo.Value, 2), MixerMode.HighSideDown, Pick("高本振 (LO−RF)", "High-Side LO (LO−RF)")));
+                list.Add(new LoCandidate(Math.Round(hiLo.Value, 6), MixerMode.HighSideDown, Pick("高本振 (LO−RF)", "High-Side LO (LO−RF)")));
 
             double? loLo = ComputeLoForTargetIf(inputFreqMhz, outputFreqMhz, MixerMode.LowSideDown);
             if (loLo.HasValue)
-                list.Add(new LoCandidate(Math.Round(loLo.Value, 2), MixerMode.LowSideDown, Pick("低本振 (RF−LO)", "Low-Side LO (RF−LO)")));
+                list.Add(new LoCandidate(Math.Round(loLo.Value, 6), MixerMode.LowSideDown, Pick("低本振 (RF−LO)", "Low-Side LO (RF−LO)")));
         }
 
         return list;
@@ -480,7 +483,7 @@ public static partial class SpurEngine
 
         // At each tuning point the actual LO is fixed across the instantaneous channel.
         // A manual LO can lie on the opposite side of the input from the nominal mode.
-        var physicalMode = mode == MixerMode.UpConvert ? mode
+        var physicalMode = mode.IsUpConversion() ? mode
             : loMhz >= inputMhz ? MixerMode.HighSideDown : MixerMode.LowSideDown;
         double output = ComputeOutputFreq(inputMhz, loMhz, physicalMode);
         double half = bandwidthMhz / 2;
@@ -640,13 +643,17 @@ public static partial class SpurEngine
     private static bool IsDesiredConversion(int mAbs, int nAbs, int nSigned, MixerMode mode) =>
         mAbs == 1 && nAbs == 1 && (mode == MixerMode.UpConvert ? nSigned == 1 : nSigned == -1);
 
-    private static string FormatSpurFormula(int m, int n) => (m, n) switch
+    private static string FormatSpurFormula(int m, int n, bool isUpConvert = false)
     {
-        (0, _) => $"{n}·fLO",
-        (_, 0) => $"{m}·fRF",
-        (_, > 0) => $"{m}·fRF + {n}·fLO",
-        _ => $"{m}·fRF - {-n}·fLO"
-    };
+        string inSym = isUpConvert ? "fIF" : "fRF";
+        return (m, n) switch
+        {
+            (0, _) => $"{n}·fLO",
+            (_, 0) => $"{m}·{inSym}",
+            (_, > 0) => $"{m}·{inSym} + {n}·fLO",
+            _ => $"{m}·{inSym} - {-n}·fLO"
+        };
+    }
 
     private static SpurSeverity ClassifySeverity(double dbc) =>
         dbc >= -50.0 ? SpurSeverity.Critical : dbc >= -75.0 ? SpurSeverity.Warning : SpurSeverity.Minor;
@@ -665,7 +672,7 @@ public static partial class SpurEngine
             : HendersonSpurDbc(mAbs, nAbs, cfg.RfInputDbm, cfg.LoDriveDbm, cfg.ConversionGainDb);
     }
 
-    public static SpurAnalysisResult AnalyzeSpurs(SpurAnalysisConfig cfg, bool includeCleanWindows = true)
+    public static SpurAnalysisResult AnalyzeSpurs(SpurAnalysisConfig cfg, bool includeCleanWindows = true, double cleanWindowThresholdDbc = -65.0)
     {
         double rfLo = Math.Min(cfg.RfStartMhz, cfg.RfStopMhz);
         double rfHi = Math.Max(cfg.RfStartMhz, cfg.RfStopMhz);
@@ -706,9 +713,10 @@ public static partial class SpurEngine
         bool chartRfCustom = Math.Abs(chartRfLo - rfLo) > 1e-6 || Math.Abs(chartRfHi - rfHi) > 1e-6;
 
         // Output spectrum span: Genesys-style wide overview for downconversion (0..~3.5x IF) or centered around high-IF / upconversion
+        bool isUp = cfg.Mode.IsUpConversion();
         double specMinMhz;
         double specMaxMhz;
-        if (cfg.Mode != MixerMode.UpConvert && cfg.IfCenterMhz <= 4000.0)
+        if (!isUp && cfg.IfCenterMhz <= 4000.0)
         {
             specMinMhz = 0.0;
             specMaxMhz = Math.Max(Math.Max(ifHighMhz * 2.8, cfg.IfCenterMhz + Math.Max(cfg.IfBwMhz * 3.0, 1800.0)), 2500.0);
@@ -730,7 +738,8 @@ public static partial class SpurEngine
         {
             MixerMode.HighSideDown => "1·fLO - 1·fRF",
             MixerMode.LowSideDown => "1·fRF - 1·fLO",
-            MixerMode.UpConvert => "1·fRF + 1·fLO",
+            MixerMode.UpConvert => "1·fIF + 1·fLO",
+            MixerMode.UpConvertDiff => "1·fLO - 1·fIF",
             _ => "1·fLO - 1·fRF"
         };
 
@@ -790,9 +799,9 @@ public static partial class SpurEngine
                     if (levelDbc < cfg.MinDbcThreshold) continue;
 
                     var sev = ClassifySeverity(levelDbc);
-                    string formula = FormatSpurFormula(mAbs, nSigned);
+                    string formula = FormatSpurFormula(mAbs, nSigned, isUp);
                     string category = mAbs == 0 ? Pick("本振泄漏", "LO Leakage")
-                        : nAbs == 0 ? Pick("RF 直通/谐波", "RF Feedthru / Harmonic")
+                        : nAbs == 0 ? (isUp ? Pick("IF 直通/谐波", "IF Feedthru / Harmonic") : Pick("RF 直通/谐波", "RF Feedthru / Harmonic"))
                         : (mAbs + nAbs <= 4) ? Pick("低阶交调", "Low-Order IMD")
                         : Pick("高阶混频杂散", "High-Order Spur");
 
@@ -844,7 +853,7 @@ public static partial class SpurEngine
         double? worstInBand = inBandSpurs.Count > 0 ? inBandSpurs[0].LevelDbc : null;
         double cleanScanMin = Math.Min(100.0, Math.Max(halfBw * 1.1, 10.0));
         var cleanWindows = includeCleanWindows
-            ? FindCleanIfWindows(cfg, cleanScanMin, Math.Max(defaultChartIfMax, cleanScanMin + 20.0))
+            ? FindCleanIfWindows(cfg, cleanScanMin, Math.Max(defaultChartIfMax, cleanScanMin + 20.0), cleanWindowThresholdDbc)
             : new List<CleanWindow>();
 
         return new SpurAnalysisResult
@@ -892,6 +901,11 @@ public static partial class SpurEngine
                 double hi = Math.Max(Math.Abs(rLo), Math.Abs(rHi));
                 return (lo, hi);
             }
+            if (mode == MixerMode.UpConvertDiff)
+            {
+                // fLO(fIn) = fOut + fIn => Output USB image fLO + fIn = fOut + 2*fIn
+                return (ifCenterMhz + 2.0 * rfLo, ifCenterMhz + 2.0 * rfHi);
+            }
             if (mode == MixerMode.HighSideDown)
             {
                 // fLO(fRF) = fRF + fIF => fImg(fRF) = fRF + 2*fIF
@@ -916,6 +930,8 @@ public static partial class SpurEngine
             double hi = Math.Max(a, b);
             return (lo, hi);
         }
+        if (mode == MixerMode.UpConvertDiff)
+            return (loMhz + rfLo, loMhz + rfHi);
 
         // For downconversion, the image band always lies on the opposite side of fLO from the RF band.
         // When fLO < fIF (folded low-LO regime, e.g. RF 22 GHz, LO 4 GHz, IF 18 GHz), fImage = |fLO - fIF|

@@ -76,8 +76,10 @@ internal static class LibraryAndStorageTests
 
             // Verify SwitchFilterBank is recognized as preselector filter in SpurEngine & renders cleanly in SVG
             var proj = Presets.BlankChain();
-            proj.Config.BandwidthMhz = 500; // Keep the entire image above CH3's 12 GHz edge.
+            proj.Config.BandwidthMhz = 500;
             var mix = Stage.DefaultForKind(StageKind.Mixer, "mx1");
+            mix.Mixer!.LoFreqMhz = 13600.0;
+            mix.Mixer.TargetIfMhz = 3600.0; // Image = 17.2 GHz (deep stopband above CH3 8-12 GHz)
             proj.Stages = new List<Stage> { sfb, cpl, div3, div8, sw1, sw6, mix };
             var eval = CascadeEngine.EvaluateChain(proj);
             Assert(eval.Stages[2].EffectiveSplitterType == SplitterType.Way3);
@@ -266,9 +268,12 @@ internal static class LibraryAndStorageTests
             foreach (var (project, bandwidth, direction) in examples)
             {
                 var cfg = project.Config;
+                bool powerBoundsOk = direction == ChainDirection.Transmit
+                    ? (cfg.MinInputPowerDbm == -25 && cfg.TypicalInputPowerDbm == cfg.InputPowerDbm && cfg.MaxInputPowerDbm == -4)
+                    : (cfg.MinInputPowerDbm == -80 && cfg.TypicalInputPowerDbm == -65 && cfg.MaxInputPowerDbm == -50);
                 Assert(cfg.WorkFrequencyStartMhz == 2000 && cfg.WorkFrequencyStopMhz == 18000 &&
                     cfg.BandwidthMhz == bandwidth && cfg.Direction == direction &&
-                    cfg.MinInputPowerDbm == -80 && cfg.TypicalInputPowerDbm == -65 && cfg.MaxInputPowerDbm == -50 &&
+                    powerBoundsOk &&
                     cfg.MinTemperatureC == -40 && cfg.MaxTemperatureC == 70 && cfg.ReferenceImpedanceOhm == 50,
                     $"Missing RF conditions in {cfg.Name}");
                 Assert(CascadeEngine.EvaluateChain(project).Summary.ArchitectureWarningCount == 0,

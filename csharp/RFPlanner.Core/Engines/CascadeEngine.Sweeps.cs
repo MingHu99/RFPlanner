@@ -141,11 +141,17 @@ public static partial class CascadeEngine
             });
         }
 
-        // Engineering spec order: Gain -> NF -> OP1dB -> IIP3 -> VSWR -> Spur -> SFDR -> DC Power
+        // Engineering spec order: Gain -> NF -> OP1dB -> Pout(TX) -> IIP3(RX) / OIP3(TX) -> VSWR -> Spur -> SFDR -> DC Power
+        bool isTxDir = cfg.Direction == ChainDirection.Transmit;
         AddCheck(SpecMetric.Gain, Loc.Get("Spec.Name.Gain"), cfg.TargetMinGainDb, sum.TotalGainDb, ge: true, "dB");
         AddCheck(SpecMetric.NoiseFigure, Loc.Get("Spec.Name.Nf"), cfg.TargetMaxNfDb, sum.TotalNfDb, ge: false, "dB");
         AddCheck(SpecMetric.Compression, Loc.Get("Spec.Name.Op1db"), cfg.TargetMinOp1dbDbm, sum.TotalOp1dbDbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOp1db: true);
-        AddCheck(SpecMetric.Iip3, Loc.Get("Spec.Name.Iip3"), cfg.TargetMinIip3Dbm, sum.TotalIip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+        if (isTxDir)
+            AddCheck(SpecMetric.Pout, Loc.Get("Spec.Name.Pout"), cfg.TargetMinPoutDbm, sum.OutputPowerDbm, ge: true, "dBm");
+        if (isTxDir)
+            AddCheck(SpecMetric.Oip3, Loc.Get("Spec.Name.Oip3"), cfg.TargetMinOip3Dbm, sum.TotalOip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+        else
+            AddCheck(SpecMetric.Iip3, Loc.Get("Spec.Name.Iip3"), cfg.TargetMinIip3Dbm, sum.TotalIip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
         AddCheck(SpecMetric.Vswr, Loc.Get("Spec.Name.Vswr"), cfg.TargetMaxVswr, measuredMaxVswr, ge: false, "");
 
         if (cfg.TargetMaxSpurDbc.HasValue)
@@ -251,7 +257,7 @@ public static partial class CascadeEngine
                 gainDbAcc += s.StageGainDb;
                 gainLin = DbToLin(gainDbAcc);
                 if (s.Kind == StageKind.Mixer && !s.Bypassed) hasMixer = true;
-                if (s.Status != LevelStatus.Normal) hasWarning = true;
+                if (s.Status != LevelStatus.Normal || !string.IsNullOrEmpty(s.ArchitectureWarning)) hasWarning = true;
             }
 
             blocks.Add(new BriefBlock
@@ -461,7 +467,8 @@ public static partial class CascadeEngine
         int? stageIdx = null,
         double maxAttenDb = 30.0,
         int steps = 31,
-        IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null)
+        IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null,
+        bool useDiscreteDsaSteps = false)
     {
         var baseEval = EvaluateChain(project, s2pMap);
         bool IsCandidate(int idx) => idx >= 0 && idx < project.Stages.Count
@@ -487,7 +494,26 @@ public static partial class CascadeEngine
         string label = $"S{targetIdx + 1} {origStage.Name} ({origStage.PartNumber})";
         int n = Math.Max(steps, 2);
         double hi = Math.Clamp(maxAttenDb, 1.0, 90.0);
-        double step = hi / (n - 1);
+        var attenGrid = new List<double>();
+        if (useDiscreteDsaSteps && origStage.EffectiveAttenuatorType() == AttenuatorType.Dsa)
+        {
+            double dsaStep = origStage.EffectiveAttenStepDb();
+            if (double.IsFinite(dsaStep) && dsaStep >= 0.05)
+            {
+                int count = (int)Math.Floor(hi / dsaStep + 1e-9) + 1;
+                if (count >= 2 && count <= 256)
+                {
+                    for (int i = 0; i < count; i++)
+                        attenGrid.Add(Math.Round(i * dsaStep, 4));
+                }
+            }
+        }
+        if (attenGrid.Count < 2)
+        {
+            double step = hi / (n - 1);
+            for (int i = 0; i < n; i++)
+                attenGrid.Add(i * step);
+        }
 
         var work = project.Clone();
         var workStage = work.Stages[targetIdx];
@@ -513,10 +539,10 @@ public static partial class CascadeEngine
         double? origOip2 = workStage.Oip2Dbm;
         double? origOp1 = workStage.Op1dbDbm;
 
-        var pts = new List<AgcSweepPoint>(n);
-        for (int i = 0; i < n; i++)
+        var pts = new List<AgcSweepPoint>(attenGrid.Count);
+        for (int i = 0; i < attenGrid.Count; i++)
         {
-            double att = i * step;
+            double att = attenGrid[i];
             double deltaG = (-att) - origGainDb;
             workStage.GainDb = -att;
             workStage.NfDb = att;
@@ -534,9 +560,11 @@ public static partial class CascadeEngine
                 TotalGainDb = sum.TotalGainDb,
                 TotalNfDb = sum.TotalNfDb,
                 TotalIip3Dbm = sum.TotalIip3Dbm,
+                TotalOip3Dbm = sum.TotalOip3Dbm,
                 SfdrDb = sum.SfdrDb,
                 OutputPowerDbm = sum.OutputPowerDbm,
-                SensitivityDbm = sum.SensitivityDbm
+                SensitivityDbm = sum.SensitivityDbm,
+                PaePct = sum.PaePct
             });
         }
         return (targetIdx, label, pts);
@@ -554,7 +582,8 @@ public static partial class CascadeEngine
         int steps = 41,
         IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null,
         bool autoTrackFilterBanks = true,
-        bool includeBehavioralTilt = false)
+        bool includeBehavioralTilt = false,
+        bool? txSweepOutputBand = null)
     {
         int n = Math.Max(steps, 2);
         double fLo = Math.Max(Math.Min(startMhz, stopMhz), 1e-3);
@@ -588,11 +617,55 @@ public static partial class CascadeEngine
         var baseNfs = work.Stages.Select(s => s.NfDb).ToArray();
         var baseStateGainDeltas = new Dictionary<string, double>(work.States[activeIdx].StageGainDeltas);
 
+        // In TX upconverting chains, sweeping the RF output band holds IF input constant
+        // and retunes the final active upconverter LO so post-mixer RF filters/SFBs/PAs evaluate at RF_out = f.
+        int txTuneMixerIdx = -1;
+        double txTuneMixerInMhz = 0.0;
+        MixerMode txTuneMixerOrigMode = MixerMode.UpConvert;
+        bool useTxOutputSweep = txSweepOutputBand ?? (work.Config.Direction == ChainDirection.Transmit
+            && nomEval.Summary.FinalFreqMhz > nomEval.Summary.EffectiveFreqMhz + 1.0
+            && (fHi > nomEval.Summary.EffectiveFreqMhz + Math.Max(nomBwMhz * 1.5, 50.0)
+                || (fLo <= nomEval.Summary.FinalFreqMhz && fHi >= nomEval.Summary.FinalFreqMhz && Math.Abs(0.5 * (fLo + fHi) - nomEval.Summary.FinalFreqMhz) < Math.Abs(0.5 * (fLo + fHi) - nomEval.Summary.EffectiveFreqMhz))));
+        if (work.Config.Direction == ChainDirection.Transmit && useTxOutputSweep)
+        {
+            for (int si = work.Stages.Count - 1; si >= 0; si--)
+            {
+                if (si < nomEval.Stages.Count && !nomEval.Stages[si].Bypassed
+                    && work.Stages[si].Mixer is { } mx && mx.Mode.IsUpConversion())
+                {
+                    txTuneMixerIdx = si;
+                    txTuneMixerInMhz = nomEval.Stages[si].FreqInMhz;
+                    txTuneMixerOrigMode = mx.Mode;
+                    break;
+                }
+            }
+        }
+
         var pts = new List<FreqSweepPoint>(n);
         for (int i = 0; i < n; i++)
         {
             double f = fLo + i * df;
-            if (activeIdx > 0) work.States[activeIdx].CenterFreqMhz = f;
+            bool txPointInfeasible = false;
+            if (txTuneMixerIdx >= 0)
+            {
+                var mx = work.Stages[txTuneMixerIdx].Mixer!;
+                work.States[activeIdx].StageLoOverrides.Remove(work.Stages[txTuneMixerIdx].Id);
+                double? solvedLo = SpurEngine.ComputeLoForTargetIf(txTuneMixerInMhz, f, txTuneMixerOrigMode);
+                mx.Mode = txTuneMixerOrigMode;
+                mx.AutoTrackLo = false;
+                mx.TargetIfMhz = f;
+                if (solvedLo.HasValue)
+                {
+                    mx.LoFreqMhz = solvedLo.Value;
+                }
+                else
+                {
+                    // Never silently switch architecture (e.g. Low-LO -> High-LO UpConvertDiff);
+                    // keep the configured MixerMode and flag this sweep point as architecturally infeasible.
+                    txPointInfeasible = true;
+                }
+            }
+            else if (activeIdx > 0) work.States[activeIdx].CenterFreqMhz = f;
             else
             {
                 work.Config.CenterFreqMhz = f;
@@ -671,13 +744,15 @@ public static partial class CascadeEngine
 
             pts.Add(new FreqSweepPoint
             {
-                ArchitectureWarningCount = sum.ArchitectureWarningCount,
+                ArchitectureWarningCount = txPointInfeasible ? Math.Max(sum.ArchitectureWarningCount, 1) : sum.ArchitectureWarningCount,
                 FreqMhz = f,
                 TotalGainDb = sum.TotalGainDb,
                 TotalNfDb = sum.TotalNfDb,
                 TotalIip3Dbm = sum.TotalIip3Dbm,
+                TotalOip3Dbm = sum.TotalOip3Dbm,
                 SfdrDb = sum.SfdrDb,
                 OutputPowerDbm = sum.OutputPowerDbm,
+                PaePct = sum.PaePct,
                 ActiveBandSummary = bandSummary
             });
         }

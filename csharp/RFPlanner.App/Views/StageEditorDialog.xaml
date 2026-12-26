@@ -155,6 +155,7 @@
                                     <ComboBoxItem Content="{loc:Tr StgEd.Mix.HighLo}" />
                                     <ComboBoxItem Content="{loc:Tr StgEd.Mix.LowLo}" />
                                     <ComboBoxItem Content="{loc:Tr StgEd.Mix.UpConv}" />
+                                    <ComboBoxItem Content="{loc:Tr StgEd.Mix.UpConvDiff}" />
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
@@ -197,8 +198,8 @@
                         </Grid>
 
                         <DockPanel Margin="0,0,0,7">
-                            <TextBlock Text="{loc:Tr StgEd.Mix.QuickIf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
-                            <WrapPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="MixerQuickFreqLbl" Text="{loc:Tr StgEd.Mix.QuickIf}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <WrapPanel x:Name="MixerQuickFreqPanel" VerticalAlignment="Center">
                                 <Button Content="70M" Style="{StaticResource CompactPillButton}" Tag="70" Click="QuickIf_Click" Margin="0,0,4,0" />
                                 <Button Content="140M" Style="{StaticResource CompactPillButton}" Tag="140" Click="QuickIf_Click" Margin="0,0,4,0" />
                                 <Button Content="300M" Style="{StaticResource CompactPillButton}" Tag="300" Click="QuickIf_Click" Margin="0,0,4,0" />

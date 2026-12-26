@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using RFPlanner.Core.Engines;
 using RFPlanner.Core.Models;
+using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Storage;
 
@@ -73,14 +74,14 @@ public static class ProjectStorage
     {
         string json = File.ReadAllText(path, Encoding.UTF8);
         var proj = JsonSerializer.Deserialize<ChainProject>(json, JsonOptions)
-            ?? throw new InvalidDataException("无法解析工程文件 (.rfp.json)");
+            ?? throw new InvalidDataException(Pick("无法解析工程文件 (.rfp.json)", "Unable to parse project file (.rfp.json)"));
         return SanitizeLoadedProject(proj);
     }
 
     private static ChainProject SanitizeLoadedProject(ChainProject proj)
     {
         proj.Config ??= new SystemConfig();
-        proj.Config.Name ??= "新建射频链路";
+        proj.Config.Name ??= Pick("新建射频链路", "New RF Chain");
         proj.Config.DocNumber ??= "";
         proj.Config.DocRevision ??= "V1.0";
         proj.Config.Author ??= "";
@@ -130,6 +131,7 @@ public static class ProjectStorage
         proj.Config.TargetMinOp1dbDbm = SanOpt(proj.Config.TargetMinOp1dbDbm);
         proj.Config.TargetMinPoutDbm = SanOpt(proj.Config.TargetMinPoutDbm);
         proj.Config.TargetMinIip3Dbm = SanOpt(proj.Config.TargetMinIip3Dbm);
+        proj.Config.TargetMinOip3Dbm = SanOpt(proj.Config.TargetMinOip3Dbm);
         proj.Config.TargetMinSfdrDb = SanOpt(proj.Config.TargetMinSfdrDb);
         proj.Config.TargetMaxVswr = SanOpt(proj.Config.TargetMaxVswr);
         proj.Config.TargetMaxDcPowerW = SanOpt(proj.Config.TargetMaxDcPowerW);
@@ -138,11 +140,6 @@ public static class ProjectStorage
         proj.Config.MirrorWantedSignalDbm = SanOpt(proj.Config.MirrorWantedSignalDbm);
         proj.Config.MirrorAllowedDbc = SanOpt(proj.Config.MirrorAllowedDbc);
         proj.Config.MirrorIntrinsicRejectionDb = SanOpt(proj.Config.MirrorIntrinsicRejectionDb);
-        proj.Config.Name ??= "新建射频链路";
-        proj.Config.DocNumber ??= "";
-        proj.Config.DocRevision ??= "V1.0";
-        proj.Config.Author ??= "";
-        proj.Config.DesignNotes ??= "";
 
         // Guarantee non-empty, unique Stage.Id values & sanitize nested sub-models
         var seenIds = new HashSet<string>(StringComparer.Ordinal);
@@ -205,9 +202,21 @@ public static class ProjectStorage
                 st.FilterBank ??= FilterBankSpec.DefaultBroadband4Band();
                 st.FilterBank.Channels ??= new List<FilterBankChannel>();
                 st.FilterBank.Channels.RemoveAll(c => c == null);
+                if (st.FilterBank.Channels.Count > 0)
+                    st.FilterBank.ActiveChannel = Math.Clamp(st.FilterBank.ActiveChannel, 0, st.FilterBank.Channels.Count - 1);
                 foreach (var ch in st.FilterBank.Channels)
                 {
                     ch.Name ??= "";
+                    if (!Enum.IsDefined(ch.FilterType)) ch.FilterType = FilterType.BandPass;
+                    if (!double.IsFinite(ch.FreqStartMhz) || ch.FreqStartMhz < 0.0) ch.FreqStartMhz = 0.0;
+                    if (!double.IsFinite(ch.FreqStopMhz) || ch.FreqStopMhz < 0.0) ch.FreqStopMhz = 0.0;
+                    if (!double.IsFinite(ch.InsertionLossDb) || ch.InsertionLossDb < 0.0) ch.InsertionLossDb = 2.0;
+                    if (!double.IsFinite(ch.RejectionDb) || ch.RejectionDb < 0.0) ch.RejectionDb = 50.0;
+                    if (!double.IsFinite(ch.PassbandRippleDb) || ch.PassbandRippleDb < 0.0) ch.PassbandRippleDb = 0.0;
+                    if (!double.IsFinite(ch.BandEdgeLossDb) || ch.BandEdgeLossDb < 0.0) ch.BandEdgeLossDb = 0.0;
+                    if (ch.FilterOrder < 1 || ch.FilterOrder > 25) ch.FilterOrder = 5;
+                    if (!double.IsFinite(ch.VswrIn) || ch.VswrIn < 1.0) ch.VswrIn = 1.6;
+                    if (!double.IsFinite(ch.VswrOut) || ch.VswrOut < 1.0) ch.VswrOut = 1.6;
                     ch.StopbandBands ??= new List<FilterStopbandSpec>();
                     ch.StopbandBands.RemoveAll(b => b == null);
                 }
@@ -225,7 +234,7 @@ public static class ProjectStorage
                 while (!seenStateIds.Add(freshStateId));
                 state.Id = freshStateId;
             }
-            state.Name ??= "工况";
+            state.Name ??= Pick("工况", "State");
             state.StageGainDeltas ??= new Dictionary<string, double>();
             state.StageNfDeltas ??= new Dictionary<string, double>();
             state.StageBypassOverrides ??= new Dictionary<string, bool>();
@@ -247,13 +256,37 @@ public static class ProjectStorage
             if (state.TemperatureK.HasValue && (!double.IsFinite(state.TemperatureK.Value) || state.TemperatureK.Value < 1.0)) state.TemperatureK = null;
         }
 
+        if (proj.MonteCarlo != null)
+        {
+            var mc = proj.MonteCarlo;
+            if (!Enum.IsDefined(mc.Distribution)) mc.Distribution = McDistribution.Gaussian;
+            mc.Iterations = Math.Clamp(mc.Iterations <= 0 ? 3000 : mc.Iterations, 100, 20000);
+            if (mc.Seed == 0) mc.Seed = 20261211;
+            mc.TargetMinGainDb = SanOpt(mc.TargetMinGainDb);
+            mc.TargetMaxNfDb = SanOpt(mc.TargetMaxNfDb);
+            if (mc.TargetMaxNfDb < 0.0) mc.TargetMaxNfDb = null;
+            mc.TargetMinIip3Dbm = SanOpt(mc.TargetMinIip3Dbm);
+            mc.TargetMinOip3Dbm = SanOpt(mc.TargetMinOip3Dbm);
+            mc.TargetMinPoutDbm = SanOpt(mc.TargetMinPoutDbm);
+        }
+
         if (proj.PhaseNoiseProfiles != null)
         {
             proj.PhaseNoiseProfiles.RemoveAll(p => p == null);
             foreach (var pn in proj.PhaseNoiseProfiles)
             {
+                if (!double.IsFinite(pn.CarrierFreqMhz) || pn.CarrierFreqMhz <= 0.0) pn.CarrierFreqMhz = 10000.0;
+                pn.MultiplierN = double.IsFinite(pn.MultiplierN) && pn.MultiplierN > 0.0 ? Math.Clamp(pn.MultiplierN, 0.1, 128.0) : 1.0;
+                pn.IntStartHz = double.IsFinite(pn.IntStartHz) && pn.IntStartHz > 0.0 ? Math.Clamp(pn.IntStartHz, 10.0, 5_000_000.0) : 1000.0;
+                pn.IntStopHz = double.IsFinite(pn.IntStopHz) && pn.IntStopHz > pn.IntStartHz ? Math.Clamp(pn.IntStopHz, pn.IntStartHz * 1.1, 100_000_000.0) : Math.Max(10_000_000.0, pn.IntStartHz * 10.0);
+                if (!double.IsFinite(pn.BlockerPowerDbm)) pn.BlockerPowerDbm = -20.0;
+                pn.BlockerOffsetKhz = double.IsFinite(pn.BlockerOffsetKhz) && pn.BlockerOffsetKhz > 0.0 ? Math.Clamp(pn.BlockerOffsetKhz, 0.1, 1_000_000.0) : 1000.0;
+                pn.BlockerRejectionDb = double.IsFinite(pn.BlockerRejectionDb) ? Math.Clamp(pn.BlockerRejectionDb, 0.0, 120.0) : 0.0;
+                if (!double.IsFinite(pn.SignalBwMhz) || pn.SignalBwMhz <= 0.0) pn.SignalBwMhz = proj.Config.BandwidthMhz;
+                if (!double.IsFinite(pn.ThermalMdsDbm)) pn.ThermalMdsDbm = -82.0;
                 pn.Profile ??= PhaseNoiseConfig.PresetBroadbandFracNPll();
-                pn.Profile.RemoveAll(pt => pt == null);
+                pn.Profile.RemoveAll(pt => pt == null || !double.IsFinite(pt.OffsetHz) || pt.OffsetHz <= 0.0 || !double.IsFinite(pt.DbcHz));
+                if (pn.Profile.Count == 0) pn.Profile = PhaseNoiseConfig.PresetBroadbandFracNPll();
             }
         }
 
@@ -263,8 +296,17 @@ public static class ProjectStorage
             proj.AnalysisSettings.PinnedCallouts.RemoveAll(c => c == null);
             foreach (var c in proj.AnalysisSettings.PinnedCallouts)
             {
+                c.ChartKey ??= "";
+                c.ChartMode ??= "";
+                c.ContextKey ??= "";
+                c.AxisUnitSig ??= "";
+                c.NormX = double.IsFinite(c.NormX) ? Math.Clamp(c.NormX, 0.0, 1.0) : 0.5;
+                c.NormY = double.IsFinite(c.NormY) ? Math.Clamp(c.NormY, 0.0, 1.0) : 0.5;
+                c.OffsetX = double.IsFinite(c.OffsetX) ? Math.Clamp(c.OffsetX, -2000.0, 2000.0) : 14.0;
+                c.OffsetY = double.IsFinite(c.OffsetY) ? Math.Clamp(c.OffsetY, -2000.0, 2000.0) : -32.0;
                 c.Lines ??= new List<PinnedCalloutLine>();
                 c.Lines.RemoveAll(l => l == null);
+                foreach (var l in c.Lines) { l.Text ??= ""; l.ColorHex ??= ""; }
             }
         }
 
@@ -293,8 +335,8 @@ public static class ProjectStorage
                 n.ParamText ??= "";
                 n.Group ??= "";
                 if (!Enum.IsDefined(n.Symbol)) n.Symbol = DiagramSymbolKind.SubBlock;
-                if (!double.IsFinite(n.X)) n.X = 0.0;
-                if (!double.IsFinite(n.Y)) n.Y = 0.0;
+                n.X = double.IsFinite(n.X) ? Math.Clamp(n.X, -50000.0, 50000.0) : 0.0;
+                n.Y = double.IsFinite(n.Y) ? Math.Clamp(n.Y, -50000.0, 50000.0) : 0.0;
                 n.Width = double.IsFinite(n.Width) ? Math.Clamp(n.Width, 48.0, 2000.0) : 112.0;
                 n.Height = double.IsFinite(n.Height) ? Math.Clamp(n.Height, 32.0, 2000.0) : 64.0;
             }
@@ -310,8 +352,8 @@ public static class ProjectStorage
                 }
                 g.Title ??= "";
                 g.ColorKey ??= "slate";
-                if (!double.IsFinite(g.X)) g.X = 0.0;
-                if (!double.IsFinite(g.Y)) g.Y = 0.0;
+                g.X = double.IsFinite(g.X) ? Math.Clamp(g.X, -50000.0, 50000.0) : 0.0;
+                g.Y = double.IsFinite(g.Y) ? Math.Clamp(g.Y, -50000.0, 50000.0) : 0.0;
                 g.Width = double.IsFinite(g.Width) ? Math.Clamp(g.Width, 80.0, 4000.0) : 220.0;
                 g.Height = double.IsFinite(g.Height) ? Math.Clamp(g.Height, 60.0, 4000.0) : 140.0;
             }
@@ -499,6 +541,7 @@ public static class ProjectStorage
         for (int i = 0; i < project.Stages.Count; i++)
         {
             var st = project.Stages[i];
+            if (st.Kind == StageKind.SwitchFilterBank) continue;
             bool hasPath = !string.IsNullOrWhiteSpace(st.S2pPath);
             bool hasEmbedded = !string.IsNullOrWhiteSpace(st.S2pEmbeddedText);
             if (!hasPath && !hasEmbedded) continue;
@@ -538,8 +581,10 @@ public static class ProjectStorage
             }
 
             string displayFile = hasPath ? Path.GetFileName(st.S2pPath!) : "(embedded)";
-            string reason = string.IsNullOrEmpty(diskError) ? "文件不存在" : $"解析失败: {diskError}";
-            warnings.Add($"S{i + 1} {st.Name} ({displayFile}：{reason})");
+            string reason = string.IsNullOrEmpty(diskError)
+                ? RFPlanner.Core.Localization.AppLanguage.Pick("文件不存在", "File not found")
+                : RFPlanner.Core.Localization.AppLanguage.Pick($"解析失败: {diskError}", $"Parse failed: {diskError}");
+            warnings.Add($"S{i + 1} {st.Name} ({displayFile}: {reason})");
         }
 
         return (map, embeddedCount, warnings);
@@ -552,27 +597,37 @@ public static class ProjectStorage
 
         var sb = new StringBuilder();
         var s = eval.Summary;
-        string oip3Completeness = s.HasIncompleteOip3Data ? "不完整(部分有源级缺失)" : "完整";
-        string op1dbCompleteness = s.HasIncompleteOp1dbData ? "不完整(部分有源级缺失)" : "完整";
-        sb.AppendLine(FormattableString.Invariant(
-            $"方案名称,{CsvEsc(project.Config.Name)},工作状态,{CsvEsc(s.ActiveStateName)},输入功率(dBm),{s.EffectivePinDbm:F2},中心频率(MHz),{s.EffectiveFreqMhz:0.######},带宽(MHz),{s.EffectiveBandwidthMhz:0.######},温度(K),{s.EffectiveTempK:F2}"));
-        sb.AppendLine(FormattableString.Invariant(
-            $"总增益(dB),{s.TotalGainDb:F2},总NF(dB),{s.TotalNfDb:F2},总IIP3(dBm),{FmtOpt(s.TotalIip3Dbm)},总IIP2(dBm),{FmtOpt(s.TotalIip2Dbm)},总OP1dB(dBm),{FmtOpt(s.TotalOp1dbDbm)},SFDR(dB),{FmtOpt(s.SfdrDb)},输出SNR(dB),{s.SnrOutDb:F2},OIP3数据,{oip3Completeness},OP1dB数据,{op1dbCompleteness}"));
+        string oip3Completeness = s.HasIncompleteOip3Data
+            ? Pick("不完整(部分有源级缺失)", "Incomplete (missing active stages)")
+            : Pick("完整", "Complete");
+        string op1dbCompleteness = s.HasIncompleteOp1dbData
+            ? Pick("不完整(部分有源级缺失)", "Incomplete (missing active stages)")
+            : Pick("完整", "Complete");
+        string dirStr = s.Direction == ChainDirection.Transmit ? "TX" : "RX";
+        sb.AppendLine(Pick(
+            FormattableString.Invariant($"方案名称,{CsvEsc(project.Config.Name)},方向,{dirStr},工作状态,{CsvEsc(s.ActiveStateName)},输入功率(dBm),{s.EffectivePinDbm:F2},中心频率(MHz),{s.EffectiveFreqMhz:0.######},终频(MHz),{s.FinalFreqMhz:0.######},带宽(MHz),{s.EffectiveBandwidthMhz:0.######},温度(K),{s.EffectiveTempK:F2}"),
+            FormattableString.Invariant($"Project,{CsvEsc(project.Config.Name)},Direction,{dirStr},State,{CsvEsc(s.ActiveStateName)},Pin(dBm),{s.EffectivePinDbm:F2},CenterFreq(MHz),{s.EffectiveFreqMhz:0.######},FinalFreq(MHz),{s.FinalFreqMhz:0.######},BW(MHz),{s.EffectiveBandwidthMhz:0.######},Temp(K),{s.EffectiveTempK:F2}")));
+        sb.AppendLine(Pick(
+            FormattableString.Invariant($"总增益(dB),{s.TotalGainDb:F2},总NF(dB),{s.TotalNfDb:F2},总IIP3(dBm),{FmtOpt(s.TotalIip3Dbm)},总OIP3(dBm),{FmtOpt(s.TotalOip3Dbm)},总IIP2(dBm),{FmtOpt(s.TotalIip2Dbm)},总OP1dB(dBm),{FmtOpt(s.TotalOp1dbDbm)},输出功率(dBm),{s.OutputPowerDbm:F2},输出噪密(dBm/Hz),{s.OutputNoiseDensityDbmHz:F2},PAE(%),{FmtOpt(s.PaePct)},SFDR(dB),{FmtOpt(s.SfdrDb)},输出SNR(dB),{s.SnrOutDb:F2},OIP3数据,{oip3Completeness},OP1dB数据,{op1dbCompleteness}"),
+            FormattableString.Invariant($"TotalGain(dB),{s.TotalGainDb:F2},TotalNF(dB),{s.TotalNfDb:F2},TotalIIP3(dBm),{FmtOpt(s.TotalIip3Dbm)},TotalOIP3(dBm),{FmtOpt(s.TotalOip3Dbm)},TotalIIP2(dBm),{FmtOpt(s.TotalIip2Dbm)},TotalOP1dB(dBm),{FmtOpt(s.TotalOp1dbDbm)},Pout(dBm),{s.OutputPowerDbm:F2},OutNoise(dBm/Hz),{s.OutputNoiseDensityDbmHz:F2},PAE(%),{FmtOpt(s.PaePct)},SFDR(dB),{FmtOpt(s.SfdrDb)},OutSNR(dB),{s.SnrOutDb:F2},OIP3Data,{oip3Completeness},OP1dBData,{op1dbCompleteness}")));
         sb.AppendLine();
-        sb.AppendLine("级序号,分组,器件名称,型号,类型,状态,单级增益(dB),单级NF(dB),单级OIP3(dBm),单级OIP2(dBm),单级OP1dB(dBm),输入频率(MHz),输出频率(MHz),Pin(dBm),Pout(dBm),P1dB裕量(dB),累计增益(dB),累计NF(dB),NF占比(%),IIP3占比(%),累计IIP3(dBm),累计OIP3(dBm),累计IIP2(dBm),累计OP1dB(dBm)");
+        sb.AppendLine(Pick(
+            "级序号,分组,器件名称,型号,类型,状态,单级增益(dB),单级NF(dB),单级OIP3(dBm),单级OIP2(dBm),单级OP1dB(dBm),输入频率(MHz),输出频率(MHz),Pin(dBm),Pout(dBm),P1dB裕量(dB),累计增益(dB),累计NF(dB),NF占比(%),IP3占比(%),累计IIP3(dBm),累计OIP3(dBm),累计IIP2(dBm),累计OP1dB(dBm)",
+            "Stage,Group,Name,PartNumber,Kind,Status,Gain(dB),NF(dB),OIP3(dBm),OIP2(dBm),OP1dB(dBm),FreqIn(MHz),FreqOut(MHz),Pin(dBm),Pout(dBm),P1dBMargin(dB),CumGain(dB),CumNF(dB),NFShare(%),IP3Share(%),CumIIP3(dBm),CumOIP3(dBm),CumIIP2(dBm),CumOP1dB(dBm)"));
 
         foreach (var st in eval.Stages)
         {
-            bool hasWarn = st.Status != LevelStatus.Normal && !string.IsNullOrEmpty(st.StatusReason);
-            string stStatus = st.Bypassed ? "旁路"
-                : (st.LimiterClamped && st.Status != LevelStatus.Overloaded) ? "限幅钳位"
+            bool hasWarn = (st.Status != LevelStatus.Normal && !string.IsNullOrEmpty(st.StatusReason)) || !string.IsNullOrEmpty(st.ArchitectureWarning);
+            string stStatus = st.Bypassed ? Pick("旁路", "Bypassed")
+                : !string.IsNullOrEmpty(st.ArchitectureWarning) ? st.ArchitectureWarning!
+                : (st.LimiterClamped && st.Status != LevelStatus.Overloaded) ? Pick("限幅钳位", "Limiter Clamped")
                 : hasWarn ? st.StatusReason!
                 : st.Status switch
                 {
-                    LevelStatus.Normal => "正常",
-                    LevelStatus.NearCompression => "临近压缩",
-                    LevelStatus.Overloaded => "过载",
-                    _ => "正常"
+                    LevelStatus.Normal => Pick("正常", "Normal"),
+                    LevelStatus.NearCompression => Pick("临近压缩", "Near Compression"),
+                    LevelStatus.Overloaded => Pick("过载", "Overloaded"),
+                    _ => Pick("正常", "Normal")
                 };
             sb.AppendLine(string.Join(",",
                 $"S{st.Index}",

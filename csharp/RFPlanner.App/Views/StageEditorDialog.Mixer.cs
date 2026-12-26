@@ -62,13 +62,7 @@ public partial class StageEditorDialog
             return;
         }
         double fIn = GetStageFreqInMhz();
-        double fOut = _mixerMode switch
-        {
-            MixerMode.HighSideDown => Math.Abs(lo - fIn),
-            MixerMode.LowSideDown => Math.Abs(fIn - lo),
-            MixerMode.UpConvert => fIn + lo,
-            _ => fIn
-        };
+        double fOut = RFPlanner.Core.Engines.SpurEngine.ComputeOutputFreq(fIn, lo, _mixerMode);
         _mixerSyncing = true;
         MixerTargetIfBox.Text = fOut.ToString("0.####", CultureInfo.InvariantCulture);
         if (MixerAutoTrackCheck.IsChecked == true)
@@ -117,11 +111,31 @@ public partial class StageEditorDialog
         if (MixDiagramInVal == null || _draftKind != StageKind.Mixer) return;
         RefreshValidationAndImpact();
         double fIn = GetStageFreqInMhz();
-        bool isUp = _mixerMode == MixerMode.UpConvert;
+        bool isUp = _mixerMode.IsUpConversion();
         MixDiagramInLbl.Text = isUp ? Pick("输入 IF", "Input IF") : Pick("输入 RF", "Input RF");
         MixDiagramOutLbl.Text = isUp ? Pick("输出 RF", "Output RF") : Pick("输出 IF", "Output IF");
         MixerInFreqLbl.Text = isUp ? Pick("输入 IF (MHz)", "Input IF (MHz)") : Pick("输入 RF (MHz)", "Input RF (MHz)");
         MixerTargetIfLbl.Text = isUp ? Pick("输出 RF (MHz)", "Output RF (MHz)") : Pick("中频 IF (MHz)", "IF Freq (MHz)");
+        if (_app.Project.ActiveState == 0)
+            MixerAutoTrackCheck.ToolTip = isUp
+                ? Pick("勾选后输入 IF 频率变化时自动跟踪本振 LO 以维持目标输出 RF 恒定", "Auto-track LO when input IF changes to hold output RF constant")
+                : Pick("勾选后输入 RF 频率变化时自动跟踪本振 LO 以维持目标中频 IF 恒定", "Auto-track LO when input RF changes to hold target IF constant");
+        if (MixerQuickFreqLbl != null)
+            MixerQuickFreqLbl.Text = isUp ? Pick("常用 RF:", "Quick RF:") : Pick("常用 IF:", "Quick IF:");
+        if (MixerQuickFreqPanel != null)
+        {
+            (string Text, string Tag)[] presets = isUp
+                ? [("2.4G", "2400"), ("3.6G", "3600"), ("6G", "6000"), ("10G", "10000"), ("12G", "12000"), ("15G", "15000"), ("18G", "18000")]
+                : [("70M", "70"), ("140M", "140"), ("300M", "300"), ("750M", "750"), ("1.2G", "1200"), ("2.4G", "2400"), ("3.6G", "3600")];
+            for (int bi = 0; bi < MixerQuickFreqPanel.Children.Count && bi < presets.Length; bi++)
+            {
+                if (MixerQuickFreqPanel.Children[bi] is Button qb)
+                {
+                    qb.Content = presets[bi].Text;
+                    qb.Tag = presets[bi].Tag;
+                }
+            }
+        }
         MixerInFreqBox.Text = fIn.ToString("0.####", CultureInfo.InvariantCulture);
         MixDiagramInVal.Text = RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fIn);
 
@@ -129,7 +143,8 @@ public partial class StageEditorDialog
         {
             MixerMode.HighSideDown => Pick("高本振：IF = LO − RF", "High LO: IF = LO − RF"),
             MixerMode.LowSideDown => Pick("低本振：IF = RF − LO", "Low LO: IF = RF − LO"),
-            MixerMode.UpConvert => Pick("上变频：RF = IF + LO", "Up-Conv: RF = IF + LO"),
+            MixerMode.UpConvert => Pick("低本振上变频：RF = IF + LO", "Low-LO Up: RF = IF + LO"),
+            MixerMode.UpConvertDiff => Pick("高本振上变频：RF = LO − IF", "High-LO Up: RF = LO − IF"),
             _ => Pick("变频公式", "Mixing Formula")
         };
 
@@ -143,7 +158,9 @@ public partial class StageEditorDialog
             {
                 MixDiagramLoVal.Text = _mixerMode == MixerMode.LowSideDown
                     ? Pick($"⚠ 低本振要求 IF < RF − 10 MHz（当前 RF {fIn:0.#} MHz）", $"⚠ Low-side LO requires IF < RF − 10 MHz (RF = {fIn:0.#} MHz)")
-                    : Pick($"⚠ 上变频要求 输出RF > 输入IF + 10 MHz（当前输入 {fIn:0.#} MHz）", $"⚠ Up-conversion requires RF > IF + 10 MHz (Input = {fIn:0.#} MHz)");
+                    : _mixerMode == MixerMode.UpConvert
+                        ? Pick($"⚠ 低本振上变频要求 输出RF > 输入IF + 10 MHz（当前输入 {fIn:0.#} MHz）", $"⚠ Low-LO up-conversion requires RF > IF + 10 MHz (Input = {fIn:0.#} MHz)")
+                        : Pick("⚠ 当前频点所需本振 LO = 输入 + 输出 < 10 MHz", "⚠ Required LO = Input + Output must be ≥ 10 MHz");
                 MixDiagramLoVal.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
                 MixDiagramOutVal.Text = RFPlanner.Core.Engines.CascadeEngine.FormatFreq(targetIf);
                 return;
@@ -152,29 +169,25 @@ public partial class StageEditorDialog
 
         if (hasLo)
         {
-            double fOut = _mixerMode switch
-            {
-                MixerMode.HighSideDown => Math.Abs(loMhz - fIn),
-                MixerMode.LowSideDown => Math.Abs(fIn - loMhz),
-                MixerMode.UpConvert => fIn + loMhz,
-                _ => fIn
-            };
-            // Exact physical image frequency: for downconversion, always |2*fLO - fRF| (opposite side of fLO from fRF)
-            double fImg = _mixerMode == MixerMode.UpConvert
-                ? Math.Abs(loMhz - fIn)
-                : Math.Abs(2.0 * loMhz - fIn);
+            double fOut = RFPlanner.Core.Engines.SpurEngine.ComputeOutputFreq(fIn, loMhz, _mixerMode);
+            double fImg = RFPlanner.Core.Engines.FreqPlanEngine.ComputeOutputImageMhz(fIn, loMhz, _mixerMode);
             bool sidebandInverted = (_mixerMode == MixerMode.HighSideDown && loMhz < fIn)
-                || (_mixerMode == MixerMode.LowSideDown && loMhz > fIn);
+                || (_mixerMode == MixerMode.LowSideDown && loMhz > fIn)
+                || (_mixerMode == MixerMode.UpConvertDiff && loMhz < fIn);
             MixDiagramOutVal.Text = RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fOut);
+            string imgLblCn = _mixerMode == MixerMode.UpConvertDiff ? "上边带" : (_mixerMode == MixerMode.UpConvert ? "下边带" : "镜像");
+            string imgLblEn = _mixerMode == MixerMode.UpConvertDiff ? "USB" : (_mixerMode == MixerMode.UpConvert ? "LSB" : "Image");
             MixDiagramLoVal.Text = sidebandInverted
                 ? Pick($"⚠ LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} 跨过 RF · 镜像 {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}", $"⚠ LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} crosses RF · Image {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}")
-                : Pick($"LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} · 镜像 {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}", $"LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} · Image {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}");
+                : Pick($"LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} · {imgLblCn} {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}", $"LO {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(loMhz)} · {imgLblEn} {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fImg)}");
             MixDiagramLoVal.SetResourceReference(TextBlock.ForegroundProperty, sidebandInverted ? "WarningTextBrush" : "TextSecondaryBrush");
         }
         else
         {
             MixDiagramOutVal.Text = "—";
-            MixDiagramLoVal.Text = Pick("请输入本振 LO 或中频 IF", "Enter LO or target IF frequency");
+            MixDiagramLoVal.Text = _mixerMode.IsUpConversion()
+                ? Pick("请输入本振 LO 或输出 RF", "Enter LO or target RF frequency")
+                : Pick("请输入本振 LO 或中频 IF", "Enter LO or target IF frequency");
             MixDiagramLoVal.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         }
     }
@@ -275,7 +288,7 @@ public partial class StageEditorDialog
     {
         var cur = _mixerSpurTableDraft ?? MixerSpurTable.FromPreset(MixerSpurTablePreset.Level13DoubleBalanced);
         string label = string.IsNullOrWhiteSpace(PartBox.Text) ? NameBox.Text : $"{NameBox.Text} ({PartBox.Text})";
-        var dlg = new SpurTableEditorDialog(label, cur, _app.SpurMaxOrder) { Owner = this };
+        var dlg = new SpurTableEditorDialog(label, cur, _app.SpurMaxOrder, isUpConvert: _mixerMode.IsUpConversion()) { Owner = this };
         if (dlg.ShowDialog() == true)
         {
             _mixerSpurTableDraft = dlg.ResultTable.Clone();

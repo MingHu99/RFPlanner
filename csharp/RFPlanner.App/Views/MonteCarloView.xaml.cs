@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using RFPlanner.App.Controls;
 using RFPlanner.App.Helpers;
 using RFPlanner.App.State;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Models;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.Views;
@@ -47,6 +49,7 @@ public partial class MonteCarloView : UserControl
 
     public void Refresh()
     {
+        bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
         // P0-09: When not using temporary override, mirror global project targets strictly read-only!
         bool useTemp = _app.McUseTempTargets;
         if (!useTemp)
@@ -54,6 +57,8 @@ public partial class MonteCarloView : UserControl
             _app.McConfig.TargetMinGainDb = _app.Project.Config.TargetMinGainDb;
             _app.McConfig.TargetMaxNfDb = _app.Project.Config.TargetMaxNfDb;
             _app.McConfig.TargetMinIip3Dbm = _app.Project.Config.TargetMinIip3Dbm;
+            _app.McConfig.TargetMinOip3Dbm = _app.Project.Config.TargetMinOip3Dbm;
+            _app.McConfig.TargetMinPoutDbm = _app.Project.Config.TargetMinPoutDbm;
         }
 
         UpdateStalePill();
@@ -67,6 +72,9 @@ public partial class MonteCarloView : UserControl
         BtnMcG.Style = _app.ActiveMcMetric == McMetric.Gain ? segAct : segNorm;
         BtnMcNf.Style = _app.ActiveMcMetric == McMetric.Nf ? segAct : segNorm;
         BtnMcI3.Style = _app.ActiveMcMetric == McMetric.Iip3 ? segAct : segNorm;
+        BtnMcI3.Content = isTx ? "OIP3" : "IIP3";
+        TgtIp3Lbl.Text = isTx ? "OIP3 ≥" : "IIP3 ≥";
+        TgtPoutPanel.Visibility = isTx ? Visibility.Visible : Visibility.Collapsed;
 
         _syncing = true;
         McTempTargetCheck.IsChecked = useTemp;
@@ -74,7 +82,9 @@ public partial class MonteCarloView : UserControl
 
         SetIfDiff(TgtGainBox, _app.McConfig.TargetMinGainDb?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
         SetIfDiff(TgtNfBox, _app.McConfig.TargetMaxNfDb?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
-        SetIfDiff(TgtIip3Box, _app.McConfig.TargetMinIip3Dbm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
+        double? ip3CfgTarget = isTx ? _app.McConfig.TargetMinOip3Dbm : _app.McConfig.TargetMinIip3Dbm;
+        SetIfDiff(TgtIip3Box, ip3CfgTarget?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
+        SetIfDiff(TgtPoutBox, _app.McConfig.TargetMinPoutDbm?.ToString("0.###", CultureInfo.InvariantCulture) ?? "");
         SetIfDiff(McSeedBox, _app.McConfig.Seed.ToString(CultureInfo.InvariantCulture));
         _syncing = false;
 
@@ -96,17 +106,19 @@ public partial class MonteCarloView : UserControl
         {
             McMetric.Gain => mc.Gain,
             McMetric.Nf => mc.Nf,
-            _ => mc.Iip3
+            _ => isTx ? mc.Oip3 : mc.Iip3
         };
         string unit = _app.ActiveMcMetric == McMetric.Iip3 ? "dBm" : "dB";
         double? snapMinGain = mc.TargetMinGainDb;
         double? snapMaxNf = mc.TargetMaxNfDb;
-        double? snapMinIip3 = mc.TargetMinIip3Dbm;
+        double? snapMinIp3 = isTx ? mc.TargetMinOip3Dbm : mc.TargetMinIip3Dbm;
+        double ip3YieldPct = isTx ? mc.Oip3YieldPct : mc.Iip3YieldPct;
+        string ip3Name = isTx ? "OIP3" : "IIP3";
         double? tgt = _app.ActiveMcMetric switch
         {
             McMetric.Gain => snapMinGain,
             McMetric.Nf => snapMaxNf,
-            _ => snapMinIip3
+            _ => snapMinIp3
         };
 
         McYieldVal.Text = $"{mc.YieldPct:F1} %";
@@ -116,29 +128,34 @@ public partial class MonteCarloView : UserControl
         if (snapMaxNf.HasValue) subParts.Add($"NF {mc.NfYieldPct:F0}%");
         bool isConfirmedLinearPassive = mc.IsConfirmedLinearPassive;
         bool isEmptyChain = mc.IsEmptyChain;
-        if (snapMinIip3.HasValue)
+        if (snapMinIp3.HasValue)
             subParts.Add(mc.HasIncompleteOip3
-                ? Pick($"IP3 {mc.Iip3YieldPct:F0}% (缺OIP3)", $"IP3 {mc.Iip3YieldPct:F0}% (No OIP3)")
+                ? Pick($"{ip3Name} {ip3YieldPct:F0}% (缺OIP3)", $"{ip3Name} {ip3YieldPct:F0}% (No OIP3)")
                 : mc.Iip3Available
-                    ? $"IP3 {mc.Iip3YieldPct:F0}%"
+                    ? $"{ip3Name} {ip3YieldPct:F0}%"
                     : isConfirmedLinearPassive
-                        ? Pick($"IP3 {mc.Iip3YieldPct:F0}% (无源)", $"IP3 {mc.Iip3YieldPct:F0}% (Passive)")
-                        : Pick("IP3 空链路", "IP3 Empty"));
+                        ? Pick($"{ip3Name} {ip3YieldPct:F0}% (无源)", $"{ip3Name} {ip3YieldPct:F0}% (Passive)")
+                        : Pick($"{ip3Name} 空链路", $"{ip3Name} Empty"));
+        if (mc.TargetMinPoutDbm.HasValue)
+            subParts.Add($"Pout {mc.PoutYieldPct:F0}%");
         McYieldSub.Text = string.Join(" · ", subParts);
         string gainTipText = snapMinGain.HasValue ? $"{mc.GainYieldPct:F1}%" : Pick("不限（未设门限）", "No limit");
         string nfTipText = snapMaxNf.HasValue ? $"{mc.NfYieldPct:F1}%" : Pick("不限（未设门限）", "No limit");
-        string ip3TipText = !snapMinIip3.HasValue
+        string ip3TipText = !snapMinIp3.HasValue
             ? (mc.HasIncompleteOip3 ? Pick("不限（未设门限，含缺 OIP3 级）", "No limit (missing OIP3)") : Pick("不限（未设门限）", "No limit"))
             : mc.HasIncompleteOip3
-                ? Pick($"{mc.Iip3YieldPct:F1}%（存在未填 OIP3 的有源/限幅级）", $"{mc.Iip3YieldPct:F1}% (some active/limiter stages missing OIP3)")
+                ? Pick($"{ip3YieldPct:F1}%（存在未填 OIP3 的有源/限幅级）", $"{ip3YieldPct:F1}% (some active/limiter stages missing OIP3)")
                 : mc.Iip3Available
-                    ? $"{mc.Iip3YieldPct:F1}%"
+                    ? $"{ip3YieldPct:F1}%"
                     : isConfirmedLinearPassive
-                        ? Pick($"{mc.Iip3YieldPct:F1}%（纯无源/直通线性达标）", $"{mc.Iip3YieldPct:F1}% (linear passive pass)")
+                        ? Pick($"{ip3YieldPct:F1}%（纯无源/直通线性达标）", $"{ip3YieldPct:F1}% (linear passive pass)")
                         : Pick("不适用（空链路）", "N/A (empty chain)");
+        string poutTipLine = mc.TargetMinPoutDbm.HasValue
+            ? Pick($"\n• 输出功率达标率：{mc.PoutYieldPct:F1}%", $"\n• Pout Yield: {mc.PoutYieldPct:F1}%")
+            : "";
         string yieldTip = Pick(
-            $"联合良率 {mc.YieldPct:F2}%（{mc.PassCount}/{mc.Iterations} 次达标，耗时 {mc.ElapsedMs:F0} ms）\n• 增益达标率：{gainTipText}\n• 噪声系数达标率：{nfTipText}\n• 三阶截点达标率：{ip3TipText}",
-            $"Joint Yield {mc.YieldPct:F2}% ({mc.PassCount}/{mc.Iterations} passed in {mc.ElapsedMs:F0} ms)\n• Gain Yield: {gainTipText}\n• NF Yield: {nfTipText}\n• IIP3 Yield: {ip3TipText}");
+            $"联合良率 {mc.YieldPct:F2}%（{mc.PassCount}/{mc.Iterations} 次达标，耗时 {mc.ElapsedMs:F0} ms）\n• 增益达标率：{gainTipText}\n• 噪声系数达标率：{nfTipText}\n• {ip3Name} 达标率：{ip3TipText}{poutTipLine}",
+            $"Joint Yield {mc.YieldPct:F2}% ({mc.PassCount}/{mc.Iterations} passed in {mc.ElapsedMs:F0} ms)\n• Gain Yield: {gainTipText}\n• NF Yield: {nfTipText}\n• {ip3Name} Yield: {ip3TipText}{poutTipLine}");
         McYieldVal.ToolTip = yieldTip;
         McYieldSub.ToolTip = yieldTip;
 
@@ -187,7 +204,7 @@ public partial class MonteCarloView : UserControl
         {
             McMetric.Gain => Pick("总增益 (dB)", "Total Gain (dB)"),
             McMetric.Nf => Pick("级联 NF (dB)", "Cascade NF (dB)"),
-            _ => Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)")
+            _ => isTx ? Pick("输出 OIP3 (dBm)", "Output OIP3 (dBm)") : Pick("系统 IIP3 (dBm)", "System IIP3 (dBm)")
         };
 
         HistChart.CalloutContextKey = $"{(_mcViewTab == 1 ? "cdf" : "hist")}:{_app.ActiveMcMetric}";
@@ -198,10 +215,10 @@ public partial class MonteCarloView : UserControl
                 _mcViewTab == 1
                     ? Pick($"蒙特卡洛累积分布曲线 (CDF) — {metricTitle}", $"Monte Carlo CDF — {metricTitle}")
                     : Pick($"蒙特卡洛分布直方图 — {metricTitle}", $"Monte Carlo Histogram — {metricTitle}"),
-                Pick("当前链路无有效 OIP3 参数，无法统计 IIP3 分布", "No valid OIP3 data in chain to compute IIP3 distribution."));
+                Pick($"当前链路无有效 OIP3 参数，无法统计 {ip3Name} 分布", $"No valid OIP3 data in chain to compute {ip3Name} distribution."));
             TornadoChart.SetEmptyState(
                 Pick($"Tornado 关键敏感器件 Top 8（{metricTitle} 方差占比）", $"Top 8 Sensitivity Tornado ({metricTitle} Variance Share)"),
-                Pick("当前链路无有效 OIP3 参数，无法分解 IIP3 敏感度", "No valid OIP3 data in chain to compute IIP3 sensitivity."));
+                Pick($"当前链路无有效 OIP3 参数，无法分解 {ip3Name} 敏感度", $"No valid OIP3 data in chain to compute {ip3Name} sensitivity."));
             return;
         }
 
@@ -262,7 +279,7 @@ public partial class MonteCarloView : UserControl
                 {
                     McMetric.Gain => s.GainSharePct,
                     McMetric.Nf => s.NfSharePct,
-                    _ => s.Iip3SharePct
+                    _ => isTx ? s.Oip3SharePct : s.Iip3SharePct
                 }))
             .OrderByDescending(x => x.Share)
             .Take(8)
@@ -297,6 +314,8 @@ public partial class MonteCarloView : UserControl
             _app.McConfig.TargetMinGainDb = _app.Project.Config.TargetMinGainDb;
             _app.McConfig.TargetMaxNfDb = _app.Project.Config.TargetMaxNfDb;
             _app.McConfig.TargetMinIip3Dbm = _app.Project.Config.TargetMinIip3Dbm;
+            _app.McConfig.TargetMinOip3Dbm = _app.Project.Config.TargetMinOip3Dbm;
+            _app.McConfig.TargetMinPoutDbm = _app.Project.Config.TargetMinPoutDbm;
             _app.McDirty = true;
         }
         _app.MarkAnalysisSettingsChanged();
@@ -322,13 +341,21 @@ public partial class MonteCarloView : UserControl
         var (okG, gVal) = ParseOpt(TgtGainBox, -200.0, 200.0);
         var (okN, nVal) = ParseOpt(TgtNfBox, 0.0, 100.0);
         var (okI, iVal) = ParseOpt(TgtIip3Box, -150.0, 150.0);
+        bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
+        var (okP, pVal) = isTx ? ParseOpt(TgtPoutBox, -150.0, 150.0) : (true, (double?)null);
+        if (!isTx) TgtPoutBox.Tag = null;
 
         // P0-09: Only update temporary MC targets; NEVER silently overwrite global Project.Config.Target*!
-        // Commit each valid target independently so one malformed field does not discard edits in the other two boxes.
+        // Commit each valid target independently so one malformed field does not discard edits in the other boxes.
         bool changed = false;
         if (okG && _app.McConfig.TargetMinGainDb != gVal) { _app.McConfig.TargetMinGainDb = gVal; changed = true; }
         if (okN && _app.McConfig.TargetMaxNfDb != nVal) { _app.McConfig.TargetMaxNfDb = nVal; changed = true; }
-        if (okI && _app.McConfig.TargetMinIip3Dbm != iVal) { _app.McConfig.TargetMinIip3Dbm = iVal; changed = true; }
+        if (okI)
+        {
+            if (isTx && _app.McConfig.TargetMinOip3Dbm != iVal) { _app.McConfig.TargetMinOip3Dbm = iVal; changed = true; }
+            else if (!isTx && _app.McConfig.TargetMinIip3Dbm != iVal) { _app.McConfig.TargetMinIip3Dbm = iVal; changed = true; }
+        }
+        if (isTx && okP && _app.McConfig.TargetMinPoutDbm != pVal) { _app.McConfig.TargetMinPoutDbm = pVal; changed = true; }
         if (changed)
         {
             _app.McDirty = true;
@@ -379,22 +406,37 @@ public partial class MonteCarloView : UserControl
     private void ExportMc_Click(object s, RoutedEventArgs e)
     {
         if (s is not FrameworkElement fe) return;
-        HistChart.OpenExportMenu(fe);
+        if (_mcViewTab == 1)
+        {
+            HistChart.OpenExportMenu(fe);
+            return;
+        }
+        var menu = new ContextMenu { PlacementTarget = fe, Placement = PlacementMode.Bottom };
+        var miHist = new MenuItem { Header = Pick("导出分布直方图…", "Export Distribution Histogram…") };
+        miHist.Click += (_, _) => HistChart.OpenExportMenu(fe);
+        var miTornado = new MenuItem { Header = Pick("导出敏感度 Tornado 图…", "Export Sensitivity Tornado…") };
+        miTornado.Click += (_, _) => TornadoChart.OpenExportMenu(fe);
+        menu.Items.Add(miHist);
+        menu.Items.Add(miTornado);
+        menu.IsOpen = true;
     }
 
     private void McTabHist_Click(object s, RoutedEventArgs e) { _mcViewTab = 0; Refresh(); }
     private void McTabCdf_Click(object s, RoutedEventArgs e) { _mcViewTab = 1; Refresh(); }
-    private void RunMc_Click(object s, RoutedEventArgs e)
+    private async void RunMc_Click(object s, RoutedEventArgs e)
     {
+        bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
         bool invalid = McSeedBox.Tag != null
-            || (_app.McUseTempTargets && (TgtGainBox.Tag != null || TgtNfBox.Tag != null || TgtIip3Box.Tag != null));
+            || (_app.McUseTempTargets && (TgtGainBox.Tag != null || TgtNfBox.Tag != null || TgtIip3Box.Tag != null || (isTx && TgtPoutBox.Tag != null)));
         if (invalid)
         {
             _app.SetStatus(Pick("蒙特卡洛参数存在无效输入，请先修正标红字段后再运行仿真", "Invalid Monte Carlo input; fix highlighted fields before running."), StatusSeverity.Warning);
             _app.NotifyShellMeta();
             return;
         }
-        _app.RunMonteCarloNow();
+        RunMcBtn.IsEnabled = false;
+        try { await _app.RunMonteCarloAsync(); }
+        finally { RunMcBtn.IsEnabled = true; }
     }
     private void DistGauss_Click(object s, RoutedEventArgs e) => SetMcDistribution(McDistribution.Gaussian);
     private void DistUnif_Click(object s, RoutedEventArgs e) => SetMcDistribution(McDistribution.Uniform);

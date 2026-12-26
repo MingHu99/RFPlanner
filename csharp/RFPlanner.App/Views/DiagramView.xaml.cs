@@ -98,6 +98,12 @@ public partial class DiagramView : UserControl
         GroupHeightBox.LostKeyboardFocus += GroupSize_LostFocus;
         GroupTitleBox.LostKeyboardFocus += (_, _) => ResetGroupRenameSession();
         _app.ProjectSaved += ResetCustomTextUndoCoalesce;
+        Loaded += (_, _) =>
+        {
+            _app.ProjectSaved -= ResetCustomTextUndoCoalesce;
+            _app.ProjectSaved += ResetCustomTextUndoCoalesce;
+        };
+        Unloaded += (_, _) => _app.ProjectSaved -= ResetCustomTextUndoCoalesce;
         SizeChanged += (_, _) => ApplyResponsiveCustomPanes();
 
         if (initialRefresh) Refresh();
@@ -198,6 +204,7 @@ public partial class DiagramView : UserControl
                         }
                     }
                 };
+                tile.MouseLeave += (_, _) => { if (_paletteDragSymbol == localMeta.Kind && Mouse.LeftButton != MouseButtonState.Pressed) _paletteDragSymbol = null; };
                 tile.MouseLeftButtonUp += (_, _) =>
                 {
                     if (_paletteDragSymbol == localMeta.Kind)
@@ -213,6 +220,9 @@ public partial class DiagramView : UserControl
             SymbolPaletteHost.Children.Add(grid);
         }
     }
+
+    public bool HasActiveCustomDiagramTransientOp =>
+        _app.DiagramMode == DiagramViewMode.CustomEditor && CustomCanvas.HasActiveTransientOp;
 
     private void TogglePaletteExpand_Click(object s, RoutedEventArgs e)
     {
@@ -419,7 +429,7 @@ public partial class DiagramView : UserControl
         _evictedUndoSeqForCancel = null;
         SyncToolAndUndoButtons();
         SyncInspector();
-        _app.MarkCustomDiagramDirty(fullNotify: true);
+        _app.MarkCustomDiagramDirty(fullNotify: false);
     }
 
     public bool CanCustomUndo => _customUndo.Count > 0;
@@ -456,7 +466,7 @@ public partial class DiagramView : UserControl
         CustomCanvas.SetDocument(prev, preserveSelection: true);
         SyncToolAndUndoButtons();
         SyncInspector();
-        _app.MarkCustomDiagramDirty(fullNotify: true);
+        _app.MarkCustomDiagramDirty(fullNotify: false);
     }
 
     private void DoCustomRedo()
@@ -474,7 +484,7 @@ public partial class DiagramView : UserControl
         CustomCanvas.SetDocument(next, preserveSelection: true);
         SyncToolAndUndoButtons();
         SyncInspector();
-        _app.MarkCustomDiagramDirty(fullNotify: true);
+        _app.MarkCustomDiagramDirty(fullNotify: false);
     }
 
     // ─── Zoom & Pan (shared cleanly between ReadOnly and Custom Editor) ────────────────────

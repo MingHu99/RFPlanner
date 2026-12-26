@@ -17,7 +17,7 @@ public sealed class EngineeringReportSnapshot
             low.HasValue && high.HasValue
                 ? Pick(FormattableString.Invariant($"{low} 至 {high} {unit}"), FormattableString.Invariant($"{low} to {high} {unit}"))
                 : Pick("待补充", "TBD");
-        var warning = cfg.OperatingPointWarning(sum.EffectiveFreqMhz, sum.EffectivePinDbm, sum.EffectiveTempK);
+        var warning = cfg.OperatingPointWarning(sum.EffectiveFreqMhz, sum.EffectivePinDbm, sum.EffectiveTempK, sum.FinalFreqMhz);
         return Pick(
             $"工作频段 {cfg.WorkBandLabel()} · 标称带宽 {CascadeEngine.FormatFreq(cfg.BandwidthMhz)}"
                 + $" · 输入功率 {Range(cfg.MinInputPowerDbm, cfg.MaxInputPowerDbm, "dBm")}"
@@ -47,7 +47,11 @@ public sealed class EngineeringReportSnapshot
         if (low < 0.001 || high < low + 0.001)
             return Pick("工作频率下限或跨度小于 1 kHz，未扫描", "Operating band start or span < 1 kHz; sweep skipped");
 
-        var points = CascadeEngine.SweepFrequency(project, low, high, 41, s2pMap, includeBehavioralTilt: true);
+        var points = CascadeEngine.SweepFrequency(
+            project, low, high, 41, s2pMap,
+            autoTrackFilterBanks: false,
+            includeBehavioralTilt: true,
+            txSweepOutputBand: project.Config.Direction == ChainDirection.Transmit ? true : null);
         var valid = points.Where(p => p.ArchitectureWarningCount == 0).ToList();
         string scope = Pick(
             FormattableString.Invariant($"{eval.Summary.ActiveStateName} · {project.Config.WorkBandLabel()} · 步长 {(high - low) / (points.Count - 1):G8} MHz · 架构可行采样点 {valid.Count}/{points.Count}"),
@@ -105,7 +109,8 @@ public sealed class EngineeringReportSnapshot
         MonteCarloConfig? mcConfig = null,
         IReadOnlyList<PhaseNoiseConfig>? pnProfiles = null,
         int? spurMaxOrderOverride = null,
-        bool includeHeavyAnalytics = true)
+        bool includeHeavyAnalytics = true,
+        MonteCarloResult? precomputedMc = null)
     {
         var analysisProject = ForEvaluationState(project, eval);
         var (spSegments, worstVswr) = ReportExporter.EvaluateAllSParamSegments(project, eval, s2pMap);
@@ -143,7 +148,7 @@ public sealed class EngineeringReportSnapshot
                 spCfg.MaxN = spurOrd;
                 if (targetSpurDbc.HasValue && double.IsFinite(targetSpurDbc.Value))
                     spCfg.MinDbcThreshold = Math.Min(spCfg.MinDbcThreshold, targetSpurDbc.Value - 5.0);
-                var sp = SpurEngine.AnalyzeSpurs(spCfg);
+                var sp = SpurEngine.AnalyzeSpurs(spCfg, includeCleanWindows: true, cleanWindowThresholdDbc: targetSpurDbc ?? -65.0);
                 spurSections.Add(new MixerSpurSection(mxIdx, project.Stages[mxIdx], spCfg, sp));
                 if (sp.WorstInBandDbc.HasValue)
                     worstInBandSpur = worstInBandSpur.HasValue
@@ -155,6 +160,7 @@ public sealed class EngineeringReportSnapshot
             if (activeMixers.Count > 0)
             {
                 var cfgList = new List<PhaseNoiseConfig>(activeMixers.Count);
+                double cumBlockerRej = 0.0;
                 for (int k = 0; k < activeMixers.Count; k++)
                 {
                     int mxIdx = activeMixers[k];
@@ -169,18 +175,23 @@ public sealed class EngineeringReportSnapshot
                         cfg.BlockerOffsetKhz = cfgList[0].BlockerOffsetKhz;
                     }
                     cfgList.Add(cfg);
+                    cumBlockerRej += double.IsFinite(cfg.BlockerRejectionDb) ? Math.Max(cfg.BlockerRejectionDb, 0.0) : 0.0;
+                    var singleEvalCfg = cfg.Clone();
+                    singleEvalCfg.BlockerRejectionDb = cumBlockerRej;
                     string label = $"LO{k + 1} (S{mxIdx + 1} {project.Stages[mxIdx].Name})";
-                    pnRows.Add(new PhaseNoiseSectionRow(label, cfg, PhaseNoiseEngine.Evaluate(cfg)));
+                    pnRows.Add(new PhaseNoiseSectionRow(label, cfg, PhaseNoiseEngine.EvaluateForChain(project, eval, [singleEvalCfg])));
                 }
                 if (cfgList.Count >= 2)
-                    combinedPn = PhaseNoiseEngine.EvaluateAll(cfgList);
+                    combinedPn = PhaseNoiseEngine.EvaluateForChain(project, eval, cfgList);
             }
 
             var effMcCfg = (mcConfig ?? project.MonteCarlo ?? new MonteCarloConfig()).Clone();
             effMcCfg.TargetMinGainDb = project.Config.TargetMinGainDb;
             effMcCfg.TargetMaxNfDb = project.Config.TargetMaxNfDb;
             effMcCfg.TargetMinIip3Dbm = project.Config.TargetMinIip3Dbm;
-            mc = MonteCarloEngine.Run(analysisProject, effMcCfg, s2pMap);
+            effMcCfg.TargetMinOip3Dbm = project.Config.TargetMinOip3Dbm;
+            effMcCfg.TargetMinPoutDbm = project.Config.TargetMinPoutDbm;
+            mc = precomputedMc ?? MonteCarloEngine.Run(analysisProject, effMcCfg, s2pMap);
         }
         else if (targetSpurDbc.HasValue && activeMixers.Count > 0)
         {

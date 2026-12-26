@@ -289,6 +289,8 @@ public sealed partial class AppController
                 Project.MonteCarlo.TargetMinGainDb = Project.Config.TargetMinGainDb;
                 Project.MonteCarlo.TargetMaxNfDb = Project.Config.TargetMaxNfDb;
                 Project.MonteCarlo.TargetMinIip3Dbm = Project.Config.TargetMinIip3Dbm;
+                Project.MonteCarlo.TargetMinOip3Dbm = Project.Config.TargetMinOip3Dbm;
+                Project.MonteCarlo.TargetMinPoutDbm = Project.Config.TargetMinPoutDbm;
             }
             return Project.MonteCarlo;
         }
@@ -556,7 +558,7 @@ public sealed partial class AppController
         return res;
     }
 
-    public void PushUndo()
+    public void PushUndo(bool affectsRfChain = true)
     {
         _coalesceKey = null;
         _redoStack.Clear();
@@ -573,11 +575,11 @@ public sealed partial class AppController
                 if (_savedUndoOffset.Value > _undoStack.Count) _savedUndoOffset = null;
             }
         }
-        TouchProjectRevision();
+        if (affectsRfChain) TouchProjectRevision();
         IsDirty = true;
     }
 
-    public void PushCoalescedUndo(string key)
+    public void PushCoalescedUndo(string key, bool affectsRfChain = true)
     {
         _redoStack.Clear();
         _redoSeqs.Clear();
@@ -602,7 +604,7 @@ public sealed partial class AppController
             if (_undoSeqs.Count > 0) _undoSeqs[^1] = NextUndoTimelineSeq();
             if (_savedUndoOffset == 0) _savedUndoOffset = null;
         }
-        TouchProjectRevision();
+        if (affectsRfChain) TouchProjectRevision();
         IsDirty = true;
     }
 
@@ -905,27 +907,27 @@ public sealed partial class AppController
             }
         }
 
-        if (s.PinSweepStopDbm > s.PinSweepStartDbm)
+        if (double.IsFinite(s.PinSweepStartDbm) && double.IsFinite(s.PinSweepStopDbm) && s.PinSweepStopDbm > s.PinSweepStartDbm)
         {
-            PinSweepStartDbm = s.PinSweepStartDbm;
-            PinSweepStopDbm = s.PinSweepStopDbm;
+            PinSweepStartDbm = Math.Clamp(s.PinSweepStartDbm, -160.0, 60.0);
+            PinSweepStopDbm = Math.Clamp(s.PinSweepStopDbm, PinSweepStartDbm + 1.0, 80.0);
         }
-        if (s.FreqSweepStartMhz.HasValue && s.FreqSweepStopMhz.HasValue && s.FreqSweepStopMhz > s.FreqSweepStartMhz)
+        if (s.FreqSweepStartMhz is double fs1 && s.FreqSweepStopMhz is double fs2 && double.IsFinite(fs1) && double.IsFinite(fs2) && fs1 > 0.0 && fs2 > fs1)
         {
-            FreqSweepStartMhz = s.FreqSweepStartMhz.Value;
-            FreqSweepStopMhz = s.FreqSweepStopMhz.Value;
+            FreqSweepStartMhz = fs1;
+            FreqSweepStopMhz = fs2;
         }
-        AgcMaxAttenDb = Math.Clamp(s.AgcMaxAttenDb, 1.0, 90.0);
+        AgcMaxAttenDb = double.IsFinite(s.AgcMaxAttenDb) ? Math.Clamp(s.AgcMaxAttenDb, 1.0, 90.0) : 31.5;
         AgcStageIdx = s.AgcStageIdx;
 
         SyncSParamSegmentDefaults(s.SParamSegmentIdx);
-        if (s.SParamSweepStartMhz.HasValue && s.SParamSweepStopMhz.HasValue && s.SParamSweepStopMhz > s.SParamSweepStartMhz)
+        if (s.SParamSweepStartMhz is double sp1 && s.SParamSweepStopMhz is double sp2 && double.IsFinite(sp1) && double.IsFinite(sp2) && sp1 > 0.0 && sp2 > sp1)
         {
-            SweepStartMhz = s.SParamSweepStartMhz.Value;
-            SweepStopMhz = s.SParamSweepStopMhz.Value;
+            SweepStartMhz = sp1;
+            SweepStopMhz = sp2;
         }
 
-        if (Enum.TryParse<PhaseNoiseLoMode>(s.PnLoMode, out var pnMode))
+        if (Enum.TryParse<PhaseNoiseLoMode>(s.PnLoMode, out var pnMode) && Enum.IsDefined(pnMode))
             PnLoMode = pnMode;
         PnSelectedLoIdx = Math.Max(s.PnSelectedLoIdx, 0);
         EnableCascadedImages = s.EnableCascadedImages;

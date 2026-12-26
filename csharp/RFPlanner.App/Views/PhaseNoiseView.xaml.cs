@@ -5,6 +5,7 @@ using System.Windows.Media;
 using RFPlanner.App.Controls;
 using RFPlanner.App.State;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Localization;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.Views;
@@ -109,7 +110,7 @@ public partial class PhaseNoiseView : UserControl
         // Segmented LO selector (cached; zero mid-click teardown!)
         var activeStyle = (Style)FindResource("SegmentedBtnActive");
         var miniStyle = (Style)FindResource("SegmentedBtn");
-        string loSig = mixerLos.Count >= 2 ? $"{CurrentTag}|" + string.Join("|", mixerLos.Select(m => $"{m.Idx}:{m.LoMhz:F1}")) : "";
+        string loSig = mixerLos.Count >= 2 ? $"{CurrentTag}|" + string.Join("|", mixerLos.Select(m => $"{m.Idx}:{m.Name}:{m.LoMhz:F4}")) : "";
         LoSwitchHost.Visibility = mixerLos.Count >= 2 ? Visibility.Visible : Visibility.Collapsed;
         if (_lastLoSig != loSig)
         {
@@ -175,8 +176,8 @@ public partial class PhaseNoiseView : UserControl
         }
 
         var res = combinedLos != null
-            ? PhaseNoiseEngine.EvaluateAll(combinedLos)
-            : PhaseNoiseEngine.Evaluate(cfg);
+            ? PhaseNoiseEngine.EvaluateForChain(_app.Project, eval, combinedLos)
+            : PhaseNoiseEngine.EvaluateForChain(_app.Project, eval, [cfg]);
         // R2-P1-18: Concise carrier & bandwidth chip (full detail in ToolTip instead of repeating LO button text)
         PnSubTitle.Text = Pick(
             $"载波 {CascadeEngine.FormatFreq(cfg.CarrierFreqMhz)} · BW {CascadeEngine.FormatFreq(cfg.SignalBwMhz)}",
@@ -204,12 +205,28 @@ public partial class PhaseNoiseView : UserControl
             : res.EvmFloorPct <= 12.0 ? "QPSK"
             : Pick("受限", "Limited");
         PnEvmSub.Text = $"{evmDb:F1} dB · {modSupport}";
-        PnDesenseVal.Text = $"+{res.DesensitizationDb:F2} dB";
-        PnDesenseVal.SetResourceReference(TextBlock.ForegroundProperty, res.DesensitizationDb > 3.0 ? "DangerTextBrush" : res.DesensitizationDb > 1.0 ? "WarningTextBrush" : "SuccessTextBrush");
-        PnDesenseSub.Text = res.BlockerInsidePassband
-            ? Pick($"MDS {res.EffectiveMdsDbm:F1} dBm · 通带内", $"MDS {res.EffectiveMdsDbm:F1} dBm · In-Band")
-            : $"MDS {res.EffectiveMdsDbm:F1} dBm";
-        PnDesenseSub.ToolTip = res.BlockerWarning;
+        if (res.IsTransmit)
+        {
+            PnDesenseLbl.Text = Pick($"带外相噪辐射 (@{cfg.BlockerOffsetKhz:0.#} kHz)", $"TX OOB Noise (@{cfg.BlockerOffsetKhz:0.#} kHz)");
+            PnDesenseVal.Text = $"{res.TxTotalOutOfBandNoiseDbmHz:F1} dBm/Hz";
+            PnDesenseVal.SetResourceReference(TextBlock.ForegroundProperty, res.TxTotalOutOfBandNoiseDbmHz > -110.0 ? "WarningTextBrush" : "AccentTextBrush");
+            PnDesenseSub.Text = Pick(
+                $"相噪 {res.TxOutOfBandPhaseNoiseDbmHz:F1} · 热噪 {res.TxThermalNoiseDensityDbmHz:F1}",
+                $"PN {res.TxOutOfBandPhaseNoiseDbmHz:F1} · Th {res.TxThermalNoiseDensityDbmHz:F1}");
+            PnDesenseSub.ToolTip = Pick(
+                $"发射输出 Pout = {res.TxOutputPowerDbm:+0.0;-0.0;0.0} dBm，LO 相噪 = {res.LoPnAtBlockerDbcHz:F1} dBc/Hz，后级滤波抑制 = {res.TxPostFilterRejDb:F1} dB",
+                $"TX Pout = {res.TxOutputPowerDbm:+0.0;-0.0;0.0} dBm, LO PN = {res.LoPnAtBlockerDbcHz:F1} dBc/Hz, Post-filter Rej = {res.TxPostFilterRejDb:F1} dB");
+        }
+        else
+        {
+            PnDesenseLbl.Text = RFPlanner.Core.Localization.Loc.Get("Pn.Kpi.Desense");
+            PnDesenseVal.Text = $"+{res.DesensitizationDb:F2} dB";
+            PnDesenseVal.SetResourceReference(TextBlock.ForegroundProperty, res.DesensitizationDb > 3.0 ? "DangerTextBrush" : res.DesensitizationDb > 1.0 ? "WarningTextBrush" : "SuccessTextBrush");
+            PnDesenseSub.Text = res.BlockerInsidePassband
+                ? Pick($"MDS {res.EffectiveMdsDbm:F1} dBm · 通带内", $"MDS {res.EffectiveMdsDbm:F1} dBm · In-Band")
+                : $"MDS {res.EffectiveMdsDbm:F1} dBm";
+            PnDesenseSub.ToolTip = res.BlockerWarning;
+        }
 
         // Dynamic Logarithmic Frequency Axis covering [100 Hz..10 MHz] plus active IntStart/IntStop/Blocker offsets (10 Hz..1 GHz)
         double blockerHz = cfg.BlockerOffsetKhz * 1000.0;
@@ -256,6 +273,7 @@ public partial class PhaseNoiseView : UserControl
                 });
             }
         }
+        bool isTx = res.IsTransmit;
         PnChart.CalloutContextKey = combinedLos != null ? "dual" : $"lo{activeLoIdx}";
         PnChart.SetLogPhaseNoiseChart(
             Pick("本振单边带相位噪声曲线 L(f)（dBc/Hz · 对数频偏轴）", "LO SSB Phase Noise L(f) (dBc/Hz vs. Log Offset)"),
@@ -265,7 +283,23 @@ public partial class PhaseNoiseView : UserControl
             blockerOffsetHz: blockerHz,
             blockerValDbcHz: combinedLos != null
                 ? PhaseNoiseEngine.SampleCombinedDbcHz(combinedLos, blockerHz)
-                : cfg.SampleDbcHz(blockerHz));
+                : cfg.SampleDbcHz(blockerHz),
+            offsetMarkerPrefix: isTx ? Pick("带外", "OOB") : null);
+
+        // TX mode evaluates OOB phase noise emission at BlockerOffsetKhz using post-mixer RF filters;
+        // hide RX-only Blocker Power & Preselector Rejection fields so users never edit no-op inputs.
+        PnIntBlockerHeader.Text = isTx
+            ? Pick("积分与发射带外频偏", "Integration & TX OOB Offset")
+            : Loc.Get("Pn.Section.IntBlocker");
+        PnOffsetLbl.Text = isTx
+            ? Pick("带外频偏 (kHz)", "OOB Offset (kHz)")
+            : Loc.Get("Pn.Lbl.Offset");
+        PnBlockerDbmPanel.Visibility = isTx ? Visibility.Collapsed : Visibility.Visible;
+        PnBlockerRejPanel.Visibility = isTx ? Visibility.Collapsed : Visibility.Visible;
+        PnBlockerDbmCol.Width = isTx ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+        PnBlockerGap1Col.Width = isTx ? new GridLength(0) : new GridLength(6);
+        PnBlockerGap2Col.Width = isTx ? new GridLength(0) : new GridLength(6);
+        PnBlockerRejCol.Width = isTx ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
 
         bool isCombinedDual = mixerLos.Count >= 2 && _app.PnLoMode == PhaseNoiseLoMode.CombinedDual;
         PnDualReadOnlyHint.Visibility = isCombinedDual ? Visibility.Visible : Visibility.Collapsed;
@@ -330,25 +364,9 @@ public partial class PhaseNoiseView : UserControl
     private void PnInput_Changed(object sender, TextChangedEventArgs e)
     {
         if (_syncing || sender is not TextBox tb) return;
-        if (!double.TryParse(tb.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val) || !double.IsFinite(val))
-        {
-            tb.Tag = "Invalid";
-            return;
-        }
-
         var profile = _app.PnConfig;
         string key = $"pn:{_app.PnLoMode}:{_app.PnSelectedLoIdx}:{tb.Name}";
 
-        if (ReferenceEquals(tb, MultNBox))
-        {
-            double clamped = Math.Clamp(val, 0.1, 128.0);
-            tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
-            if (Math.Abs(clamped - profile.MultiplierN) <= 1e-6) return;
-            _app.PushCoalescedUndo(key);
-            _app.PnConfig.MultiplierN = clamped;
-            _app.Notify();
-            return;
-        }
         if (ReferenceEquals(tb, IntStartBox) || ReferenceEquals(tb, IntStopBox))
         {
             bool okStart = double.TryParse(IntStartBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double startKhz)
@@ -369,10 +387,29 @@ public partial class PhaseNoiseView : UserControl
             IntStartBox.Tag = Math.Abs(clampedStart - rawStartHz) > 1e-6 ? "Clamped" : null;
             IntStopBox.Tag = Math.Abs(clampedStop - rawStopHz) > 1e-6 ? "Clamped" : null;
             if (Math.Abs(clampedStart - profile.IntStartHz) <= 1e-3 && Math.Abs(clampedStop - profile.IntStopHz) <= 1e-3) return;
-            _app.PushCoalescedUndo($"pn:{_app.PnLoMode}:{_app.PnSelectedLoIdx}:IntBand");
+            _app.PushCoalescedUndo($"pn:{_app.PnLoMode}:{_app.PnSelectedLoIdx}:IntBand", affectsRfChain: false);
             _app.PnConfig.IntStartHz = clampedStart;
             _app.PnConfig.IntStopHz = clampedStop;
-            _app.Notify();
+            Refresh();
+            _app.NotifyShellMeta();
+            return;
+        }
+
+        if (!double.TryParse(tb.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double val) || !double.IsFinite(val))
+        {
+            tb.Tag = "Invalid";
+            return;
+        }
+
+        if (ReferenceEquals(tb, MultNBox))
+        {
+            double clamped = Math.Clamp(val, 0.1, 128.0);
+            tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
+            if (Math.Abs(clamped - profile.MultiplierN) <= 1e-6) return;
+            _app.PushCoalescedUndo(key, affectsRfChain: false);
+            _app.PnConfig.MultiplierN = clamped;
+            Refresh();
+            _app.NotifyShellMeta();
             return;
         }
         if (ReferenceEquals(tb, BlockerDbmBox))
@@ -380,9 +417,10 @@ public partial class PhaseNoiseView : UserControl
             double clamped = Math.Clamp(val, -140.0, 40.0);
             tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
             if (Math.Abs(clamped - profile.BlockerPowerDbm) <= 1e-6) return;
-            _app.PushCoalescedUndo(key);
+            _app.PushCoalescedUndo(key, affectsRfChain: false);
             _app.PnConfig.BlockerPowerDbm = clamped;
-            _app.Notify();
+            Refresh();
+            _app.NotifyShellMeta();
             return;
         }
         if (ReferenceEquals(tb, BlockerOffBox))
@@ -390,9 +428,10 @@ public partial class PhaseNoiseView : UserControl
             double clamped = Math.Clamp(val, 0.1, 1_000_000.0);
             tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
             if (Math.Abs(clamped - profile.BlockerOffsetKhz) <= 1e-6) return;
-            _app.PushCoalescedUndo(key);
+            _app.PushCoalescedUndo(key, affectsRfChain: false);
             _app.PnConfig.BlockerOffsetKhz = clamped;
-            _app.Notify();
+            Refresh();
+            _app.NotifyShellMeta();
             return;
         }
         if (ReferenceEquals(tb, BlockerRejBox))
@@ -400,9 +439,10 @@ public partial class PhaseNoiseView : UserControl
             double clamped = Math.Clamp(val, 0.0, 120.0);
             tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
             if (Math.Abs(clamped - profile.BlockerRejectionDb) <= 1e-6) return;
-            _app.PushCoalescedUndo(key);
+            _app.PushCoalescedUndo(key, affectsRfChain: false);
             _app.PnConfig.BlockerRejectionDb = clamped;
-            _app.Notify();
+            Refresh();
+            _app.NotifyShellMeta();
             return;
         }
 
@@ -415,7 +455,7 @@ public partial class PhaseNoiseView : UserControl
             tb.Tag = Math.Abs(clamped - val) > 1e-9 ? "Clamped" : null;
             int curIdx = FindOffsetPointIndex(profile.Profile, targetOffsetHz);
             if (curIdx >= 0 && Math.Abs(clamped - profile.Profile[curIdx].DbcHz) <= 1e-6) return;
-            _app.PushCoalescedUndo(key);
+            _app.PushCoalescedUndo(key, affectsRfChain: false);
             var targetProf = _app.PnConfig.Profile;
             int editIdx = FindOffsetPointIndex(targetProf, targetOffsetHz);
             if (editIdx >= 0)
@@ -427,7 +467,8 @@ public partial class PhaseNoiseView : UserControl
                 targetProf.Add(new PhaseNoisePoint(targetOffsetHz, clamped));
                 targetProf.Sort((a, b) => a.OffsetHz.CompareTo(b.OffsetHz));
             }
-            _app.Notify();
+            Refresh();
+            _app.NotifyShellMeta();
         }
     }
 
@@ -449,10 +490,11 @@ public partial class PhaseNoiseView : UserControl
     {
         if (_app.PnLoMode == PhaseNoiseLoMode.CombinedDual && _app.ActiveMixerCount() >= 2)
             return;
-        _app.PushUndo();
+        _app.PushUndo(affectsRfChain: false);
         _app.PnConfig.Profile = pts;
         _app.StatusMessage = Pick($"已套用本振相噪模板至 LO{_app.PnSelectedLoIdx + 1}：{label}", $"Applied LO{_app.PnSelectedLoIdx + 1} phase noise preset: {label}");
-        _app.Notify();
+        Refresh();
+        _app.NotifyShellMeta();
     }
 
     private void ExportPn_Click(object s, RoutedEventArgs e) { if (s is FrameworkElement fe) PnChart.OpenExportMenu(fe); }

@@ -91,20 +91,44 @@ public static partial class SParamEngine
         }
         else if (segments.Count > 0 && hasActiveMixer && project.Config.Direction == ChainDirection.Transmit)
         {
-            int ifTotal = 0;
+            int ifCount = 0;
             for (int k = 0; k < segments.Count; k++)
-                if (segmentMixersBefore[k] < mixersSeen) ifTotal++;
+                if (segmentMixersBefore[k] < mixersSeen) ifCount++;
             int ifOrd = 0;
             for (int k = 0; k < segments.Count; k++)
             {
                 if (segmentMixersBefore[k] >= mixersSeen)
                 {
-                    segments[k].Label = Pick("RF 发射输出段", "TX RF Output");
+                    var oldSeg = segments[k];
+                    double c = oldSeg.CenterFreqMhz;
+                    double fLo = oldSeg.DefaultFStartMhz, fHi = oldSeg.DefaultFStopMhz;
+                    if (project.Config.WorkFrequencyStartMhz is double wLo && project.Config.WorkFrequencyStopMhz is double wHi
+                        && wHi > wLo + 1.0 && c >= wLo && c <= wHi)
+                    {
+                        fLo = wLo;
+                        fHi = wHi;
+                    }
+                    else if (c >= 2000.0 && c <= 18000.0)
+                    {
+                        fLo = 2000.0;
+                        fHi = 18000.0;
+                    }
+                    segments[k] = new SParamSegment
+                    {
+                        Index = oldSeg.Index,
+                        Label = Pick("RF 发射输出段", "TX RF Output"),
+                        StageIndices = oldSeg.StageIndices,
+                        CenterFreqMhz = c,
+                        DefaultFStartMhz = fLo,
+                        DefaultFStopMhz = fHi
+                    };
                 }
                 else
                 {
                     ifOrd++;
-                    segments[k].Label = ifTotal == 1 ? Pick("IF 中频输入段", "TX IF Input") : Pick($"IF{ifOrd} 中频段", $"IF{ifOrd} Section");
+                    segments[k].Label = ifCount == 1
+                        ? Pick("IF 中频输入段", "TX IF Input")
+                        : Pick($"IF{ifOrd} 中频段", $"IF{ifOrd} Section");
                 }
             }
         }
@@ -320,7 +344,7 @@ public static partial class SParamEngine
             var b = active[i + 1];
             double gOut = EffectivePortGammas(a.Stage, a.Result).GammaOut;
             double gIn = EffectivePortGammas(b.Stage, b.Result).GammaIn;
-            double prod = Math.Min(gOut * gIn, 0.95);
+            double prod = Math.Min(gOut * gIn, 0.999);
 
             // Datasheet 50-ohm insertion gain |S21|^2 already includes port return loss (1 - |Gamma|^2);
             // interstage cascade mismatch uncertainty is purely 1 / |1 - Gamma_out * Gamma_in|^2.
@@ -347,6 +371,19 @@ public static partial class SParamEngine
             WorstInterfaceLabel = worstLabel,
             WorstInterfaceRippleDb = worstRipple
         };
+    }
+
+    public enum StabilityStatus { Unstable, Marginal, UnconditionallyStable }
+
+    /// <summary>
+    /// Classifies Edwards-Sinsky mu_1 using strict mu_1 &gt; 1 unconditional stability criterion:
+    /// mu &lt; 1 - 1e-6 => Unstable/Conditional, |mu - 1| &lt;= 1e-6 => Marginal boundary, mu &gt; 1 + 1e-6 => Unconditionally stable.
+    /// </summary>
+    public static StabilityStatus ClassifyStabilityMu(double mu)
+    {
+        if (!double.IsFinite(mu) || mu < 1.0 - 1e-6) return StabilityStatus.Unstable;
+        if (mu <= 1.0 + 1e-6) return StabilityStatus.Marginal;
+        return StabilityStatus.UnconditionallyStable;
     }
 
     /// <summary>
@@ -672,6 +709,52 @@ public static partial class SParamEngine
                 PhaseDeg = unwrappedPhase[i] * 180.0 / Math.PI,
                 StabilityMu = mu
             });
+        }
+
+        // Also evaluate extrema at all measured Touchstone .s2p frequencies strictly inside (fLo, fHi)
+        // so narrowband S2P resonance spikes or stability dips between uniform sweep grid points are never missed.
+        var measuredFreqs = new SortedSet<double>();
+        for (int k = 0; k < activeStages.Count; k++)
+        {
+            var ts = activeStages[k].Ts;
+            if (ts == null || ts.Points.Count == 0) continue;
+            var tPts = ts.Points;
+            // Binary search lower bound for fLo so large Touchstone files only scan points within (fLo, fHi)
+            int loIdx = 0, hiIdx = tPts.Count;
+            double loLim = fLo + 1e-9, hiLim = fHi - 1e-9;
+            while (loIdx < hiIdx)
+            {
+                int mid = loIdx + ((hiIdx - loIdx) >> 1);
+                if (tPts[mid].FreqMhz <= loLim) loIdx = mid + 1;
+                else hiIdx = mid;
+            }
+            for (int p = loIdx; p < tPts.Count; p++)
+            {
+                double fM = tPts[p].FreqMhz;
+                if (fM >= hiLim) break;
+                measuredFreqs.Add(fM);
+            }
+        }
+        foreach (double fM in measuredFreqs)
+        {
+            var mPt = EvalCascadeAt(fM);
+            double ms21 = S2pPoint.ComplexDb(mPt.S21);
+            double ms11 = S2pPoint.ComplexDb(mPt.S11);
+            double ms22 = S2pPoint.ComplexDb(mPt.S22);
+            double mgIn = Math.Min(mPt.S11.Magnitude, 0.99);
+            double mgOut = Math.Min(mPt.S22.Magnitude, 0.99);
+            double mvIn = (1.0 + mgIn) / Math.Max(1.0 - mgIn, 1e-4);
+            double mvOut = (1.0 + mgOut) / Math.Max(1.0 - mgOut, 1e-4);
+            double mMu = ComputeStabilityMu(mPt);
+            double mRk = ComputeRollettK(mPt);
+            if (ms21 < gainMin) gainMin = ms21;
+            if (ms21 > gainMax) gainMax = ms21;
+            if (ms11 > worstS11) worstS11 = ms11;
+            if (ms22 > worstS22) worstS22 = ms22;
+            if (mvIn > maxVswrIn) maxVswrIn = mvIn;
+            if (mvOut > maxVswrOut) maxVswrOut = mvOut;
+            if (mMu < minStabilityMu) minStabilityMu = mMu;
+            if (mRk < minRollettK) minRollettK = mRk;
         }
 
         double refCenter = segment?.CenterFreqMhz ?? eval.Summary.EffectiveFreqMhz;

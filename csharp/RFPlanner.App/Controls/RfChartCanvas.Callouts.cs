@@ -105,6 +105,8 @@ public sealed partial class RfChartCanvas
                 DataY = c.DataY,
                 OffsetX = c.OffsetX,
                 OffsetY = c.OffsetY,
+                UseRightAxis = c.UseRightAxis,
+                AxisUnitSig = c.AxisUnitSig,
                 Lines = c.Lines.Select(l => new PinnedCalloutLine
                 {
                     Text = l.Text,
@@ -149,6 +151,8 @@ public sealed partial class RfChartCanvas
                 DataY = hasData ? r.DataY : 0.0,
                 OffsetX = double.IsFinite(r.OffsetX) ? Math.Clamp(r.OffsetX, -4000.0, 4000.0) : 24.0,
                 OffsetY = double.IsFinite(r.OffsetY) ? Math.Clamp(r.OffsetY, -4000.0, 4000.0) : -24.0,
+                UseRightAxis = r.UseRightAxis,
+                AxisUnitSig = r.AxisUnitSig ?? "",
                 Lines = lines
             });
         }
@@ -272,6 +276,7 @@ public sealed partial class RfChartCanvas
         {
             _pinnedCallouts.Remove(hit);
             PinnedCalloutsChanged?.Invoke();
+            UpdateInteractiveCursor(p);
             InvalidateVisual();
             return true;
         }
@@ -459,6 +464,11 @@ public sealed partial class RfChartCanvas
             double ax, ay;
             if (c.HasDataCoords && _frameHasDataBounds)
             {
+                if (c.UseRightAxis && !_frameHasRightDataBounds)
+                {
+                    if (!_forceLightExport) c.LastBubbleRect = Rect.Empty;
+                    continue;
+                }
                 bool useRight = c.UseRightAxis && _frameHasRightDataBounds;
                 double yLo = useRight ? _frameDataYMinR : _frameDataYMin;
                 double yHi = useRight ? _frameDataYMaxR : _frameDataYMax;

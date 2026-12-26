@@ -346,8 +346,8 @@ public sealed partial class CustomDiagramCanvas
             return;
         }
 
-        // 1. Direct port-to-port wire creation
-        if (HitTestPort(pt) is { } portHit)
+        // 1. Direct port-to-port wire creation (skip on double-click so compact Note/RfPort always open rename)
+        if (e.ClickCount < 2 && HitTestPort(pt) is { } portHit)
         {
             BeginWireDrag(portHit.Node.Id, portHit.Side, pt);
             e.Handled = true;
@@ -647,8 +647,8 @@ public sealed partial class CustomDiagramCanvas
             {
                 double effDx = _doc.SnapToGrid ? CustomDiagramEngine.Snap(dx) : Math.Round(dx);
                 double effDy = _doc.SnapToGrid ? CustomDiagramEngine.Snap(dy) : Math.Round(dy);
-                effDx = Math.Max(effDx, 20.0 - minStartX);
-                effDy = Math.Max(effDy, minFloorY - minStartY);
+                effDx = effDx < 0 ? Math.Max(effDx, 20.0 - minStartX) : effDx;
+                effDy = effDy < 0 ? Math.Max(effDy, minFloorY - minStartY) : effDy;
                 foreach (var n in draggedNodes)
                 {
                     var start = _dragStartPos[n.Id];
@@ -964,20 +964,18 @@ public sealed partial class CustomDiagramCanvas
             double step = (mods & ModifierKeys.Shift) != 0 ? 5.0 : CustomDiagramEngine.GridStep;
             double dx = key == Key.Left ? -step : key == Key.Right ? step : 0;
             double dy = key == Key.Up ? -step : key == Key.Down ? step : 0;
-            string nudgeKey = $"nudge:{string.Join(",", _selectedNodeIds.OrderBy(x => x))}";
-            if (BeforeCoalescedMutate != null) BeforeCoalescedMutate.Invoke(nudgeKey);
-            else BeforeMutate?.Invoke();
             bool altDetach = (mods & ModifierKeys.Alt) != 0;
             var nudgeNodes = _doc.Nodes.Where(n => _selectedNodeIds.Contains(n.Id)).ToList();
             if (nudgeNodes.Count > 0)
             {
-                double minX = nudgeNodes.Min(n => n.X);
-                double minY = nudgeNodes.Min(n => n.Y);
+                double minX = nudgeNodes.Min(n => n.X), minY = nudgeNodes.Min(n => n.Y);
                 double minFloorY = (!altDetach && nudgeNodes.Any(n => !string.IsNullOrWhiteSpace(n.Group)
-                    && _doc.Groups.Any(g => g.AutoFit && string.Equals(g.Title?.Trim(), n.Group.Trim(), StringComparison.OrdinalIgnoreCase))))
-                    ? 108.0 : 80.0;
-                double effDx = Math.Max(dx, 20.0 - minX);
-                double effDy = Math.Max(dy, minFloorY - minY);
+                    && _doc.Groups.Any(g => g.AutoFit && string.Equals(g.Title?.Trim(), n.Group.Trim(), StringComparison.OrdinalIgnoreCase)))) ? 108.0 : 80.0;
+                double effDx = dx < 0 ? Math.Max(dx, 20.0 - minX) : dx;
+                double effDy = dy < 0 ? Math.Max(dy, minFloorY - minY) : dy;
+                if (Math.Abs(effDx) < 1e-6 && Math.Abs(effDy) < 1e-6) { e.Handled = true; return; }
+                string nudgeKey = $"nudge:{string.Join(",", _selectedNodeIds.OrderBy(x => x))}";
+                if (BeforeCoalescedMutate != null) BeforeCoalescedMutate.Invoke(nudgeKey); else BeforeMutate?.Invoke();
                 foreach (var n in nudgeNodes)
                 {
                     n.X = Math.Round(n.X + effDx);

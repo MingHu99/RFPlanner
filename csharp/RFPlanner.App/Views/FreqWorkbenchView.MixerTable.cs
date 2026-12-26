@@ -21,6 +21,7 @@ namespace RFPlanner.App.Views;
 public partial class FreqWorkbenchView
 {
     private static readonly double[] StandardIfMhz = [70, 140, 300, 750, 1200, 1500, 2400, 3600, 5100];
+    private static readonly double[] StandardTxOutMhz = [1200, 2400, 3600, 6000, 8000, 10000, 12000, 15000, 18000];
 
     private sealed class LoCandidateItem
     {
@@ -43,6 +44,7 @@ public partial class FreqWorkbenchView
         public string LastFormattedOutText { get; set; } = "";
         public string LastCandSig { get; set; } = "";
         public FreqDisplayUnit? LastIfUnit { get; set; }
+        public bool? LastOutPresetIsUp { get; set; }
         public required Border RowBorder { get; init; }
         public required Border ActiveAccentBar { get; init; }
         public required TextBlock NameText { get; init; }
@@ -144,7 +146,8 @@ public partial class FreqWorkbenchView
             };
             modeCombo.Items.Add(Pick("高本振 (LO − RF)", "High LO (LO − RF)"));
             modeCombo.Items.Add(Pick("低本振 (RF − LO)", "Low LO (RF − LO)"));
-            modeCombo.Items.Add(Pick("上变频 (IF + LO)", "Up-Conv (IF + LO)"));
+            modeCombo.Items.Add(Pick("低本振上变频 (IF + LO)", "Low-LO Up (IF + LO)"));
+            modeCombo.Items.Add(Pick("高本振上变频 (LO − IF)", "High-LO Up (LO − IF)"));
             Grid.SetColumn(modeCombo, 2);
             grid.Children.Add(modeCombo);
 
@@ -425,7 +428,7 @@ public partial class FreqWorkbenchView
         }
         bool multiStage = activeNodes.Count >= 2;
         bool useCascaded = multiStage && _app.EnableCascadedImages;
-        var planAnalysis = FreqPlanEngine.Analyze(activeNodes, eval.Summary.EffectiveFreqMhz, bwMhz, includeCascaded: useCascaded);
+        var planAnalysis = FreqPlanEngine.Analyze(activeNodes, eval.Summary.EffectiveFreqMhz, bwMhz, includeCascaded: useCascaded, direction: _app.Project.Config.Direction);
         double thrDbc = _app.WhatIfThresholdDbc;
 
         _syncing = true;
@@ -499,10 +502,12 @@ public partial class FreqWorkbenchView
                     h.LastFormattedLoText = loStr;
                 }
 
-                if (h.LastIfUnit != _app.SpurFreqUnit)
+                bool rowIsUp = mx.Mode.IsUpConversion();
+                if (h.LastIfUnit != _app.SpurFreqUnit || h.LastOutPresetIsUp != rowIsUp)
                 {
                     h.LastIfUnit = _app.SpurFreqUnit;
-                    h.OutCombo.ItemsSource = StandardIfMhz.Select(FormatDisplayVal).ToList();
+                    h.LastOutPresetIsUp = rowIsUp;
+                    h.OutCombo.ItemsSource = (rowIsUp ? StandardTxOutMhz : StandardIfMhz).Select(FormatDisplayVal).ToList();
                 }
                 if (!h.OutCombo.IsKeyboardFocusWithin
                     || string.Equals((h.OutCombo.Text ?? "").Trim(), h.LastFormattedOutText, StringComparison.Ordinal))
@@ -515,12 +520,13 @@ public partial class FreqWorkbenchView
                 // Image & Preselector Column
                 double fImg = FreqPlanEngine.ComputeLocalImageMhz(fIn, fLo, mx.Mode);
                 bool inverted = (mx.Mode == MixerMode.HighSideDown && fLo < fIn)
-                    || (mx.Mode == MixerMode.LowSideDown && fLo > fIn);
+                    || (mx.Mode == MixerMode.LowSideDown && fLo > fIn)
+                    || (mx.Mode == MixerMode.UpConvertDiff && fLo < fIn);
                 var stageCascaded = (!bypassed && activeOrd >= 0)
                     ? planAnalysis.GetForMixer(activeOrd).ToList()
                     : new List<CascadedImageResponse>();
 
-                bool isUpConv = mx.Mode == MixerMode.UpConvert;
+                bool isUpConv = mx.Mode.IsUpConversion();
                 double preRejDb = 0.0;
                 double? upFiltStart = null, upFiltStop = null;
                 string? upFiltLabel = null;
@@ -585,7 +591,8 @@ public partial class FreqWorkbenchView
                     {
                         MixerMode.HighSideDown => Pick("高本振 LO−RF", "High LO (LO−RF)"),
                         MixerMode.LowSideDown => Pick("低本振 RF−LO", "Low LO (RF−LO)"),
-                        MixerMode.UpConvert => Pick("上变频 IF+LO", "Up-Conv (IF+LO)"),
+                        MixerMode.UpConvert => Pick("低本振上混 IF+LO", "Low-LO Up (IF+LO)"),
+                        MixerMode.UpConvertDiff => Pick("高本振上混 LO−IF", "High-LO Up (LO−IF)"),
                         _ => Pick("混频", "Mixer")
                     };
                     mapRows.Add(new FreqPlanMapCanvas.StageBandRow
@@ -729,16 +736,24 @@ public partial class FreqWorkbenchView
         string rejShortLbl = isUpConv ? Pick("后级滤", "Post") : Pick("预选", "Pre");
         string noRejLbl = isUpConv ? Pick("无后级滤", "No Post") : Pick("无预选", "No Pre");
         var tipSb = new System.Text.StringBuilder();
+        bool isDiffUp = si < _app.Project.Stages.Count && _app.Project.Stages[si].Mixer?.Mode == MixerMode.UpConvertDiff;
         tipSb.Append(isUpConv
-            ? Pick($"本级下边带镜像：|fLO − fIF| = {CascadeEngine.FormatFreq(fImg)}", $"Local LSB image: |fLO − fIF| = {CascadeEngine.FormatFreq(fImg)}")
+            ? (isDiffUp
+                ? Pick($"本级上边带镜像：fLO + fIF = {CascadeEngine.FormatFreq(fImg)}", $"Local USB image: fLO + fIF = {CascadeEngine.FormatFreq(fImg)}")
+                : Pick($"本级下边带镜像：|fLO − fIF| = {CascadeEngine.FormatFreq(fImg)}", $"Local LSB image: |fLO − fIF| = {CascadeEngine.FormatFreq(fImg)}"))
             : Pick($"本级镜像 (S{si + 1} 输入端)：|2·fLO − fIN| = {CascadeEngine.FormatFreq(fImg)}", $"Local image (S{si + 1} input): |2·fLO − fIN| = {CascadeEngine.FormatFreq(fImg)}"));
         tipSb.Append(Pick($"\n{rejScopeLbl}抑制 {preRejDb:0.##} dB", $"\n{rejScopeLbl} rejection {preRejDb:0.##} dB"));
         if (reqImgRejDb.HasValue)
         {
             var cfg = _app.Project.Config;
-            tipSb.Append(Pick(
-                $"\n镜像 {cfg.MirrorInterfererDbm} dBm · 有用信号 {cfg.MirrorWantedSignalDbm} dBm · 允许 {cfg.MirrorAllowedDbc} dBc · 自身抑制 {cfg.MirrorIntrinsicRejectionDb} dB",
-                $"\nImage {cfg.MirrorInterfererDbm} dBm · Wanted {cfg.MirrorWantedSignalDbm} dBm · Limit {cfg.MirrorAllowedDbc} dBc · Intrinsic {cfg.MirrorIntrinsicRejectionDb} dB"));
+            if (isUpConv && (!cfg.MirrorInterfererDbm.HasValue || !cfg.MirrorWantedSignalDbm.HasValue))
+                tipSb.Append(Pick(
+                    $"\n发射边带允许 {cfg.MirrorAllowedDbc} dBc · 自身抑制 {cfg.MirrorIntrinsicRejectionDb} dB",
+                    $"\nTX sideband limit {cfg.MirrorAllowedDbc} dBc · Intrinsic {cfg.MirrorIntrinsicRejectionDb} dB"));
+            else
+                tipSb.Append(Pick(
+                    $"\n镜像 {cfg.MirrorInterfererDbm} dBm · 有用信号 {cfg.MirrorWantedSignalDbm} dBm · 允许 {cfg.MirrorAllowedDbc} dBc · 自身抑制 {cfg.MirrorIntrinsicRejectionDb} dB",
+                    $"\nImage {cfg.MirrorInterfererDbm} dBm · Wanted {cfg.MirrorWantedSignalDbm} dBm · Limit {cfg.MirrorAllowedDbc} dBc · Intrinsic {cfg.MirrorIntrinsicRejectionDb} dB"));
             tipSb.Append(Pick(
                 $"\n按等变频增益估算，需额外抑制 {reqImgRejDb:0.##} dB · 裕量 {imgMarginDb:+0.##;-0.##;0} dB",
                 $"\nAssuming equal conv. gain, extra rejection needed {reqImgRejDb:0.##} dB · Margin {imgMarginDb:+0.##;-0.##;0} dB"));
@@ -749,7 +764,9 @@ public partial class FreqWorkbenchView
             tipSb.Append(Pick("\n⚠ 警告：当前本振 LO 位于信号另一侧（边带反转）", "\n⚠ Warning: LO is on the opposite side of the signal (spectral inversion)."));
         if (cascOnly.Count > 0)
         {
-            tipSb.Append(Pick("\n\n折算至系统输入端（级联镜像公式）：", "\n\nReferred to system input (cascaded image formulas):"));
+            tipSb.Append(isUpConv
+                ? Pick("\n\n折算至系统输出端（级联边带公式）：", "\n\nReferred to system RF output (cascaded sideband formulas):")
+                : Pick("\n\n折算至系统输入端（级联镜像公式）：", "\n\nReferred to system input (cascaded image formulas):"));
             foreach (var c in cascOnly)
                 tipSb.Append(Pick(
                     $"\n• [{c.ShortTag}] {c.SymbolicFormula} = {FormatDisplayWithUnit(c.InputFreqMhz)}\n   路径：{c.PathFormula}\n   {c.RiskNote}",
@@ -796,16 +813,20 @@ public partial class FreqWorkbenchView
             .Where(r => r.Kind is CascadedResponseKind.CascadedPrimaryImage or CascadedResponseKind.CascadedDoubleImage)
             .ToList();
 
-        ImageColHeader.Text = useCascaded ? Pick("本级 / 级联镜像", "Local / Cascaded Img") : Loc.Get("Freq.Col.ImagePre");
+        bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
+        ImageColHeader.Text = useCascaded
+            ? Pick("本级 / 级联镜像", "Local / Cascaded Img")
+            : Loc.Get(isTx ? "Freq.Col.ImagePost" : "Freq.Col.ImagePre");
+        FreqMapFilterLegendLbl.Text = Loc.Get(isTx ? "Freq.Legend.PostFilter" : "Freq.Legend.PreFilter");
         LegendCascadedGroup.Visibility = useCascaded && extraImages.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         bool overlap = analysis.Responses.Any(r => r.OverlapsSystemInputBand || r.OverlapsIntermediateBand);
         string imgTabLbl = Loc.Get("Freq.RightTab.Images");
         RightTabImageBtn.Content = overlap ? $"{imgTabLbl} ⚠" : imgTabLbl;
 
-        CascadedSubPage.Bind(analysis, _app.SpurFreqUnit, _lastStateName, _lastFlowPreview, _app.EnableCascadedImages);
+        CascadedSubPage.Bind(analysis, _app.SpurFreqUnit, _lastStateName, _lastFlowPreview, _app.EnableCascadedImages, isTransmit: isTx);
         UpdateMapScaleButtons();
-        PlanMapCanvas.UpdateData(mapRows, analysis, _app.SpurFreqUnit, _app.MapPerStageAutoScale);
+        PlanMapCanvas.UpdateData(mapRows, analysis, _app.SpurFreqUnit, _app.MapPerStageAutoScale, isTransmit: isTx);
     }
 
     private void CommitLoInput(MixerRowHandle h, string? rawText = null)
@@ -862,7 +883,10 @@ public partial class FreqWorkbenchView
         }
         else
         {
-            var autoMode = clampedOut > h.FreqInMhz + 10.0 ? MixerMode.UpConvert : MixerMode.HighSideDown;
+            bool txFallback = mx.Mode.IsUpConversion() || _app.Project.Config.Direction == ChainDirection.Transmit;
+            var autoMode = clampedOut > h.FreqInMhz + 10.0
+                ? MixerMode.UpConvert
+                : (txFallback ? MixerMode.UpConvertDiff : MixerMode.HighSideDown);
             _app.SetMixerMode(h.StageIdx, autoMode, h.FreqInMhz, keepIfMhz: clampedOut);
         }
         RestoreRowInputs(h);

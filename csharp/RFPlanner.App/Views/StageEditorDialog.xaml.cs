@@ -230,11 +230,11 @@ public partial class StageEditorDialog : Window
         {
             ApplyKindLayout();
 
-            NameBox.Text = src.Name;
+            NameBox.Text = RFPlanner.Core.Localization.PresetTextLocalizer.Localize(src.Name);
             PartBox.Text = src.PartNumber;
             VendorBox.Text = !string.IsNullOrWhiteSpace(entry.Vendor) ? entry.Vendor : src.Vendor;
             if (string.IsNullOrWhiteSpace(GroupBox.Text) && !string.IsNullOrWhiteSpace(src.Group))
-                GroupBox.Text = src.Group;
+                GroupBox.Text = RFPlanner.Core.Localization.PresetTextLocalizer.Localize(src.Group);
 
             bool passive = _draftKind.IsPassive();
             double effGain = passive ? Math.Min(src.GainDb, 0.0) : src.GainDb;
@@ -748,7 +748,10 @@ public partial class StageEditorDialog : Window
                     }
                 }
                 double absIl = Math.Max(-signedG, 0.0);
-                GainLbl.Text = Pick($"插损 IL (dB) · 等效 G = −{absIl:0.##} dB", $"IL (dB) · Eff. G = −{absIl:0.##} dB");
+                GainLbl.Text = Pick("插损 IL (dB)", "IL (dB)");
+                string effGainTip = Pick($"等效增益 G = −{absIl:0.##} dB", $"Effective Gain G = −{absIl:0.##} dB");
+                GainLbl.ToolTip = effGainTip;
+                GainBox.ToolTip = effGainTip;
             }
         }
         else

@@ -218,22 +218,27 @@ internal static class Batch15To17DesktopAuditTests
             assert(insight.Text.Contains("输出噪底", StringComparison.Ordinal) && !insight.Text.Contains("灵敏度", StringComparison.Ordinal),
                 $"TX Pin sweep insight should show 输出噪底, got: {insight.Text}");
 
-            // 4. FreqWorkbenchView UpConvert uses post-filter terminology
+            // 4. FreqWorkbenchView UpConvert uses post-filter terminology and interactive TX High-LO vs Low-LO switcher
             var upSpurView = new FreqWorkbenchView(app);
             LayoutHeadless(upSpurView, 1280, 760);
             upSpurView.Refresh();
             var preLbl = FindNamed<TextBlock>(upSpurView, "PreRejLbl")!;
-            var upSummary = FindNamed<TextBlock>(upSpurView, "LoCompareUpText")!;
-            assert(preLbl.Text.Contains("后级", StringComparison.Ordinal) && upSummary.Text.Contains("后级", StringComparison.Ordinal),
-                $"UpConvert FreqWorkbenchView should show post-filter labels, got '{preLbl.Text}' / '{upSummary.Text}'");
+            var hiBtn = FindNamed<Button>(upSpurView, "LoCompareHighBtn")!;
+            var hiLbl = FindNamed<TextBlock>(upSpurView, "LoHighLabelText")!;
+            var loLbl = FindNamed<TextBlock>(upSpurView, "LoLowLabelText")!;
+            assert(preLbl.Text.Contains("后级", StringComparison.Ordinal)
+                && hiBtn.Visibility == Visibility.Visible
+                && hiLbl.Text.Contains("高本振", StringComparison.Ordinal)
+                && loLbl.Text.Contains("低本振", StringComparison.Ordinal),
+                $"UpConvert FreqWorkbenchView should show post-filter labels and TX High/Low LO switcher, got '{preLbl.Text}' / '{hiLbl.Text}' / '{loLbl.Text}'");
 
-            // 5. LibraryToolsView calculators flag invalid input & handle RL = 0 full reflection
-            var libView = new LibraryToolsView(app);
-            LayoutHeadless(libView, 1200, 720);
-            libView.Refresh();
-            var rlBox = FindNamed<TextBox>(libView, "CalcRlBox")!;
-            var vswrBox = FindNamed<TextBox>(libView, "CalcVswrBox")!;
-            var vswrRes = FindNamed<TextBlock>(libView, "CalcVswrResult")!;
+            // 5. RfToolsView calculators flag invalid input & handle RL = 0 full reflection
+            var toolsView = new RfToolsView(app);
+            LayoutHeadless(toolsView, 1200, 720);
+            toolsView.Refresh();
+            var rlBox = FindNamed<TextBox>(toolsView, "CalcRlBox")!;
+            var vswrBox = FindNamed<TextBox>(toolsView, "CalcVswrBox")!;
+            var vswrRes = FindNamed<TextBlock>(toolsView, "CalcVswrResult")!;
             rlBox.Text = "0";
             assert(rlBox.Tag == null && vswrBox.Text == "∞" && vswrRes.Text.Contains("全反射", StringComparison.Ordinal),
                 $"RL=0 should compute full reflection, got VSWR='{vswrBox.Text}', res='{vswrRes.Text}'");

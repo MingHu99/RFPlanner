@@ -12,6 +12,7 @@ public static partial class Loc
         Register("Common.Save", "保存", "Save");
         Register("Common.DontSave", "不保存", "Don't Save");
         Register("Common.Reset", "重置", "Reset");
+        Register("Common.Delete", "删除", "Delete");
         Register("Common.GotIt", "知道了", "OK");
         Register("Common.Yes", "是", "Yes");
         Register("Common.No", "否", "No");

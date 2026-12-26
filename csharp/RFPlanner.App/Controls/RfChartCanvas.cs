@@ -9,6 +9,7 @@ using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using RFPlanner.App.Helpers;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Models;
 using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
@@ -387,8 +388,8 @@ public sealed partial class RfChartCanvas : FrameworkElement
         if (_mode == Mode.Spur && _spur != null)
         {
             var mods = Keyboard.Modifiers;
-            bool zoomX = !mods.HasFlag(ModifierKeys.Shift);
-            bool zoomY = !mods.HasFlag(ModifierKeys.Control);
+            bool zoomX = !mods.HasFlag(ModifierKeys.Shift), zoomY = !mods.HasFlag(ModifierKeys.Control);
+            if (!zoomX && !zoomY) return false;
 
             double rfLo = _spur.ChartRfMinMhz;
             double rfHi = Math.Max(_spur.ChartRfMaxMhz, rfLo + 1.0);
@@ -659,7 +660,7 @@ public sealed partial class RfChartCanvas : FrameworkElement
                     sb.AppendLine($"{c.ToString("F4", inv)},{cnt}");
                 break;
             case Mode.Spur when _spur != null:
-                sb.AppendLine(Pick("杂散公式,类型,起点IF(MHz),终点IF(MHz),抑制比(dBc),是否带内", "SpurFormula,Type,StartIF(MHz),StopIF(MHz),Level(dBc),InBand"));
+                sb.AppendLine(_spur.Config.Mode.IsUpConversion() ? Pick("杂散公式,类型,起点RF(MHz),终点RF(MHz),抑制比(dBc),是否带内", "SpurFormula,Type,StartRF(MHz),StopRF(MHz),Level(dBc),InBand") : Pick("杂散公式,类型,起点IF(MHz),终点IF(MHz),抑制比(dBc),是否带内", "SpurFormula,Type,StartIF(MHz),StopIF(MHz),Level(dBc),InBand"));
                 foreach (var l in _spur.ChartLines)
                     sb.AppendLine($"{CsvCell(l.Formula)},{(l.IsDesired ? Pick("主信号", "Desired") : $"M={l.M}/N={l.N}")},{l.FIfAtRfStart.ToString("F2", inv)},{l.FIfAtRfStop.ToString("F2", inv)},{l.LevelDbc.ToString("F2", inv)},{(l.InIfBand ? Pick("是", "Yes") : Pick("否", "No"))}");
                 break;
@@ -670,7 +671,7 @@ public sealed partial class RfChartCanvas : FrameworkElement
                     sb.AppendLine($"{CsvCell(sp.Formula)},{CsvCell(sp.Category)},{sp.SpurMinMhz.ToString("F2", inv)},{sp.SpurMaxMhz.ToString("F2", inv)},{sp.LevelDbc.ToString("F2", inv)},{sp.LevelDbm.ToString("F2", inv)},{(sp.InIfBand ? Pick("是", "Yes") : Pick("否", "No"))}");
                 break;
             case Mode.WhatIf when _whatIf != null:
-                sb.AppendLine(Pick("候选IF(MHz),所需LO(MHz),最差带内杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateIF(MHz),RequiredLO(MHz),WorstInBandSpur(dBc),WorstFormula,InBandCount,SpurFree"));
+                sb.AppendLine(_whatIf.Mode.IsUpConversion() ? Pick("候选RF(MHz),所需LO(MHz),最差带内杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateRF(MHz),RequiredLO(MHz),WorstInBandSpur(dBc),WorstFormula,InBandCount,SpurFree") : Pick("候选IF(MHz),所需LO(MHz),最差带内杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateIF(MHz),RequiredLO(MHz),WorstInBandSpur(dBc),WorstFormula,InBandCount,SpurFree"));
                 foreach (var b in _whatIf.Bins)
                     sb.AppendLine($"{b.IfCenterMhz.ToString("F2", inv)},{(b.RequiredLoMhz?.ToString("F2", inv) ?? "")},{b.WorstSpurDbc.ToString("F2", inv)},{CsvCell(b.WorstFormula)},{b.InBandSpurCount},{(b.IsSpurFree ? Pick("是", "Yes") : Pick("否", "No"))}");
                 break;

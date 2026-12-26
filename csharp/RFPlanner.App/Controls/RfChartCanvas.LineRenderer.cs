@@ -254,7 +254,14 @@ public sealed partial class RfChartCanvas
         ResolveLineChartXBounds(_xLabels, out double dataXMin, out double dataXMax);
         bool hasDataY = double.IsFinite(yMinL) && double.IsFinite(yMaxL) && yMaxL > yMinL;
         bool hasDataYR = dualAxis && double.IsFinite(yMinR) && double.IsFinite(yMaxR) && yMaxR > yMinR;
-        string axisUnitSig = $"{_xAxisTitle}|{effLeftUnit}|{effRightUnit}";
+        static string NormUnitTok(string u) => u == "无量纲" ? "Unitless" : u;
+        string xUnitTok = "";
+        if (!string.IsNullOrEmpty(_xAxisTitle))
+        {
+            int lp = _xAxisTitle.LastIndexOf('('), rp = _xAxisTitle.LastIndexOf(')');
+            if (lp >= 0 && rp > lp + 1) xUnitTok = _xAxisTitle.Substring(lp + 1, rp - lp - 1);
+        }
+        string axisUnitSig = $"{xUnitTok}|{NormUnitTok(effLeftUnit)}|{NormUnitTok(effRightUnit)}";
         SetFramePlotBounds(new Rect(padL, padT, plotW, plotH), hasDataBounds: hasDataY, dataXMin, dataXMax, yMinL, yMaxL,
             hasRightDataBounds: hasDataYR, yMinR: yMinR, yMaxR: yMaxR, axisUnitSig: axisUnitSig);
 
@@ -404,7 +411,8 @@ public sealed partial class RfChartCanvas
             }
         }
 
-        // Draw series
+        // Draw series (clipped strictly to plot box so overridden Y ranges never spill outside axes)
+        dc.PushClip(new RectangleGeometry(new Rect(padL, padT, plotW, plotH)));
         foreach (var sr in _series)
         {
             int dk = SeriesDashKind(sr.EffectiveLineStyle, forLegend: false);
@@ -451,6 +459,7 @@ public sealed partial class RfChartCanvas
                 }
             }
         }
+        dc.Pop();
 
         // Optional per-point numeric data labels (toggled by user; collision-guarded with primary series priority)
         if (_showPointValues)
@@ -877,7 +886,7 @@ public sealed partial class RfChartCanvas
             return;
         }
 
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        double dpi = _exportDpiOverride ?? VisualTreeHelper.GetDpi(this).PixelsPerDip;
         bool staggered = tier == StageAxisTier.StaggeredTwoRow;
         double effectivePitch = staggered ? slotW * 2.0 : slotW;
         double maxIconW = staggered

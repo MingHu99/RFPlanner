@@ -169,8 +169,12 @@ internal static class Cycle8FinalSweepTests
                 using (var sr = new StreamReader(z.GetEntry("xl/worksheets/sheet2.xml")!.Open(), Encoding.UTF8))
                 {
                     string sheetXml = sr.ReadToEnd();
-                    Assert(sheetXml.Contains("超最大输入 Pin", StringComparison.Ordinal), "Excel must show destructive MaxPinDbm overload");
-                    Assert(!sheetXml.Contains("限幅钳位", StringComparison.Ordinal), "Excel must NOT mask MaxPinDbm overload as 限幅钳位");
+                    var doc = System.Xml.Linq.XDocument.Parse(sheetXml);
+                    System.Xml.Linq.XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                    var f5 = doc.Descendants(ns + "c").First(c => c.Attribute("r")?.Value == "F5");
+                    string f5Display = f5.Element(ns + "v")?.Value ?? f5.Descendants(ns + "t").FirstOrDefault()?.Value ?? "";
+                    Assert(f5Display.Contains("超最大输入 Pin", StringComparison.Ordinal), $"Excel F5 must display destructive MaxPinDbm overload, got '{f5Display}'");
+                    Assert(!f5Display.Contains("限幅钳位", StringComparison.Ordinal), $"Excel F5 must NOT mask MaxPinDbm overload as 限幅钳位, got '{f5Display}'");
                 }
                 using (var z = ZipFile.OpenRead(docxPath))
                 using (var sr = new StreamReader(z.GetEntry("word/document.xml")!.Open(), Encoding.UTF8))

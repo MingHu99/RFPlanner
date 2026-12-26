@@ -6,6 +6,7 @@ using RFPlanner.App.Controls;
 using RFPlanner.App.Helpers;
 using RFPlanner.App.State;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
 using static RFPlanner.Core.Localization.AppLanguage;
 
@@ -174,12 +175,15 @@ public partial class FreqWorkbenchView
             ? $"{(int)_app.SpurChartViewMode}:{_lastSpurResult.SpectrumMinMhz:F0}:{_lastSpurResult.SpectrumMaxMhz:F0}:{_lastSpurResult.ChartIfMinMhz:F0}:{_lastSpurResult.ChartIfMaxMhz:F0}:{cfg.LoFreqMhz:F1}:{cfg.IfCenterMhz:F1}:{_lastSpurResult.InBandSpurs.Count}:{_lastSpurResult.SpectrumSpurs.Count}:{_lastSpurResult.ChartLines.Count}"
             : "";
 
+        bool isUp = cfg.Mode.IsUpConversion();
+        MatrixRefInLbl.Text = Loc.Get(isUp ? "Freq.Matrix.RefIfLbl" : "Freq.Matrix.RefRfLbl");
         SpurMatrix.Bind(tbl, maxOrder, cfg.RfInputDbm, cfg.LoDriveDbm, _app.SpurMatrixEditBaseline,
             thresholdDbc: _app.WhatIfThresholdDbc,
             highlightedCell: _selectedSpurOrderCell,
             cellLinks: _lastMatrixLinks,
             linkContextSig: linkSig,
-            freqUnit: _app.SpurFreqUnit);
+            freqUnit: _app.SpurFreqUnit,
+            isUpConvert: isUp);
 
         UpdateMatrixLinkBanner(tbl, cfg);
     }
@@ -267,15 +271,16 @@ public partial class FreqWorkbenchView
     private static (double FreqMhz, string Formula) ComputeNearestNonDesiredProduct(
         int m, int n, double rfMid, double loMhz, double ifCenterMhz, MixerMode mode)
     {
+        string inSym = mode.IsUpConversion() ? "fIF" : "fRF";
         if (m == 0) return (n * loMhz, $"{n}·fLO");
-        if (n == 0) return (m * rfMid, $"{m}·fRF");
+        if (n == 0) return (m * rfMid, $"{m}·{inSym}");
         double fPlus = Math.Abs(m * rfMid + n * loMhz);
         double fMinus = Math.Abs(m * rfMid - n * loMhz);
-        if (m == 1 && n == 1 && mode == MixerMode.UpConvert) return (fMinus, $"{m}·fRF - {n}·fLO");
-        if (m == 1 && n == 1 && mode != MixerMode.UpConvert) return (fPlus, $"{m}·fRF + {n}·fLO");
+        if (m == 1 && n == 1 && mode == MixerMode.UpConvert) return (fMinus, $"{m}·{inSym} - {n}·fLO");
+        if (m == 1 && n == 1 && mode != MixerMode.UpConvert) return (fPlus, $"{m}·{inSym} + {n}·fLO");
         return Math.Abs(fMinus - ifCenterMhz) <= Math.Abs(fPlus - ifCenterMhz)
-            ? (fMinus, $"{m}·fRF - {n}·fLO")
-            : (fPlus, $"{m}·fRF + {n}·fLO");
+            ? (fMinus, $"{m}·{inSym} - {n}·fLO")
+            : (fPlus, $"{m}·{inSym} + {n}·fLO");
     }
 
     private string? ResolveLinkedChartFormula(SpurCellLinkInfo info)
@@ -380,6 +385,14 @@ public partial class FreqWorkbenchView
                 $"{cell.M}×{cell.N} ({info.NearestFormula}) · {freqStr} · {info.OperatingDbc:F1} dBc{shiftHint} · Below {cfg.MinDbcThreshold:F0} dBc floor");
             SpurMatrixLinkText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             LocateMatrixCellBtn.Visibility = Visibility.Collapsed;
+        }
+        else if (_app.SpurChartViewMode is SpurChartMode.WhatIf or SpurChartMode.FreqMap)
+        {
+            SpurMatrixLinkText.Text = Pick(
+                $"{cell.M}×{cell.N} ({info.NearestFormula}) · {freqStr} · {info.OperatingDbc:F1} dBc{shiftHint} · 切至频谱/轨迹可高亮",
+                $"{cell.M}×{cell.N} ({info.NearestFormula}) · {freqStr} · {info.OperatingDbc:F1} dBc{shiftHint} · Switch to Spectrum/m×n to highlight");
+            SpurMatrixLinkText.SetResourceReference(TextBlock.ForegroundProperty, info.InIfBand ? "DangerTextBrush" : "AccentTextBrush");
+            LocateMatrixCellBtn.Visibility = Visibility.Visible;
         }
         else
         {

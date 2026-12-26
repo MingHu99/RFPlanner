@@ -247,7 +247,7 @@
                             <DataGridTextColumn Header="{loc:Tr Cascade.Col.NfContrib}" Binding="{Binding NfPct}" SortMemberPath="SortNfPct" Width="0.76*" MinWidth="56" IsReadOnly="True" />
                             <DataGridTextColumn Header="{loc:Tr Cascade.Col.NfDegrade}" Binding="{Binding NfDb}" SortMemberPath="SortNfDb" Width="0.76*" MinWidth="56" IsReadOnly="True" />
                             <DataGridTextColumn Header="{loc:Tr Cascade.Col.Ip3Contrib}" Binding="{Binding Iip3Pct}" SortMemberPath="SortIip3Pct" Width="0.76*" MinWidth="56" IsReadOnly="True" />
-                            <DataGridTextColumn Header="∑IIP2" Binding="{Binding CumIip2}" SortMemberPath="SortCumIip2" Width="0.76*" MinWidth="56" IsReadOnly="True" />
+                            <DataGridTextColumn x:Name="ColCumIip2" Header="∑IIP2" Binding="{Binding CumIip2}" SortMemberPath="SortCumIip2" Width="0.76*" MinWidth="56" IsReadOnly="True" />
                             <DataGridTextColumn Header="{loc:Tr Cascade.Col.Reason}" Binding="{Binding Reason}" Width="1.5*" MinWidth="84" IsReadOnly="True" />
                         </DataGrid.Columns>
                     </DataGrid>

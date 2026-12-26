@@ -286,7 +286,6 @@ public sealed class DiagramCanvas : FrameworkElement
             dc.DrawRoundedRectangle(fill, stroke, new Rect(x, cy - blockH * 0.5, blockW, blockH), 12, 12);
 
             string members = string.Join(" · ", b.StageNames);
-            if (members.Length > 16) members = members[..15] + "…";
             string freqLine = Math.Abs(b.FreqInMhz - b.FreqOutMhz) > 1.0
                 ? $"{CascadeEngine.FormatFreq(b.FreqInMhz)}→{CascadeEngine.FormatFreq(b.FreqOutMhz)}"
                 : CascadeEngine.FormatFreq(b.FreqOutMhz);

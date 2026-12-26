@@ -112,10 +112,13 @@ public sealed class SystemConfig
         ? FormattableString.Invariant($"{low:0.######}–{high:0.######} MHz")
         : Loc.Get("Project.WorkBandPending");
 
-    public string OperatingPointWarning(double frequencyMhz, double pinDbm, double temperatureK)
+    public string OperatingPointWarning(double frequencyMhz, double pinDbm, double temperatureK, double? rfOutputFreqMhz = null)
     {
         var outside = new List<string>();
-        if (frequencyMhz < WorkFrequencyStartMhz || frequencyMhz > WorkFrequencyStopMhz) outside.Add(Loc.Get("Project.OutOfRange.Freq"));
+        double checkFreqMhz = Direction == ChainDirection.Transmit && rfOutputFreqMhz.HasValue && double.IsFinite(rfOutputFreqMhz.Value)
+            ? rfOutputFreqMhz.Value
+            : frequencyMhz;
+        if (checkFreqMhz < WorkFrequencyStartMhz || checkFreqMhz > WorkFrequencyStopMhz) outside.Add(Loc.Get("Project.OutOfRange.Freq"));
         if (pinDbm < MinInputPowerDbm || pinDbm > MaxInputPowerDbm) outside.Add(Loc.Get("Project.OutOfRange.Pin"));
         if (temperatureK < MinTemperatureC + 273.15 || temperatureK > MaxTemperatureC + 273.15) outside.Add(Loc.Get("Project.OutOfRange.Temp"));
         return outside.Count == 0 ? "" : Loc.Format("Project.OutOfRange.Suffix", string.Join(Loc.Get("Project.OutOfRange.Sep"), outside));
@@ -152,6 +155,9 @@ public sealed class SystemConfig
     [JsonPropertyName("target_min_iip3_dbm")]
     public double? TargetMinIip3Dbm { get; set; } = -10.0;
 
+    [JsonPropertyName("target_min_oip3_dbm")]
+    public double? TargetMinOip3Dbm { get; set; }
+
     [JsonPropertyName("target_min_sfdr_db")]
     public double? TargetMinSfdrDb { get; set; }
 
@@ -173,9 +179,16 @@ public sealed class SystemConfig
 
     public double? RequiredImageFilterRejectionDb()
     {
-        if (MirrorInterfererDbm is not double image || MirrorWantedSignalDbm is not double wanted
-            || MirrorAllowedDbc is not double limit || limit > 0
+        if (MirrorAllowedDbc is not double limit || limit > 0
             || MirrorIntrinsicRejectionDb is not double intrinsic || intrinsic < 0)
+            return null;
+        if (Direction == ChainDirection.Transmit && (!MirrorInterfererDbm.HasValue || !MirrorWantedSignalDbm.HasValue))
+        {
+            // In TX upconversion, wanted and unwanted sidebands are generated at equal mixer-port level (0 dBc delta).
+            double txReq = -limit - intrinsic;
+            return double.IsFinite(txReq) ? Math.Max(0, txReq) : null;
+        }
+        if (MirrorInterfererDbm is not double image || MirrorWantedSignalDbm is not double wanted)
             return null;
         double required = image - wanted - limit - intrinsic;
         return double.IsFinite(required) ? Math.Max(0, required) : null;
@@ -219,6 +232,7 @@ public sealed class SystemConfig
         TargetMaxNfDb = TargetMaxNfDb,
         TargetMinOp1dbDbm = TargetMinOp1dbDbm,
         TargetMinIip3Dbm = TargetMinIip3Dbm,
+        TargetMinOip3Dbm = TargetMinOip3Dbm,
         TargetMinSfdrDb = TargetMinSfdrDb,
         TargetMaxVswr = TargetMaxVswr,
         TargetMaxDcPowerW = TargetMaxDcPowerW,
@@ -279,6 +293,14 @@ public sealed class PinnedCalloutRecord
     [JsonPropertyName("offset_y")]
     public double OffsetY { get; set; }
 
+    [JsonPropertyName("use_right_axis")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool UseRightAxis { get; set; }
+
+    [JsonPropertyName("axis_unit_sig")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string AxisUnitSig { get; set; } = "";
+
     [JsonPropertyName("lines")]
     public List<PinnedCalloutLine> Lines { get; set; } = new();
 
@@ -294,6 +316,8 @@ public sealed class PinnedCalloutRecord
         DataY = DataY,
         OffsetX = OffsetX,
         OffsetY = OffsetY,
+        UseRightAxis = UseRightAxis,
+        AxisUnitSig = AxisUnitSig,
         Lines = Lines?.Where(l => l != null).Select(l => l.Clone()).ToList() ?? new List<PinnedCalloutLine>()
     };
 }

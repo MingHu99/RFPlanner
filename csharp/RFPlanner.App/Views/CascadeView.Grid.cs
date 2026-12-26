@@ -111,7 +111,7 @@ public partial class CascadeView
             CumGain = $"{s.CumGainDb:+0.0;-0.0;0.0}";
             CumNf = $"{s.CumNfDb:F2}";
             CumIip3 = CascadeEngine.FormatOpt(isTx ? s.CumOip3Dbm : s.CumIip3Dbm);
-            CumIip2 = CascadeEngine.FormatOpt(s.CumIip2Dbm);
+            CumIip2 = CascadeEngine.FormatOpt(isTx ? s.CumOip2Dbm : s.CumIip2Dbm);
             CumOp1 = CascadeEngine.FormatOpt(s.CumOp1dbDbm);
             Pin = $"{s.PinDbm:+0.0;-0.0;0.0}";
             Pout = $"{s.PoutDbm:+0.0;-0.0;0.0}";
@@ -130,7 +130,7 @@ public partial class CascadeView
             SortCumGain = s.CumGainDb;
             SortCumNf = s.CumNfDb;
             SortCumIip3 = (isTx ? s.CumOip3Dbm : s.CumIip3Dbm) ?? double.PositiveInfinity;
-            SortCumIip2 = s.CumIip2Dbm ?? double.PositiveInfinity;
+            SortCumIip2 = (isTx ? s.CumOip2Dbm : s.CumIip2Dbm) ?? double.PositiveInfinity;
             SortPin = s.PinDbm;
             SortPout = s.PoutDbm;
             SortBackoff = s.BackoffToP1db ?? double.PositiveInfinity;

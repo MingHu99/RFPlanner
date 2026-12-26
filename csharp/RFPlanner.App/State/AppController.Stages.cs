@@ -26,9 +26,12 @@ public sealed partial class AppController
     public static void InitializeSmartMixerParams(MixerSpec mx, double upstreamFreqMhz, ChainDirection direction, bool hasDownstreamMixer, double bandwidthMhz = 500.0)
     {
         double fIn = Math.Max(upstreamFreqMhz, 1.0);
-        if (direction == ChainDirection.Transmit && fIn < 4000.0)
+        if (direction == ChainDirection.Transmit)
         {
-            double targetOut = fIn < 1000.0 ? 3600.0 : 10000.0;
+            double targetOut = fIn < 1000.0 ? 3600.0
+                : fIn < 6000.0 ? 10000.0
+                : fIn < 14000.0 ? 18000.0
+                : fIn + 4000.0;
             if (targetOut <= fIn + 100.0) targetOut = fIn + 2000.0;
             mx.Mode = MixerMode.UpConvert;
             mx.TargetIfMhz = Math.Round(targetOut, 1);
@@ -138,7 +141,7 @@ public sealed partial class AppController
         return Project.EffectiveConfig(Project.ActiveState).CenterFreqMhz;
     }
 
-    private bool PlanInsertedMixer(Stage stage, int stageIdx, double upstreamFrequencyMhz, double bandwidthMhz)
+    private bool PlanInsertedMixer(Stage stage, int stageIdx, double upstreamFrequencyMhz, double bandwidthMhz, bool replaceExisting = false)
     {
         if (stage.Mixer == null) return true;
         bool Feasible(double targetIf) => SpurEngine.IsIfAchievableAcrossSpan(
@@ -147,7 +150,9 @@ public sealed partial class AppController
             && IsCandidateValidForDownstreamStages(targetIf);
 
         if (Feasible(stage.Mixer.TargetIfMhz)) return true;
-        double[] candidates = [70.0, 140.0, 300.0, 400.0, 750.0, 1200.0, 1500.0, 2400.0, 3600.0, 5100.0];
+        double[] candidates = stage.Mixer.Mode.IsUpConversion()
+            ? [1200.0, 2400.0, 3600.0, 6000.0, 8000.0, 10000.0, 12000.0, 15000.0, 18000.0, 24000.0, 30000.0, upstreamFrequencyMhz + 2000.0]
+            : [70.0, 140.0, 300.0, 400.0, 750.0, 1200.0, 1500.0, 2400.0, 3600.0, 5100.0];
         foreach (double candidate in candidates.OrderBy(value => Math.Abs(value - stage.Mixer.TargetIfMhz)))
         {
             if (!Feasible(candidate)) continue;
@@ -166,7 +171,15 @@ public sealed partial class AppController
             trialMixer.AutoTrackLo = false;
             var candidateStage = stage.Clone();
             candidateStage.Mixer = trialMixer;
-            trial.Stages.Insert(stageIdx, candidateStage);
+            if (replaceExisting && stageIdx >= 0 && stageIdx < trial.Stages.Count)
+            {
+                trial.Stages[stageIdx] = candidateStage;
+                foreach (var opSt in trial.States) opSt.StageLoOverrides.Remove(candidateStage.Id);
+            }
+            else
+            {
+                trial.Stages.Insert(stageIdx, candidateStage);
+            }
             var evaluation = CascadeEngine.EvaluateState(trial, trial.ActiveState, null, S2pMap);
             return evaluation.Summary.ArchitectureWarningCount == 0;
         }
@@ -245,7 +258,7 @@ public sealed partial class AppController
         bool mixerPlanIsValid = st.Mixer == null || PlanInsertedMixer(st, pos, upstreamFreq, Project.EffectiveConfig(Project.ActiveState).BandwidthMhz);
         PushUndo();
         Project.Stages.Insert(pos, st);
-        string? s2pFull = Library.ResolveAssetFullPath(entry.DefaultS2pAsset);
+        string? s2pFull = st.Kind == StageKind.SwitchFilterBank ? null : Library.ResolveAssetFullPath(entry.DefaultS2pAsset);
         string? storedS2p = !string.IsNullOrEmpty(s2pFull) && System.IO.File.Exists(s2pFull) ? s2pFull : null;
         bool s2pLoaded = SyncStageS2pSilently(st.Id, storedS2p);
         SelectedStageIndex = pos;
@@ -299,7 +312,7 @@ public sealed partial class AppController
             next.SyncFromActiveFilterBankChannel(upstreamFreq);
         }
 
-        bool mixerPlanIsValid = oldStage.Mixer != null || next.Mixer == null || PlanInsertedMixer(next, stageIdx, upstreamFreq, Project.EffectiveConfig(Project.ActiveState).BandwidthMhz);
+        bool mixerPlanIsValid = oldStage.Mixer != null || next.Mixer == null || PlanInsertedMixer(next, stageIdx, upstreamFreq, Project.EffectiveConfig(Project.ActiveState).BandwidthMhz, replaceExisting: true);
         PushUndo();
         // Clear stale state overrides for this stage if kind changed, SFB was replaced, or deltas came from previous part
         foreach (var opState in Project.States)
@@ -315,7 +328,7 @@ public sealed partial class AppController
         Project.Stages[stageIdx] = next;
         if (oldStage.Mixer != null && next.Mixer == null)
             PruneOrphanPhaseNoiseProfiles();
-        string? s2pFull = Library.ResolveAssetFullPath(entry.DefaultS2pAsset);
+        string? s2pFull = next.Kind == StageKind.SwitchFilterBank ? null : Library.ResolveAssetFullPath(entry.DefaultS2pAsset);
         string? storedS2p = !string.IsNullOrEmpty(s2pFull) && System.IO.File.Exists(s2pFull) ? s2pFull : null;
         bool s2pLoaded = SyncStageS2pSilently(next.Id, storedS2p);
         SelectedStageIndex = stageIdx;
@@ -886,6 +899,12 @@ public sealed partial class AppController
     public void AttachS2p(int stageIdx, string filePath)
     {
         if (stageIdx < 0 || stageIdx >= Project.Stages.Count) return;
+        if (Project.Stages[stageIdx].Kind == StageKind.SwitchFilterBank)
+        {
+            StatusMessage = AppLanguage.Pick("开关滤波组使用多通道分段模型，不支持挂载单端口 S2P 文件", "Switch Filter Banks use multi-channel models and do not accept single S2P attachments");
+            Notify();
+            return;
+        }
         var ts = ProjectStorage.LoadTouchstoneFile(filePath);
         PushUndo();
         ApplyStageS2p(Project.Stages[stageIdx], filePath, ts);

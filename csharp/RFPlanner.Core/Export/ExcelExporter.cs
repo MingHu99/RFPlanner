@@ -147,6 +147,9 @@ public static class ExcelExporter
         return $"<c r=\"{ColRef(col, row)}\" s=\"{style}\"><f>{XmlEsc(formula)}</f>{valXml}</c>";
     }
 
+    private static string StrFormulaCell(int col, int row, string formula, string cachedValue, int style = SNormal) =>
+        $"<c r=\"{ColRef(col, row)}\" t=\"str\" s=\"{style}\"><f>{XmlEsc(formula)}</f><v>{XmlEsc(cachedValue)}</v></c>";
+
     private static string WrapWorksheet(string colsXml, string rowsXml) =>
         $"""
         <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -215,7 +218,7 @@ public static class ExcelExporter
         sb.Append($"<row r=\"{r}\">{StrCell(1, r, Pick("整机 DC 功耗 (W)", "Total DC Power (W)"), SLabel)}{NumCell(2, r, sum.TotalDcPowerW, SNum2)}{StrCell(3, r, Pick("估算 BOM 总成本", "Est. BOM Cost"), SLabel)}{NumCell(4, r, sum.TotalBomCost, SNum2)}</row>"); r++;
         double? minMu = spSegments.Count > 0 ? spSegments.Min(x => x.Res.MinStabilityMu) : null;
         double? maxGdRipple = spSegments.Count > 0 ? spSegments.Max(x => x.Res.GroupDelayRippleNs) : null;
-        sb.Append($"<row r=\"{r}\">{StrCell(1, r, Pick("最差端口 VSWR", "Worst Port VSWR"), SLabel)}{NumCell(2, r, spSegments.Count > 0 ? worstVswr : null, SNum2)}{StrCell(3, r, Pick("发射效率 PAE (%)", "TX PAE (%)"), SLabel)}{NumCell(4, r, sum.PaePct, SNum1)}</row>"); r++;
+        sb.Append($"<row r=\"{r}\">{StrCell(1, r, Pick("最差端口 VSWR", "Worst Port VSWR"), SLabel)}{NumCell(2, r, spSegments.Count > 0 ? worstVswr : null, SNum2)}{StrCell(3, r, isTx ? Pick("发射效率 PAE (%)", "TX PAE (%)") : Pick("最小可检测信号 MDS (dBm)", "MDS (dBm)"), SLabel)}{NumCell(4, r, isTx ? sum.PaePct : sum.MdsDbm, SNum1)}</row>"); r++;
         sb.Append($"<row r=\"{r}\">{StrCell(1, r, Pick("最低稳定因子 μ_min", "Min Stability μ_min"), SLabel)}{NumCell(2, r, minMu, SNum2)}{StrCell(3, r, Pick("最大群时延纹波 (ns)", "Max GD Ripple (ns)"), SLabel)}{NumCell(4, r, maxGdRipple, SNum2)}</row>"); r++;
         r++;
 
@@ -309,18 +312,43 @@ public static class ExcelExporter
                     SNum2)
                 : StrCell(15, r, "—");
 
-            double vdc = res.Bypassed ? 0.0 : Math.Max(st.DcVoltageV, 0.0);
-            double idc = res.Bypassed ? 0.0 : Math.Max(st.DcCurrentMa, 0.0);
-            double cost = Math.Max(st.UnitCost, 0.0);
+            bool sfbDisabled = st.Kind == StageKind.SwitchFilterBank && string.Equals(res.ActiveSfbChannelName, "ALL OFF", StringComparison.OrdinalIgnoreCase);
+            string? statusFormula = null;
+            if (!res.Bypassed && !hasArchitectureWarn && !sfbDisabled)
+            {
+                string okLbl = Pick("正常", "OK");
+                string ovLbl = Pick("过载", "Overload");
+                string maxPinLbl = Pick("超最大输入 Pin", "Exceeds Max Pin");
+                string clampLbl = Pick("限幅钳位", "Clamped");
+                string nearLbl = Pick("临近压缩", "Near Comp");
+                string innerExpr = isClampingLimiter
+                    ? $"IF(O{r}<0,\"{clampLbl}\",\"{okLbl}\")"
+                    : hasFiniteOp1
+                        ? $"IF(O{r}<0,\"{ovLbl}\",IF(O{r}<=3,\"{nearLbl}\",\"{okLbl}\"))"
+                        : $"\"{okLbl}\"";
+                if (st.MaxPinDbm is double mp && double.IsFinite(mp))
+                    statusFormula = $"IF(M{r}>{mp.ToString("0.####", Inv)},\"{maxPinLbl}\",{innerExpr})";
+                else if (hasFiniteOp1)
+                    statusFormula = innerExpr;
+            }
+            string statusCell = statusFormula != null
+                ? StrFormulaCell(6, r, statusFormula, status, hasWarn ? SFail : SNormal)
+                : StrCell(6, r, status, hasWarn ? SFail : SNormal);
+
+            static double SanPos(double v) => double.IsFinite(v) ? Math.Max(v, 0.0) : 0.0;
+            double vdc = res.Bypassed ? 0.0 : SanPos(st.DcVoltageV);
+            double idc = res.Bypassed ? 0.0 : SanPos(st.DcCurrentMa);
+            double cost = SanPos(st.UnitCost);
 
             string nfCell = isActivePassive
                 ? FormulaCell(8, r, $"10*LOG10(1+(10^(MAX(-({gExpr}),0)/10)-1)*(MAX($H$2,1)/290))", res.StageNfDb, SNum2)
                 : NumCell(8, r, res.StageNfDb, SNum2);
 
+            double rawGain = double.IsFinite(st.GainDb) ? st.GainDb : 0.0;
             double nomGainDb = st.Kind == StageKind.Coupler
                 ? st.EffectiveCouplerBaseGainDb()
-                : (st.Kind.IsPassive() ? Math.Min(st.GainDb, 0.0) : st.GainDb);
-            bool liveInputRef = !res.Bypassed && st.IsInputReferredNonlinear();
+                : (st.Kind.IsPassive() ? Math.Min(rawGain, 0.0) : rawGain);
+            bool liveInputRef = !res.Bypassed && st.IsInputReferredNonlinear() && double.IsFinite(nomGainDb);
             string oip3Cell = liveInputRef && st.Oip3Dbm.HasValue && res.StageOip3Dbm.HasValue && double.IsFinite(res.StageOip3Dbm.Value)
                 ? FormulaCell(9, r, $"{(st.Oip3Dbm.Value - nomGainDb).ToString("0.####", Inv)}+{gExpr}", res.StageOip3Dbm.Value, SFormulaSign2)
                 : NumCell(9, r, res.StageOip3Dbm, SSign2);
@@ -334,7 +362,7 @@ public static class ExcelExporter
             sb.Append(StrCell(3, r, res.Name));
             sb.Append(StrCell(4, r, res.PartNumber));
             sb.Append(StrCell(5, r, res.Vendor));
-            sb.Append(StrCell(6, r, status, hasWarn ? SFail : SNormal));
+            sb.Append(statusCell);
             sb.Append(NumCell(7, r, res.StageGainDb, SSign2));
             sb.Append(nfCell);
             sb.Append(oip3Cell);
@@ -358,13 +386,21 @@ public static class ExcelExporter
             int totRow = lastRow + 1;
 
             var oip3Rows = new List<int>();
-            var op1Rows = new List<int>();
+            var smoothOp1Rows = new List<int>();
+            var limiterOp1Rows = new List<int>();
             for (int i = 0; i < count; i++)
             {
+                var st = project.Stages[i];
                 var res = eval.Stages[i];
                 if (res.Bypassed) continue;
                 if (res.StageOip3Dbm.HasValue && double.IsFinite(res.StageOip3Dbm.Value)) oip3Rows.Add(firstRow + i);
-                if (res.StageOp1dbDbm.HasValue && double.IsFinite(res.StageOp1dbDbm.Value)) op1Rows.Add(firstRow + i);
+                if (res.StageOp1dbDbm.HasValue && double.IsFinite(res.StageOp1dbDbm.Value))
+                {
+                    if (st.Kind == StageKind.Limiter && project.Config.EnableLimiterClamping)
+                        limiterOp1Rows.Add(firstRow + i);
+                    else
+                        smoothOp1Rows.Add(firstRow + i);
+                }
             }
 
             string totOip3Cell;
@@ -381,9 +417,14 @@ public static class ExcelExporter
             }
 
             string totOp1Cell;
-            if (op1Rows.Count > 0 && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
+            if ((smoothOp1Rows.Count > 0 || limiterOp1Rows.Count > 0) && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
             {
-                string op1Formula = $"K{lastRow}-10*LOG10({string.Join("+", op1Rows.Select(r => $"10^((K{r}-J{r})/10)"))})";
+                var terms = new List<string>();
+                if (smoothOp1Rows.Count > 0)
+                    terms.Add($"K{lastRow}-10*LOG10({string.Join("+", smoothOp1Rows.Select(r => $"10^((K{r}-J{r})/10)"))})");
+                foreach (int lr in limiterOp1Rows)
+                    terms.Add($"J{lr}+K{lastRow}-K{lr}");
+                string op1Formula = terms.Count == 1 ? terms[0] : $"MIN({string.Join(",", terms)})";
                 totOp1Cell = FormulaCell(10, totRow, op1Formula, sum.TotalOp1dbDbm.Value, STotalSign2);
             }
             else
@@ -407,7 +448,15 @@ public static class ExcelExporter
                 (0, > 0) => Pick($"{specFailCnt} 项未达标", $"{specFailCnt} fail"),
                 _ => Pick("全部正常", "All OK")
             };
-            sb.Append(StrCell(6, totRow, totStatus, (sum.ArchitectureWarningCount > 0 || sum.WarningCount > 0 || specFailCnt > 0) ? SFail : SPass));
+            string okLblTot = Pick("正常", "OK");
+            string bypassLblTot = Pick("旁路", "Bypass");
+            string warnCountExpr = $"COUNTIFS(F{firstRow}:F{lastRow},\"<>\"&\"{okLblTot}\",F{firstRow}:F{lastRow},\"<>\"&\"{bypassLblTot}\")";
+            string totStatusFormula = sum.ArchitectureWarningCount > 0
+                ? $"\"{totStatus}\""
+                : specFailCnt > 0
+                    ? $"IF({warnCountExpr}>0,{warnCountExpr}&\"{Pick($"告警/{specFailCnt}未达标", $" warn/{specFailCnt} fail")}\",\"{Pick($"{specFailCnt} 项未达标", $"{specFailCnt} fail")}\")"
+                    : $"IF({warnCountExpr}>0,{warnCountExpr}&\"{Pick(" 项告警", " warn")}\",\"{Pick("全部正常", "All OK")}\")";
+            sb.Append(StrFormulaCell(6, totRow, totStatusFormula, totStatus, (sum.ArchitectureWarningCount > 0 || sum.WarningCount > 0 || specFailCnt > 0) ? SFail : SPass));
             sb.Append(FormulaCell(7, totRow, $"K{lastRow}", sum.TotalGainDb, STotalSign2));
             sb.Append(StrCell(8, totRow, "—", STotal));
             sb.Append(totOip3Cell);
@@ -445,13 +494,13 @@ public static class ExcelExporter
         string[] hdrs = IsEnglish
             ? new[]
             {
-                "State", "Pin (dBm)", "Freq In (MHz)", "BW (MHz)", "Temp (°C)",
+                "State", "Pin (dBm)", "Freq In (MHz)", "Freq Out (MHz)", "BW (MHz)", "Temp (°C)",
                 "Gain (dB)", "NF (dB)", "IIP3 (dBm)", "OIP3 (dBm)",
                 "OP1dB (dBm)", "Pout (dBm)", "SFDR (dB)", isTx ? "PAE (%)" : "Sens. (dBm)", "DC Power (W)", "Warnings"
             }
             : new[]
             {
-                "工作状态", "输入 Pin (dBm)", "输入频率 (MHz)", "带宽 (MHz)", "温度 (°C)",
+                "工作状态", "输入 Pin (dBm)", "输入频率 (MHz)", "输出频率 (MHz)", "带宽 (MHz)", "温度 (°C)",
                 "总增益 (dB)", "级联 NF (dB)", "系统 IIP3 (dBm)", "系统 OIP3 (dBm)",
                 "压缩点 OP1dB (dBm)", "输出 Pout (dBm)", "SFDR (dB)", isTx ? "发射效率 PAE (%)" : "灵敏度 (dBm)", "DC 功耗 (W)", "告警数"
             };
@@ -467,31 +516,32 @@ public static class ExcelExporter
             sb.Append(StrCell(1, r, s.ActiveStateName));
             sb.Append(NumCell(2, r, s.EffectivePinDbm, SSign2));
             sb.Append(NumCell(3, r, s.EffectiveFreqMhz, SNormal));
-            sb.Append(NumCell(4, r, s.EffectiveBandwidthMhz, SNormal));
-            sb.Append(NumCell(5, r, s.EffectiveTempK - 273.15, SNum1));
-            sb.Append(NumCell(6, r, s.TotalGainDb, SSign2));
-            sb.Append(NumCell(7, r, s.TotalNfDb, SNum2));
+            sb.Append(NumCell(4, r, s.FinalFreqMhz, SNormal));
+            sb.Append(NumCell(5, r, s.EffectiveBandwidthMhz, SNormal));
+            sb.Append(NumCell(6, r, s.EffectiveTempK - 273.15, SNum1));
+            sb.Append(NumCell(7, r, s.TotalGainDb, SSign2));
+            sb.Append(NumCell(8, r, s.TotalNfDb, SNum2));
             sb.Append(s.HasIncompleteOip3Data
-                ? StrCell(8, r, s.TotalIip3Dbm.HasValue ? Pick($"{s.TotalIip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OIP3)", $"{s.TotalIip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
-                : NumCell(8, r, s.TotalIip3Dbm, SSign2));
+                ? StrCell(9, r, s.TotalIip3Dbm.HasValue ? Pick($"{s.TotalIip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OIP3)", $"{s.TotalIip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
+                : NumCell(9, r, s.TotalIip3Dbm, SSign2));
             sb.Append(s.HasIncompleteOip3Data
-                ? StrCell(9, r, s.TotalOip3Dbm.HasValue ? Pick($"{s.TotalOip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OIP3)", $"{s.TotalOip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
-                : NumCell(9, r, s.TotalOip3Dbm, SSign2));
+                ? StrCell(10, r, s.TotalOip3Dbm.HasValue ? Pick($"{s.TotalOip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OIP3)", $"{s.TotalOip3Dbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
+                : NumCell(10, r, s.TotalOip3Dbm, SSign2));
             sb.Append(s.HasIncompleteOp1dbData
-                ? StrCell(10, r, s.TotalOp1dbDbm.HasValue ? Pick($"{s.TotalOp1dbDbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OP1dB)", $"{s.TotalOp1dbDbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OP1dB)") : Pick("未知 (缺 OP1dB)", "N/A (no OP1dB)"))
-                : NumCell(10, r, s.TotalOp1dbDbm, SSign2));
-            sb.Append(NumCell(11, r, s.OutputPowerDbm, SSign2));
+                ? StrCell(11, r, s.TotalOp1dbDbm.HasValue ? Pick($"{s.TotalOp1dbDbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (缺 OP1dB)", $"{s.TotalOp1dbDbm.Value.ToString("+0.00;-0.00;0.00", Inv)} (no OP1dB)") : Pick("未知 (缺 OP1dB)", "N/A (no OP1dB)"))
+                : NumCell(11, r, s.TotalOp1dbDbm, SSign2));
+            sb.Append(NumCell(12, r, s.OutputPowerDbm, SSign2));
             sb.Append(s.HasIncompleteOip3Data
-                ? StrCell(12, r, s.SfdrDb.HasValue ? Pick($"{s.SfdrDb.Value.ToString("0.00", Inv)} (缺 OIP3)", $"{s.SfdrDb.Value.ToString("0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
-                : NumCell(12, r, s.SfdrDb, SNum2));
-            sb.Append(NumCell(13, r, isTx ? s.PaePct : s.SensitivityDbm, SNum1));
-            sb.Append(NumCell(14, r, s.TotalDcPowerW, SNum2));
-            sb.Append(NumCell(15, r, s.WarningCount, SInt));
+                ? StrCell(13, r, s.SfdrDb.HasValue ? Pick($"{s.SfdrDb.Value.ToString("0.00", Inv)} (缺 OIP3)", $"{s.SfdrDb.Value.ToString("0.00", Inv)} (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
+                : NumCell(13, r, s.SfdrDb, SNum2));
+            sb.Append(NumCell(14, r, isTx ? s.PaePct : s.SensitivityDbm, SNum1));
+            sb.Append(NumCell(15, r, s.TotalDcPowerW, SNum2));
+            sb.Append(NumCell(16, r, s.WarningCount, SInt));
             sb.Append("</row>");
             r++;
         }
 
-        return WrapWorksheet(ColWidths(18, 13, 14, 11, 10, 12, 12, 14, 14, 15, 14, 11, 15, 12, 9), sb.ToString());
+        return WrapWorksheet(ColWidths(18, 13, 14, 14, 11, 10, 12, 12, 14, 14, 15, 14, 11, 15, 12, 9), sb.ToString());
     }
 
     private static string BuildBomSheet(ChainProject project, IReadOnlyList<ReportExporter.BomGroupRow> bom)

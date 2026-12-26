@@ -45,7 +45,8 @@ public sealed partial class RfChartCanvas
         dc.DrawRoundedRectangle(brushA, null, new Rect(lx, 11, 10, 10), 2, 2);
         dc.DrawText(ftA, new Point(lx + 14, 8));
 
-        double maxVal = Math.Max(_bars.Max(b => Math.Max(b.ValueA, b.ValueB)), 10.0);
+        static double SanBar(double v) => double.IsFinite(v) ? Math.Max(v, 0.0) : 0.0;
+        double maxVal = Math.Max(_bars.Max(b => Math.Max(SanBar(b.ValueA), SanBar(b.ValueB))), 10.0);
         maxVal = Math.Ceiling(maxVal / 10.0) * 10.0;
 
         for (int t = 0; t <= 4; t++)
@@ -73,17 +74,18 @@ public sealed partial class RfChartCanvas
                 dc.DrawRectangle(HoverTintBrush, null, new Rect(padL + i * slotW, padT, slotW, plotH));
             }
 
-            double hA = plotH * Math.Clamp(_bars[i].ValueA / maxVal, 0, 1);
-            double hB = plotH * Math.Clamp(_bars[i].ValueB / maxVal, 0, 1);
+            double vA = SanBar(_bars[i].ValueA), vB = SanBar(_bars[i].ValueB);
+            double hA = plotH * Math.Clamp(vA / maxVal, 0, 1);
+            double hB = plotH * Math.Clamp(vB / maxVal, 0, 1);
             dc.DrawRoundedRectangle(brushA, null, new Rect(cx - barW - 1, padT + plotH - hA, barW, hA), 3, 3);
             dc.DrawRoundedRectangle(brushB, null, new Rect(cx + 1, padT + plotH - hB, barW, hB), 3, 3);
 
             if (valueLabelCandidates != null)
             {
-                if (_bars[i].ValueA >= 0.5)
-                    valueLabelCandidates.Add((_bars[i].ValueA, cx - barW * 0.5 - 1, padT + plotH - hA, brushA));
-                if (_bars[i].ValueB >= 0.5)
-                    valueLabelCandidates.Add((_bars[i].ValueB, cx + barW * 0.5 + 1, padT + plotH - hB, brushB));
+                if (vA >= 0.5)
+                    valueLabelCandidates.Add((vA, cx - barW * 0.5 - 1, padT + plotH - hA, brushA));
+                if (vB >= 0.5)
+                    valueLabelCandidates.Add((vB, cx + barW * 0.5 + 1, padT + plotH - hB, brushB));
             }
 
             if (!useStageIcons)
@@ -105,7 +107,7 @@ public sealed partial class RfChartCanvas
             double minLabelY = 24.0;
             foreach (var cand in valueLabelCandidates.OrderByDescending(c => c.Value))
             {
-                var vFt = MakeText($"{cand.Value:F0}%", 10.0, cand.Brush, bold: true, mono: true);
+                var vFt = MakeText($"{cand.Value:F0}{_yUnit}", 10.0, cand.Brush, bold: true, mono: true);
                 double pw = vFt.Width + 6.0;
                 double ph = vFt.Height + 2.0;
                 double px = Math.Clamp(cand.CenterX - pw * 0.5, padL + 1.0, Math.Max(padL + 1.0, padL + plotW - pw - 1.0));
@@ -153,8 +155,13 @@ public sealed partial class RfChartCanvas
     private void RenderHorizontalBars(DrawingContext dc, double w, double h)
     {
         if (_bars.Count == 0) return;
-        double padL = 132, padR = 54, padT = 32, padB = 14;
-        double plotW = Math.Max(w - padL - padR, 40);
+        static double SanHBar(double v) => double.IsFinite(v) ? Math.Max(v, 0.0) : 0.0;
+        double maxVal = Math.Max(_bars.Max(b => SanHBar(b.ValueA)), 1.0);
+        double maxValW = _bars.Max(b => MakeText($"{SanHBar(b.ValueA):F1}{_yUnit}", 10.5, InkPrimaryBrush, bold: true, mono: true).Width);
+        double padR = Math.Clamp(maxValW + 14.0, 54.0, Math.Max(54.0, w * 0.30));
+        double padL = Math.Clamp(Math.Min(132.0, w * 0.42), 72.0, 132.0);
+        double padT = 32, padB = 14;
+        double plotW = Math.Max(w - padL - padR, 28);
         double plotH = Math.Max(h - padT - padB, 20);
 
         var titleFt = MakeText(_title, 12.5, InkPrimaryBrush, bold: true);
@@ -163,7 +170,6 @@ public sealed partial class RfChartCanvas
         titleFt.Trimming = TextTrimming.CharacterEllipsis;
         dc.DrawText(titleFt, new Point(12, 6));
 
-        double maxVal = Math.Max(_bars.Max(b => b.ValueA), 1.0);
         double rowH = Math.Min(plotH / _bars.Count, 28.0);
         double usedH = Math.Max(rowH * _bars.Count, 20.0);
         SetFramePlotBounds(new Rect(padL, padT, plotW, usedH));
@@ -178,23 +184,26 @@ public sealed partial class RfChartCanvas
 
         for (int i = 0; i < _bars.Count; i++)
         {
+            double valA = SanHBar(_bars[i].ValueA);
             double y = padT + i * rowH;
-            double bh = Math.Max(rowH - 8, 8);
+            double bh = Math.Clamp(rowH - 6.0, 5.0, Math.Max(rowH - 2.0, 5.0));
+            double by = y + (rowH - bh) * 0.5;
             if (i == hoveredRow)
-                dc.DrawRoundedRectangle(HoverTintBrush, null, new Rect(6, y + 1, Math.Max(w - 12, 40), rowH - 2), 4, 4);
+                dc.DrawRoundedRectangle(HoverTintBrush, null, new Rect(6, y + 1, Math.Max(w - 12, 40), Math.Max(rowH - 2, 4)), 4, 4);
 
-            var lbl = MakeText(_bars[i].Label, 11, InkPrimaryBrush, bold: i == hoveredRow);
+            double lblSize = rowH < 16.0 ? 9.5 : 11.0;
+            var lbl = MakeText(_bars[i].Label, lblSize, InkPrimaryBrush, bold: i == hoveredRow);
             lbl.MaxTextWidth = Math.Max(padL - 18, 40);
             lbl.MaxLineCount = 1;
             lbl.Trimming = TextTrimming.CharacterEllipsis;
             dc.DrawText(lbl, new Point(12, y + (rowH - lbl.Height) * 0.5));
 
-            dc.DrawRoundedRectangle(TrackBrush, null, new Rect(padL, y + 4, plotW, bh), 4, 4);
-            double bw = plotW * Math.Clamp(_bars[i].ValueA / maxVal, 0, 1);
-            dc.DrawRoundedRectangle(i == hoveredRow ? hoverBrush : brush, null, new Rect(padL, y + 4, Math.Max(bw, 2), bh), 4, 4);
+            dc.DrawRoundedRectangle(TrackBrush, null, new Rect(padL, by, plotW, bh), 3.5, 3.5);
+            double bw = plotW * Math.Clamp(valA / maxVal, 0, 1);
+            dc.DrawRoundedRectangle(i == hoveredRow ? hoverBrush : brush, null, new Rect(padL, by, Math.Max(bw, 2), bh), 3.5, 3.5);
 
-            var valTxt = MakeText($"{_bars[i].ValueA:F1}{_yUnit}", 10.5, i == hoveredRow ? InkPrimaryBrush : InkMutedBrush, bold: i == hoveredRow, mono: true);
-            dc.DrawText(valTxt, new Point(padL + plotW + 6, y + (rowH - valTxt.Height) * 0.5));
+            var valTxt = MakeText($"{valA:F1}{_yUnit}", rowH < 16.0 ? 9.5 : 10.5, i == hoveredRow ? InkPrimaryBrush : InkMutedBrush, bold: i == hoveredRow, mono: true);
+            dc.DrawText(valTxt, new Point(Math.Min(padL + plotW + 6, w - valTxt.Width - 4), y + (rowH - valTxt.Height) * 0.5));
         }
 
         if (hoveredRow >= 0 && _hoverPt is Point hpTip)
@@ -226,6 +235,7 @@ public sealed partial class RfChartCanvas
 
         double minX = _hist.Bins[0].BinCenter;
         double maxX = _hist.Bins[^1].BinCenter;
+        if (!double.IsFinite(minX) || !double.IsFinite(maxX)) return;
         double rawStep = _hist.Bins.Count > 1 ? Math.Abs(_hist.Bins[1].BinCenter - _hist.Bins[0].BinCenter) : 0.0;
         bool degenerate = rawStep <= 1e-6 || Math.Abs(maxX - minX) <= 1e-6;
         double stepX = degenerate ? 1.0 : rawStep;

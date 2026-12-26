@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using RFPlanner.App.State;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
 using static RFPlanner.Core.Localization.AppLanguage;
 
@@ -174,11 +175,13 @@ public partial class FreqWorkbenchView
         var curStage = _app.Project.Stages[stageIdx];
         var curMixer = curStage.Mixer!;
         bool useGhz = UseGhz;
-        bool isUp = curMixer.Mode == MixerMode.UpConvert;
+        bool isUp = curMixer.Mode.IsUpConversion();
 
         SpurBandColumn.Header = Pick($"频段 ({UnitSuffix})", $"Band ({UnitSuffix})");
         RfPortLbl.Text = isUp ? Pick("扫频 IF:", "Sweep IF:") : Pick("扫频 RF:", "Sweep RF:");
         IfPortLbl.Text = isUp ? Pick("RF通带:", "RF BW:") : Pick("IF通带:", "IF BW:");
+        RfPowerLbl.Text = isUp ? "IF (dBm)" : "RF (dBm)";
+        WhatIfScanLbl.Text = Loc.Get(isUp ? "Freq.WhatIfScanRfLbl" : "Freq.WhatIfScanLbl");
         PreRejLbl.Text = isUp ? Pick("后级抑制 (dB)", "Post-Filt (dB)") : Pick("预选 (dB)", "Preselect (dB)");
         PreRejBox.ToolTip = isUp
             ? Pick("混频器后级 RF 滤波镜像抑制量（局部假设）", "Post-mixer RF filter image rejection (local assumption)")
@@ -200,6 +203,7 @@ public partial class FreqWorkbenchView
                 shownLoMhz = baseCfg.LoFreqMhz;
                 shownIfMhz = Math.Max(SpurEngine.ComputeOutputFreq(effRfCenter, shownLoMhz, curMixer.Mode), 1e-4);
             }
+            _app.SpurIfCenterMhz = shownIfMhz;
         }
 
         RebuildOverrideChips(baseCfg, isUp, useGhz);
@@ -278,8 +282,8 @@ public partial class FreqWorkbenchView
             _bestWhatIfTargetMhz = targetIf;
             WhatIfBestWinBtn.Visibility = Visibility.Visible;
             WhatIfBestWinBtn.ToolTip = Pick(
-                $"预览最宽洁净窗中心 IF = {FormatKpiFreq(targetIf)}（LO = {FormatKpiFreq(targetLo)}，带宽 {FormatKpiFreq(bestWin.WidthMhz)}）",
-                $"Preview widest clean window center IF = {FormatKpiFreq(targetIf)} (LO = {FormatKpiFreq(targetLo)}, Width {FormatKpiFreq(bestWin.WidthMhz)})");
+                $"预览最宽洁净窗中心 {(isUp ? "RF" : "IF")} = {FormatKpiFreq(targetIf)}（LO = {FormatKpiFreq(targetLo)}，带宽 {FormatKpiFreq(bestWin.WidthMhz)}）",
+                $"Preview widest clean window center {(isUp ? "RF" : "IF")} = {FormatKpiFreq(targetIf)} (LO = {FormatKpiFreq(targetLo)}, Width {FormatKpiFreq(bestWin.WidthMhz)})");
         }
         else
         {
@@ -353,7 +357,7 @@ public partial class FreqWorkbenchView
             AddOverrideChip(Pick($"通带 {FormatKpiFreq(_app.SpurIfBwMhz)}", $"BW {FormatKpiFreq(_app.SpurIfBwMhz)}"),
                 () => { _app.SpurIfBwMhz = baseCfg.IfBwMhz; UpdateManualOverrideFlags(baseCfg); });
         if (pwrOv)
-            AddOverrideChip($"RF {_app.SpurRfInputDbm:+0.0;-0.0;0.0} dBm",
+            AddOverrideChip($"{(isUp ? "IF" : "RF")} {_app.SpurRfInputDbm:+0.0;-0.0;0.0} dBm",
                 () => { _app.SpurRfInputDbm = baseCfg.RfInputDbm; _app.SpurManualPowerOverride = false; });
         if (preOv)
             AddOverrideChip($"{(isUp ? Pick("后级", "Post") : Pick("预选", "Pre"))} {_app.SpurPreRejDb:F0} dB",
@@ -377,9 +381,10 @@ public partial class FreqWorkbenchView
         string worstCand = exact.IsAchievable ? (exact.InBandSpurCount > 0 ? $"{exact.WorstSpurDbc:F1} dBc" : Pick("洁净", "Clean")) : Pick("不可实现", "Infeasible");
         string curWorst = _lastSpurResult?.WorstInBandDbc.HasValue == true ? $"{_lastSpurResult.WorstInBandDbc.Value:F1} dBc" : Pick("无带内", "None");
         string loStr = exact.IsAchievable && exact.RequiredLoMhz.HasValue ? FormatKpiFreq(exact.RequiredLoMhz.Value) : Pick("不可行", "Infeasible");
+        string candOutSym = _lastActiveSpurConfig.Mode.IsUpConversion() ? "RF" : "IF";
         WhatIfPreviewText.Text = Pick(
-            $"候选 IF = {FormatKpiFreq(candIf)} · 所需 LO = {loStr} · 预计最差杂散 {worstCand}（当前 {curWorst}）",
-            $"Candidate IF = {FormatKpiFreq(candIf)} · Req LO = {loStr} · Worst Spur {worstCand} (Current {curWorst})");
+            $"候选 {candOutSym} = {FormatKpiFreq(candIf)} · 所需 LO = {loStr} · 预计最差杂散 {worstCand}（当前 {curWorst}）",
+            $"Candidate {candOutSym} = {FormatKpiFreq(candIf)} · Req LO = {loStr} · Worst Spur {worstCand} (Current {curWorst})");
         string? warning = exact.IsAchievable && exact.RequiredLoMhz is double lo
             ? _app.CandidateWarning(_activeMixerStageIdx, candIf, lo) : null;
         if (warning != null) WhatIfPreviewText.Text = warning;
@@ -686,11 +691,10 @@ public partial class FreqWorkbenchView
         _syncing = true;
         Keyboard.ClearFocus();
         _syncing = false;
-        double refRf = _app.SpurManualBandOverride ? 0.5 * (_app.SpurRfStartMhz + _app.SpurRfStopMhz) : _activeMixerRefRfMhz;
         _app.SetMixerTargetIfMhz(
             _activeMixerStageIdx,
             targetIf,
-            refRf,
+            _activeMixerRefRfMhz,
             rfStartMhz: _lastActiveSpurConfig?.RfStartMhz,
             rfStopMhz: _lastActiveSpurConfig?.RfStopMhz,
             ifBwMhz: _lastActiveSpurConfig?.IfBwMhz,

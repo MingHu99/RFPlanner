@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using RFPlanner.App.Helpers;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
 using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
@@ -55,12 +56,12 @@ public partial class LibraryEntryEditorDialog : Window
         {
             VendorBox.Text = existing.Vendor;
             PartBox.Text = existing.Stage.PartNumber;
-            NameBox.Text = existing.Stage.Name;
+            NameBox.Text = PresetTextLocalizer.Localize(existing.Stage.Name);
             FreqBox.Text = existing.FreqRange;
-            PackBox.Text = existing.PackName;
-            GroupBox.Text = existing.Stage.Group;
-            NotesBox.Text = existing.Notes;
-            MatchingNotesBox.Text = existing.MatchingNotes;
+            PackBox.Text = PresetTextLocalizer.Localize(existing.PackName);
+            GroupBox.Text = PresetTextLocalizer.Localize(existing.Stage.Group);
+            NotesBox.Text = PresetTextLocalizer.Localize(existing.Notes);
+            MatchingNotesBox.Text = PresetTextLocalizer.Localize(existing.MatchingNotes);
 
             int kIdx = Array.IndexOf(EditableKinds, existing.Stage.Kind);
             KindCombo.SelectedIndex = kIdx >= 0 ? kIdx : 0;

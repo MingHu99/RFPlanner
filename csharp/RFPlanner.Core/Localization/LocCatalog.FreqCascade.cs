@@ -67,11 +67,14 @@ public static partial class Loc
         Register("Freq.Col.Lo", "本振 LO", "LO Freq");
         Register("Freq.Col.FreqOut", "输出频点", "Output Freq");
         Register("Freq.Col.ImagePre", "镜像与预选", "Image & Preselect");
+        Register("Freq.Col.ImagePost", "镜像与后级", "Image & Post-Filt");
         Register("Freq.Col.InBandSpur", "带内杂散", "In-Band Spur");
         Register("Freq.Col.Track", "跟踪", "Track");
         Register("Freq.Col.Action", "操作", "More");
         Register("Freq.LoHigh", "高本振", "High LO");
         Register("Freq.LoLow", "低本振", "Low LO");
+        Register("Freq.LoHighUp", "高本振 (LO−IF)", "High LO (LO−IF)");
+        Register("Freq.LoLowUp", "低本振 (IF+LO)", "Low LO (IF+LO)");
         Register("Freq.UpConvert", "上变频", "Up-Conv");
         Register("Freq.VertSplitterTip", "拖拽调整上方混频表与下方联合分析区高度比例", "Drag to resize mixer table and joint analysis workspace");
         Register("Freq.AllBypassedMsg", "当前所有混频级均已旁路，请在上方「操作」菜单恢复任意混频级以展开杂散与频率分析。",
@@ -105,6 +108,7 @@ public static partial class Loc
         Register("Freq.RestoreAllBtn", "⟲ 全部恢复", "⟲ Reset All");
         Register("Freq.OverridePrefix", "⚠ 覆写：", "⚠ Override: ");
         Register("Freq.WhatIfScanLbl", "IF 扫频:", "IF Scan:");
+        Register("Freq.WhatIfScanRfLbl", "RF 扫频:", "RF Scan:");
         Register("Freq.WhatIfBestWin", "★ 预览推荐窗", "★ Best Window");
         Register("Freq.ApplyWhatIfBtn", "应用到混频器", "Apply to Mixer");
         Register("Freq.Legend.InputBand", "输入通带", "Input Band");
@@ -113,6 +117,7 @@ public static partial class Loc
         Register("Freq.Legend.CascadedImg", "级联镜像", "Cascaded Image");
         Register("Freq.Legend.OutputBand", "输出通带", "Output Band");
         Register("Freq.Legend.PreFilter", "前级滤波", "Preselector");
+        Register("Freq.Legend.PostFilter", "后级滤波", "Post-Filter");
         Register("Freq.SplitSplitterTip", "拖拽调整左侧图表与右侧联动数据面板宽度（左侧受最小宽度保护）",
             "Drag to resize chart and linked data pane");
         Register("Freq.ShowOob", "含带外", "OOB");
@@ -133,6 +138,7 @@ public static partial class Loc
         Register("Freq.Matrix.ViewBase", "手册标定表", "Datasheet Table");
         Register("Freq.Matrix.ViewOp", "实时工况值", "Operating Level");
         Register("Freq.Matrix.RefRfLbl", "标定RF(dBm):", "Ref RF(dBm):");
+        Register("Freq.Matrix.RefIfLbl", "标定IF(dBm):", "Ref IF(dBm):");
         Register("Freq.Matrix.LocateBtn", "定位左图", "Locate");
         Register("Freq.Matrix.LocateTip", "自动缩放左侧频谱/轨迹视口以显示并高亮此阶杂散",
             "Zoom left chart to locate and highlight this spur order");

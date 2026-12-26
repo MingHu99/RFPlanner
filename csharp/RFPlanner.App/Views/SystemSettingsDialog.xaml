@@ -170,10 +170,21 @@
                             <Border x:Name="VerdictOp1dbBadge" Grid.Column="5" MinWidth="52" Height="20" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock x:Name="VerdictOp1dbText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                         </Grid>
 
-                        <!-- Row 4: System IIP3 -->
+                        <!-- Row 3b (TX only): Output Power Pout -->
+                        <Grid x:Name="RowPoutGrid" Height="30" Margin="8,2,8,2" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{loc:Tr Spec.Name.Pout}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBox x:Name="TargetPoutBox" Grid.Column="1" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" TextChanged="Input_ValidatedChanged" ToolTip="{loc:Tr Settings.Spec.TipPout}" />
+                            <TextBlock x:Name="ActPoutText" Grid.Column="2" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                            <TextBlock Grid.Column="3" Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <TextBlock x:Name="MarPoutText" Grid.Column="4" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
+                            <Border x:Name="VerdictPoutBadge" Grid.Column="5" MinWidth="52" Height="20" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock x:Name="VerdictPoutText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+                        </Grid>
+
+                        <!-- Row 4: System IIP3 (RX) / Output IP3 OIP3 (TX) -->
                         <Grid Height="30" Margin="8,2,8,2">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Spec.RowIip3}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="RowIp3Label" Grid.Column="0" Text="{loc:Tr Settings.Spec.RowIip3}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <TextBox x:Name="TargetIip3Box" Grid.Column="1" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" TextChanged="Input_ValidatedChanged" ToolTip="{loc:Tr Settings.Spec.TipIip3}" />
                             <TextBlock x:Name="ActIip3Text" Grid.Column="2" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                             <TextBlock x:Name="UnitIip3Text" Grid.Column="3" Text="dBm" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -254,7 +265,7 @@
                         <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="8,7,8,0">
                             <Grid Height="30">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Spec.SnrLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="SnrRowLabel" Grid.Column="0" Text="{loc:Tr Settings.Spec.SnrLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                 <TextBox x:Name="SnrBox" Grid.Column="1" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" TextChanged="Input_ValidatedChanged" ToolTip="{loc:Tr Settings.Spec.SnrTip}" />
                                 <TextBlock x:Name="SpecLiveReadout" Grid.Column="2" Grid.ColumnSpan="4" Margin="10,0,0,0" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                             </Grid>

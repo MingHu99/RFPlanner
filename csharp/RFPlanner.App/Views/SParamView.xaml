@@ -128,14 +128,14 @@
                             </DockPanel>
 
                             <StackPanel x:Name="SParamCurveControlsHost">
-                                <UniformGrid Columns="4" Margin="0,0,0,6">
-                                    <Button Content="{loc:Tr SParam.Preset.S21Rl}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                <UniformGrid Columns="2" Margin="0,0,0,6">
+                                    <Button Content="{loc:Tr SParam.Preset.S21Rl}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,4,4"
                                             Click="PresetS21Rl_Click" ToolTip="{loc:Tr SParam.Preset.S21RlTip}" />
-                                    <Button Content="{loc:Tr SParam.Preset.Vswr}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                    <Button Content="{loc:Tr SParam.Preset.Vswr}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,0,4"
                                             Click="PresetVswr_Click" ToolTip="{loc:Tr SParam.Preset.VswrTip}" />
-                                    <Button Content="{loc:Tr SParam.Preset.S21Gd}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12" Margin="0,0,3,0"
+                                    <Button Content="{loc:Tr SParam.Preset.S21Gd}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12" Margin="0,0,4,0"
                                             Click="PresetS21Gd_Click" ToolTip="{loc:Tr SParam.Preset.S21GdTip}" />
-                                    <Button Content="{loc:Tr SParam.Preset.Stab}" Style="{StaticResource CompactPillButton}" Padding="2,0" FontSize="12"
+                                    <Button Content="{loc:Tr SParam.Preset.Stab}" Style="{StaticResource CompactPillButton}" Padding="4,0" FontSize="12"
                                             Click="PresetMu_Click" ToolTip="{loc:Tr SParam.Preset.StabTip}" />
                                 </UniformGrid>
 

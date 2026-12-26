@@ -40,6 +40,7 @@ public static class UiHelpers
     {
         MixerMode.LowSideDown => 1,
         MixerMode.UpConvert => 2,
+        MixerMode.UpConvertDiff => 3,
         _ => 0
     };
 
@@ -47,6 +48,7 @@ public static class UiHelpers
     {
         1 => MixerMode.LowSideDown,
         2 => MixerMode.UpConvert,
+        3 => MixerMode.UpConvertDiff,
         _ => MixerMode.HighSideDown
     };
 

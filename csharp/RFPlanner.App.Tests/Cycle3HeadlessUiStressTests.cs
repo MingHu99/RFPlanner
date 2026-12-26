@@ -86,6 +86,7 @@ internal static class Cycle3HeadlessUiStressTests
                     ("PhaseNoiseView", new PhaseNoiseView(app, initialRefresh: false), null!),
                     ("MonteCarloView", new MonteCarloView(app, initialRefresh: false), null!),
                     ("DiagramView", new DiagramView(app, initialRefresh: false), null!),
+                    ("RfToolsView", new RfToolsView(app, initialRefresh: false), null!),
                     ("LibraryToolsView", new LibraryToolsView(app, initialRefresh: false), null!)
                 };
 
@@ -100,6 +101,7 @@ internal static class Cycle3HeadlessUiStressTests
                         case PhaseNoiseView v: v.Refresh(); break;
                         case MonteCarloView v: v.Refresh(); break;
                         case DiagramView v: v.Refresh(); break;
+                        case RfToolsView v: v.Refresh(); break;
                         case LibraryToolsView v: v.Refresh(); break;
                     }
                 }

@@ -325,6 +325,12 @@ internal static class Cycle4FormulaAndEngineTests
             var vEl = cell.Element(ns + "v");
             if (fEl != null)
             {
+                if (string.Equals(cell.Attribute("t")?.Value, "str", StringComparison.Ordinal))
+                {
+                    Assert(vEl != null && !string.IsNullOrWhiteSpace(vEl.Value),
+                        $"{tag} {cellRef}: string formula '{fEl.Value}' missing cached <v>");
+                    continue;
+                }
                 Assert(vEl != null && double.TryParse(vEl.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double cached),
                     $"{tag} {cellRef}: formula '{fEl.Value}' missing finite cached <v>");
                 formulas.Add((cellRef, fEl.Value, double.Parse(vEl!.Value, CultureInfo.InvariantCulture)));

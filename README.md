@@ -21,8 +21,8 @@
 
 ## Key Capabilities
 
-### 1. Multi-Stage Frequency Planning & Spur Workbench
-- Vertical multi-stage conversion chain (`Mix 1 → Mix 2 → ... → Mix N`) with automatic upstream-to-downstream frequency propagation, High-LO / Low-LO / Up-Convert modes, one-click High/Low LO comparison, and LO tracking.
+### 1. Multi-Stage Frequency Planning & Spur Workbench (RX & TX)
+- Vertical multi-stage conversion chain (`Mix 1 → Mix 2 → ... → Mix N`) for both **RX down-conversion** (`RF → IF`) and **TX up-conversion** (`IF → RF`), with automatic upstream-to-downstream frequency propagation, High-LO / Low-LO / Up-Convert modes, one-click High/Low LO comparison, continuous filter roll-off image rejection, and LO tracking.
 - Editable `5×5`, `7×7`, and `9×9` datasheet `m×n` mixer spur tables with built-in presets, RF input level scaling, and LO drive correction.
 - Side-by-side **Output Spectrum**, **Spur Chart (`m×n` loci)**, **WhatIF Spur-Free IF Window Scan**, **Multi-Stage Frequency Allocation Map**, and **Cascaded Intermediate Image & Direct IF Feedthrough** analysis.
 
@@ -56,12 +56,14 @@
 
 ![RFPlanner Detailed Engineering Block Diagram](docs/screenshots/en-diagram-light.png)
 
-### 6. Offline SQLite Component Library & RF Calculators
-- Slide-over offline SQLite component catalog with `.s2p` / PDF attachment vault, CSV & JSON import, `.rfplib.zip` pack export/import, and 8 built-in offline RF calculators (dBm/V/W, VSWR/RL/Mismatch, Friis NF/Temp, Thermal Noise/MDS, FSPL, Attenuator Pads, Wavelength/Skin Depth, IMD/OIP3).
+### 6. Offline SQLite Component Library & Sidebar RF Tools (Transmission Line + Calculators)
+- Slide-over offline SQLite component catalog with `.s2p` / PDF attachment vault, CSV & JSON import, and `.rfplib.zip` pack export/import.
+- Dedicated sidebar **RF Tools** module combining a bidirectional **Transmission Line Impedance Solver** (Microstrip, Stripline, Grounded CPWG with Hammerstad-Jensen / Cohn / Wadell synthesis, effective $\varepsilon_{\text{eff}}$, conductor/dielectric loss, wavelength & cross-section visualizer) with 8 offline RF calculators (dBm/V/W, VSWR/RL/Mismatch, Friis NF/Temp, Thermal Noise/MDS, FSPL, Attenuator Pads, Wavelength/Skin Depth, IMD/OIP3).
 
-### 7. Native Bilingual UI & Dual Themes
+### 7. Native Bilingual UI, Dual Themes & Verified Updates
 - **English / Simplified Chinese (`简体中文`)**: Automatically follows Windows display language on first launch and switches live without restart via **File → Language** (`Follow System` / `简体中文` / `English`).
 - **Dual Precision Themes**: Apple Precision Daylight (**Light**) and Linear Dark Precision (**Dark**), enforced by automated WCAG AA contrast checks.
+- **Built-in Release Updater**: Optional GitHub Releases update check (**File → Check for Updates…**) with automatic rate-limit-free fallback, SHA-256 verification against `SHA256SUMS.txt`, and one-click installer launch.
 
 ---
 
@@ -93,10 +95,10 @@ Two Windows x64 distributions are provided on GitHub Releases:
 # 1. Build Release solution
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. Run Core RF physics, storage & export tests (189 tests)
+# 2. Run Core RF physics, storage & export tests (194 tests)
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. Run Desktop WPF UI, layout & localization tests (146 tests)
+# 3. Run Desktop WPF UI, layout & localization tests (148 tests)
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. Run all 7 static UI, WCAG AA contrast & modularity quality gates
@@ -110,10 +112,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### Offline Packaging (Installer + Portable ZIP)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.0.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.1.0
 ```
 
-Outputs `RFPlanner_Setup_v1.0.0_win-x64.exe`, `RFPlanner_Portable_v1.0.0_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
+Outputs `RFPlanner_Setup_v1.1.0_win-x64.exe`, `RFPlanner_Portable_v1.1.0_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
 
 ---
 

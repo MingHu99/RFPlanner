@@ -61,6 +61,12 @@ public sealed class UserPreferences
     [JsonPropertyName("ui_language")]
     public string UiLanguage { get; set; } = "system";
 
+    [JsonPropertyName("auto_check_updates")]
+    public bool AutoCheckUpdates { get; set; } = true;
+
+    [JsonPropertyName("skipped_update_version")]
+    public string SkippedUpdateVersion { get; set; } = "";
+
     public AppLanguagePreference GetLanguagePreference() => AppLanguage.ParsePreference(UiLanguage);
 
     public void SetLanguagePreference(AppLanguagePreference preference) =>
@@ -97,7 +103,7 @@ public sealed class UserPreferences
 
     private void Sanitize()
     {
-        CascadeTopHeight = double.IsFinite(CascadeTopHeight) ? Math.Clamp(CascadeTopHeight, 180.0, 1200.0) : 368.0;
+        CascadeTopHeight = double.IsFinite(CascadeTopHeight) ? Math.Clamp(CascadeTopHeight, 140.0, 580.0) : 368.0;
         WindowWidth = double.IsFinite(WindowWidth) ? Math.Clamp(WindowWidth, 800.0, 7680.0) : 1480.0;
         WindowHeight = double.IsFinite(WindowHeight) ? Math.Clamp(WindowHeight, 560.0, 4320.0) : 920.0;
         if (!Enum.IsDefined(IpInputRef)) IpInputRef = NonlinearInputRef.OutputRef;
@@ -109,6 +115,9 @@ public sealed class UserPreferences
         RecentFiles.RemoveAll(string.IsNullOrWhiteSpace);
         if (RecentFiles.Count > 8) RecentFiles.RemoveRange(8, RecentFiles.Count - 8);
         UiLanguage = AppLanguage.ToCode(AppLanguage.ParsePreference(UiLanguage));
+        SkippedUpdateVersion = string.IsNullOrWhiteSpace(SkippedUpdateVersion)
+            ? ""
+            : SkippedUpdateVersion.Trim()[..Math.Min(SkippedUpdateVersion.Trim().Length, 64)];
     }
 
     public void Save()

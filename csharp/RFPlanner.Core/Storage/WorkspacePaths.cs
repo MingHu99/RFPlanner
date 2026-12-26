@@ -78,6 +78,13 @@ public static class WorkspacePaths
         return dir;
     }
 
+    public static string UpdatesDir()
+    {
+        string dir = Path.Combine(WorkspaceRootDir(), "updates");
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     public static string LibraryDir()
     {
         string dir = Path.Combine(WorkspaceRootDir(), "library");

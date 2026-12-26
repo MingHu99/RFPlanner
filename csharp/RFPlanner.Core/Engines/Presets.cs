@@ -8,15 +8,15 @@ public static class Presets
     // The two dual-conversion examples use a 400 MHz IF and need a narrower passband.
     private static SystemConfig WithRfDefaults(SystemConfig config, double bandwidthMhz = 1000)
     {
-        config.WorkFrequencyStartMhz = 2000;
-        config.WorkFrequencyStopMhz = 18000;
+        config.WorkFrequencyStartMhz ??= 2000;
+        config.WorkFrequencyStopMhz ??= 18000;
         config.BandwidthMhz = bandwidthMhz;
-        config.MinInputPowerDbm = -80;
-        config.TypicalInputPowerDbm = -65;
-        config.MaxInputPowerDbm = -50;
-        config.ReferenceImpedanceOhm = 50;
-        config.MinTemperatureC = -40;
-        config.MaxTemperatureC = 70;
+        config.MinInputPowerDbm ??= -80;
+        config.TypicalInputPowerDbm ??= -65;
+        config.MaxInputPowerDbm ??= -50;
+        config.ReferenceImpedanceOhm ??= 50;
+        config.MinTemperatureC ??= -40;
+        config.MaxTemperatureC ??= 70;
         return config;
     }
 
@@ -68,20 +68,20 @@ public static class Presets
             }),
             Stages = new List<Stage>
             {
-                new() { Id = "s1", Group = "射频前端", Name = "输入限幅器", PartNumber = "VLM-183+", Vendor = "Mini-Circuits", Kind = StageKind.Limiter, GainDb = -0.8, NfDb = 0.8, Oip3Dbm = 38.0, Oip2Dbm = 68.0, Op1dbDbm = 15.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, UnitCost = 180 },
-                new() { Id = "s2", Group = "射频前端", Name = "预选开关滤波组", PartNumber = "SFB-4CH-18G", Vendor = "Custom", Kind = StageKind.SwitchFilterBank, GainDb = -4.5, NfDb = 4.5, Oip3Dbm = 45.0, Oip2Dbm = 70.0, Op1dbDbm = 25.0, MaxPinDbm = 31.0, VswrIn = 1.6, VswrOut = 1.6, GainTolDb = 0.6, NfTolDb = 0.4, Oip3TolDb = 1.5, DcVoltageV = 5.0, DcCurrentMa = 20.0, UnitCost = 650, FilterBank = FilterBankSpec.DefaultBroadband4Band() },
-                new() { Id = "s3", Group = "射频前端", Name = "宽带低噪放", PartNumber = "HMC902LP3E", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 19.0, NfDb = 1.9, Oip3Dbm = 28.0, Oip2Dbm = 46.0, Op1dbDbm = 16.0, MaxPinDbm = 10.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 3.5, DcCurrentMa = 80.0, UnitCost = 420 },
-                new() { Id = "s4", Group = "射频前端", Name = "宽带均衡器", PartNumber = "EQY-4-24+", Vendor = "Mini-Circuits", Kind = StageKind.Equalizer, GainDb = -2.5, NfDb = 2.5, EqualizerSlopeDb = 4.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, UnitCost = 95 },
-                new() { Id = "s5", Group = "增益控制", Name = "数控衰减器", PartNumber = "HMC1119", Vendor = "ADI", Kind = StageKind.Attenuator, GainDb = -4.0, NfDb = 4.0, Oip3Dbm = 45.0, Oip2Dbm = 72.0, Op1dbDbm = 24.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 3.3, DcCurrentMa = 5.0, UnitCost = 210 },
+                new() { Id = "s1", Group = Pick("射频前端", "RF Front-End"), Name = Pick("输入限幅器", "Input Limiter"), PartNumber = "VLM-183+", Vendor = "Mini-Circuits", Kind = StageKind.Limiter, GainDb = -0.8, NfDb = 0.8, Oip3Dbm = 38.0, Oip2Dbm = 68.0, Op1dbDbm = 15.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, UnitCost = 180 },
+                new() { Id = "s2", Group = Pick("射频前端", "RF Front-End"), Name = Pick("预选开关滤波组", "Preselector SFB"), PartNumber = "SFB-4CH-18G", Vendor = "Custom", Kind = StageKind.SwitchFilterBank, GainDb = -4.5, NfDb = 4.5, Oip3Dbm = 45.0, Oip2Dbm = 70.0, Op1dbDbm = 25.0, MaxPinDbm = 31.0, VswrIn = 1.6, VswrOut = 1.6, GainTolDb = 0.6, NfTolDb = 0.4, Oip3TolDb = 1.5, DcVoltageV = 5.0, DcCurrentMa = 20.0, UnitCost = 650, FilterBank = FilterBankSpec.DefaultBroadband4Band() },
+                new() { Id = "s3", Group = Pick("射频前端", "RF Front-End"), Name = Pick("宽带低噪放", "Wideband LNA"), PartNumber = "HMC902LP3E", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 19.0, NfDb = 1.9, Oip3Dbm = 28.0, Oip2Dbm = 46.0, Op1dbDbm = 16.0, MaxPinDbm = 10.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 3.5, DcCurrentMa = 80.0, UnitCost = 420 },
+                new() { Id = "s4", Group = Pick("射频前端", "RF Front-End"), Name = Pick("宽带均衡器", "Wideband Equalizer"), PartNumber = "EQY-4-24+", Vendor = "Mini-Circuits", Kind = StageKind.Equalizer, GainDb = -2.5, NfDb = 2.5, EqualizerSlopeDb = 4.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, UnitCost = 95 },
+                new() { Id = "s5", Group = Pick("增益控制", "Gain Control"), Name = Pick("数控衰减器", "Digital Step Attenuator"), PartNumber = "HMC1119", Vendor = "ADI", Kind = StageKind.Attenuator, GainDb = -4.0, NfDb = 4.0, Oip3Dbm = 45.0, Oip2Dbm = 72.0, Op1dbDbm = 24.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 3.3, DcCurrentMa = 5.0, UnitCost = 210 },
                 new()
                 {
-                    Id = "s6", Group = "下变频段", Name = "宽带混频器", PartNumber = "MM1-0220HSM", Vendor = "Marki", Kind = StageKind.Mixer,
+                    Id = "s6", Group = Pick("下变频段", "Down-Conversion"), Name = Pick("宽带混频器", "Wideband Mixer"), PartNumber = "MM1-0220HSM", Vendor = "Marki", Kind = StageKind.Mixer,
                     GainDb = -8.5, NfDb = 9.0, Oip3Dbm = 15.5, Oip2Dbm = 40.0, Op1dbDbm = 6.5, MaxPinDbm = 20.0,
                     VswrIn = 1.8, VswrOut = 1.8, GainTolDb = 0.8, NfTolDb = 0.6, Oip3TolDb = 2.0, UnitCost = 580,
                     Mixer = new MixerSpec { LoFreqMhz = 11200.0, Mode = MixerMode.HighSideDown, NfMode = MixerNfMode.Ssb, TargetIfMhz = 1200.0 }
                 },
-                new() { Id = "s7", Group = "中频通道", Name = "中频带通滤波", PartNumber = "IF-BPF-1200M", Vendor = "Custom", Kind = StageKind.Filter, GainDb = -2.0, NfDb = 2.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, FilterPassbandStartMhz = 950.0, FilterPassbandStopMhz = 1450.0, FilterRejectionDb = 55.0, UnitCost = 160 },
-                new() { Id = "s8", Group = "中频通道", Name = "中频驱动放大", PartNumber = "ADL5536", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 20.0, NfDb = 2.6, Oip3Dbm = 42.0, Oip2Dbm = 60.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 5.0, DcCurrentMa = 105.0, UnitCost = 145 }
+                new() { Id = "s7", Group = Pick("中频通道", "IF Channel"), Name = Pick("中频带通滤波", "IF Bandpass Filter"), PartNumber = "IF-BPF-1200M", Vendor = "Custom", Kind = StageKind.Filter, GainDb = -2.0, NfDb = 2.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, FilterPassbandStartMhz = 950.0, FilterPassbandStopMhz = 1450.0, FilterRejectionDb = 55.0, UnitCost = 160 },
+                new() { Id = "s8", Group = Pick("中频通道", "IF Channel"), Name = Pick("中频驱动放大", "IF Driver Amp"), PartNumber = "ADL5536", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 20.0, NfDb = 2.6, Oip3Dbm = 42.0, Oip2Dbm = 60.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.45, VswrOut = 1.45, GainTolDb = 0.5, NfTolDb = 0.3, Oip3TolDb = 1.5, DcVoltageV = 5.0, DcCurrentMa = 105.0, UnitCost = 145 }
             },
             States = new List<OperatingState>
             {
@@ -117,13 +117,13 @@ public static class Presets
             }),
             Stages = new List<Stage>
             {
-                new() { Id = "m1", Group = "输入切换", Name = "输入 SPDT 开关", PartNumber = "ADRF5020", Kind = StageKind.Switch, GainDb = -1.6, NfDb = 1.6, Oip3Dbm = 50.0, Oip2Dbm = 74.0, Op1dbDbm = 27.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m2", Group = "前置放大", Name = "低噪放 LNA", PartNumber = "TGA2525", Vendor = "Qorvo", Kind = StageKind.Amplifier, GainDb = 21.0, NfDb = 1.8, Oip3Dbm = 29.0, Oip2Dbm = 48.0, Op1dbDbm = 17.0, MaxPinDbm = 12.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m3", Group = "幅频校正", Name = "斜率均衡器", PartNumber = "AEQ-2-18", Kind = StageKind.Equalizer, GainDb = -3.0, NfDb = 3.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m4", Group = "幅频校正", Name = "6位步进衰减", PartNumber = "HMC1119", Kind = StageKind.Attenuator, GainDb = -6.0, NfDb = 6.0, Oip3Dbm = 45.0, Oip2Dbm = 72.0, Op1dbDbm = 24.0, MaxPinDbm = 31.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m5", Group = "开关矩阵", Name = "1分4 功分网络", PartNumber = "EP4KA+", Kind = StageKind.Splitter, GainDb = -7.2, NfDb = 7.2, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m6", Group = "开关矩阵", Name = "矩阵选通开关", PartNumber = "ADRF5044", Kind = StageKind.Switch, GainDb = -2.4, NfDb = 2.4, Oip3Dbm = 48.0, Oip2Dbm = 74.0, Op1dbDbm = 26.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
-                new() { Id = "m7", Group = "输出驱动", Name = "宽带驱动放大", PartNumber = "HMC462", Kind = StageKind.Amplifier, GainDb = 15.0, NfDb = 2.8, Oip3Dbm = 32.0, Oip2Dbm = 50.0, Op1dbDbm = 19.0, MaxPinDbm = 15.0, VswrIn = 1.45, VswrOut = 1.45 }
+                new() { Id = "m1", Group = Pick("输入切换", "Input Switch"), Name = Pick("输入 SPDT 开关", "Input SPDT Switch"), PartNumber = "ADRF5020", Kind = StageKind.Switch, GainDb = -1.6, NfDb = 1.6, Oip3Dbm = 50.0, Oip2Dbm = 74.0, Op1dbDbm = 27.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m2", Group = Pick("前置放大", "Pre-Amp"), Name = Pick("低噪放 LNA", "Low-Noise Amp"), PartNumber = "TGA2525", Vendor = "Qorvo", Kind = StageKind.Amplifier, GainDb = 21.0, NfDb = 1.8, Oip3Dbm = 29.0, Oip2Dbm = 48.0, Op1dbDbm = 17.0, MaxPinDbm = 12.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m3", Group = Pick("幅频校正", "Gain Equalization"), Name = Pick("斜率均衡器", "Slope Equalizer"), PartNumber = "AEQ-2-18", Kind = StageKind.Equalizer, GainDb = -3.0, NfDb = 3.0, MaxPinDbm = 27.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m4", Group = Pick("幅频校正", "Gain Equalization"), Name = Pick("6位步进衰减", "6-Bit Step Attenuator"), PartNumber = "HMC1119", Kind = StageKind.Attenuator, GainDb = -6.0, NfDb = 6.0, Oip3Dbm = 45.0, Oip2Dbm = 72.0, Op1dbDbm = 24.0, MaxPinDbm = 31.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m5", Group = Pick("开关矩阵", "Switch Matrix"), Name = Pick("1分4 功分网络", "4-Way Power Splitter"), PartNumber = "EP4KA+", Kind = StageKind.Splitter, GainDb = -7.2, NfDb = 7.2, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m6", Group = Pick("开关矩阵", "Switch Matrix"), Name = Pick("矩阵选通开关", "Matrix Selector Switch"), PartNumber = "ADRF5044", Kind = StageKind.Switch, GainDb = -2.4, NfDb = 2.4, Oip3Dbm = 48.0, Oip2Dbm = 74.0, Op1dbDbm = 26.0, MaxPinDbm = 30.0, VswrIn = 1.45, VswrOut = 1.45 },
+                new() { Id = "m7", Group = Pick("输出驱动", "Output Driver"), Name = Pick("宽带驱动放大", "Wideband Driver Amp"), PartNumber = "HMC462", Kind = StageKind.Amplifier, GainDb = 15.0, NfDb = 2.8, Oip3Dbm = 32.0, Oip2Dbm = 50.0, Op1dbDbm = 19.0, MaxPinDbm = 15.0, VswrIn = 1.45, VswrOut = 1.45 }
             },
             States = new List<OperatingState>
             {
@@ -262,6 +262,9 @@ public static class Presets
                 Name = Pick("2-18 GHz 宽带发射链路 (TX)", "2–18 GHz Wideband Transmit Chain (TX)"),
                 Direction = ChainDirection.Transmit,
                 InputPowerDbm = -10.0,
+                MinInputPowerDbm = -25.0,
+                TypicalInputPowerDbm = -10.0,
+                MaxInputPowerDbm = -4.0,
                 CenterFreqMhz = 1200.0,
                 TemperatureK = CascadeEngine.DefaultAmbientTempK,
                 RequiredSnrDb = 15.0,
@@ -274,20 +277,20 @@ public static class Presets
             }),
             Stages = new List<Stage>
             {
-                new() { Id = "tx1", Group = "中频激励", Name = "中频低通滤波", PartNumber = "LPF-1600M", Vendor = "Mini-Circuits", Kind = StageKind.Filter, FilterType = FilterType.LowPass, GainDb = -1.5, NfDb = 1.5, MaxPinDbm = 27.0, VswrIn = 1.35, VswrOut = 1.35, FilterPassbandStopMhz = 1600.0, FilterRejectionDb = 50.0, UnitCost = 110 },
-                new() { Id = "tx2", Group = "中频激励", Name = "中频驱动放大", PartNumber = "ADL5536", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 18.0, NfDb = 2.6, Oip3Dbm = 42.0, Oip2Dbm = 60.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.4, VswrOut = 1.4, DcVoltageV = 5.0, DcCurrentMa = 105.0, UnitCost = 145 },
-                new() { Id = "tx3", Group = "功率控制", Name = "发射数控衰减", PartNumber = "HMC1119", Vendor = "ADI", Kind = StageKind.Attenuator, AttenuatorType = AttenuatorType.Dsa, AttenStepDb = 0.5, GainDb = -6.0, NfDb = 6.0, Oip3Dbm = 45.0, Op1dbDbm = 24.0, MaxPinDbm = 31.0, VswrIn = 1.45, VswrOut = 1.45, DcVoltageV = 3.3, DcCurrentMa = 5.0, UnitCost = 210 },
+                new() { Id = "tx1", Group = Pick("中频激励", "IF Drive"), Name = Pick("中频低通滤波", "IF Lowpass Filter"), PartNumber = "LPF-1600M", Vendor = "Mini-Circuits", Kind = StageKind.Filter, FilterType = FilterType.LowPass, GainDb = -1.5, NfDb = 1.5, MaxPinDbm = 27.0, VswrIn = 1.35, VswrOut = 1.35, FilterPassbandStopMhz = 1600.0, FilterRejectionDb = 50.0, UnitCost = 110 },
+                new() { Id = "tx2", Group = Pick("中频激励", "IF Drive"), Name = Pick("中频驱动放大", "IF Driver Amp"), PartNumber = "ADL5536", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 18.0, NfDb = 2.6, Oip3Dbm = 42.0, Oip2Dbm = 60.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.4, VswrOut = 1.4, DcVoltageV = 5.0, DcCurrentMa = 105.0, UnitCost = 145 },
+                new() { Id = "tx3", Group = Pick("功率控制", "Power Control"), Name = Pick("发射数控衰减", "TX Digital Attenuator"), PartNumber = "HMC1119", Vendor = "ADI", Kind = StageKind.Attenuator, AttenuatorType = AttenuatorType.Dsa, AttenStepDb = 0.5, GainDb = -6.0, NfDb = 6.0, Oip3Dbm = 45.0, Op1dbDbm = 24.0, MaxPinDbm = 31.0, VswrIn = 1.45, VswrOut = 1.45, DcVoltageV = 3.3, DcCurrentMa = 5.0, UnitCost = 210 },
                 new()
                 {
-                    Id = "tx4", Group = "上变频段", Name = "宽带上变频器", PartNumber = "MM1-0220HSM", Vendor = "Marki", Kind = StageKind.Mixer,
+                    Id = "tx4", Group = Pick("上变频段", "Up-Conversion"), Name = Pick("宽带上变频器", "Wideband Upconverter"), PartNumber = "MM1-0220HSM", Vendor = "Marki", Kind = StageKind.Mixer,
                     GainDb = -8.5, NfDb = 9.0, Oip3Dbm = 16.0, Oip2Dbm = 42.0, Op1dbDbm = 7.0, MaxPinDbm = 20.0,
                     VswrIn = 1.8, VswrOut = 1.8, UnitCost = 580,
                     Mixer = new MixerSpec { LoFreqMhz = 8800.0, Mode = MixerMode.UpConvert, NfMode = MixerNfMode.Ssb, AutoTrackLo = false, TargetIfMhz = 10000.0 }
                 },
-                new() { Id = "tx5", Group = "射频滤波", Name = "发射开关滤波组", PartNumber = "SFB-4CH-18G", Vendor = "Custom", Kind = StageKind.SwitchFilterBank, GainDb = -4.5, NfDb = 4.5, Oip3Dbm = 45.0, Op1dbDbm = 28.0, MaxPinDbm = 34.0, VswrIn = 1.6, VswrOut = 1.6, DcVoltageV = 5.0, DcCurrentMa = 20.0, UnitCost = 650, FilterBank = FilterBankSpec.DefaultBroadband4Band() },
-                new() { Id = "tx6", Group = "末级功放", Name = "宽带驱动放大", PartNumber = "HMC462", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 16.0, NfDb = 3.0, Oip3Dbm = 32.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.5, VswrOut = 1.5, DcVoltageV = 5.0, DcCurrentMa = 140.0, UnitCost = 360 },
-                new() { Id = "tx7", Group = "末级功放", Name = "GaN 宽带功放", PartNumber = "QPA2966", Vendor = "Qorvo", Kind = StageKind.Amplifier, GainDb = 24.0, NfDb = 5.5, Oip3Dbm = 42.0, Op1dbDbm = 34.0, MaxPinDbm = 20.0, VswrIn = 1.6, VswrOut = 1.6, DcVoltageV = 28.0, DcCurrentMa = 320.0, UnitCost = 1850 },
-                new() { Id = "tx8", Group = "输出检测", Name = "定向检波耦合器", PartNumber = "CPL-20dB", Vendor = "Custom", Kind = StageKind.Coupler, GainDb = -0.8, NfDb = 0.8, CouplerCouplingDb = 20.0, MaxPinDbm = 43.0, VswrIn = 1.3, VswrOut = 1.3, UnitCost = 220 }
+                new() { Id = "tx5", Group = Pick("射频滤波", "RF Filtering"), Name = Pick("发射开关滤波组", "TX Switch Filter Bank"), PartNumber = "SFB-4CH-18G", Vendor = "Custom", Kind = StageKind.SwitchFilterBank, GainDb = -4.5, NfDb = 4.5, Oip3Dbm = 45.0, Op1dbDbm = 28.0, MaxPinDbm = 34.0, VswrIn = 1.6, VswrOut = 1.6, DcVoltageV = 5.0, DcCurrentMa = 20.0, UnitCost = 650, FilterBank = FilterBankSpec.DefaultBroadband4Band() },
+                new() { Id = "tx6", Group = Pick("末级功放", "Power Amp"), Name = Pick("宽带驱动放大", "Wideband Driver Amp"), PartNumber = "HMC462", Vendor = "ADI", Kind = StageKind.Amplifier, GainDb = 16.0, NfDb = 3.0, Oip3Dbm = 32.0, Op1dbDbm = 20.0, MaxPinDbm = 15.0, VswrIn = 1.5, VswrOut = 1.5, DcVoltageV = 5.0, DcCurrentMa = 140.0, UnitCost = 360 },
+                new() { Id = "tx7", Group = Pick("末级功放", "Power Amp"), Name = Pick("GaN 宽带功放", "Wideband GaN PA"), PartNumber = "QPA2966", Vendor = "Qorvo", Kind = StageKind.Amplifier, GainDb = 24.0, NfDb = 5.5, Oip3Dbm = 42.0, Op1dbDbm = 34.0, MaxPinDbm = 20.0, VswrIn = 1.6, VswrOut = 1.6, DcVoltageV = 28.0, DcCurrentMa = 320.0, UnitCost = 1850 },
+                new() { Id = "tx8", Group = Pick("输出检测", "Output Detect"), Name = Pick("定向检波耦合器", "Directional Coupler"), PartNumber = "CPL-20dB", Vendor = "Custom", Kind = StageKind.Coupler, GainDb = -0.8, NfDb = 0.8, CouplerCouplingDb = 20.0, MaxPinDbm = 43.0, VswrIn = 1.3, VswrOut = 1.3, UnitCost = 220 }
             },
             States = new List<OperatingState>
             {
@@ -332,6 +335,9 @@ public static class Presets
                 Name = Pick("2-18 GHz 二次上变频宽带发射机 (12级)", "2–18 GHz Dual-Upconversion Wideband Transmitter (12 Stages)"),
                 Direction = ChainDirection.Transmit,
                 InputPowerDbm = -14.0,
+                MinInputPowerDbm = -25.0,
+                TypicalInputPowerDbm = -14.0,
+                MaxInputPowerDbm = -4.0,
                 CenterFreqMhz = 400.0,
                 TemperatureK = CascadeEngine.DefaultAmbientTempK,
                 RequiredSnrDb = 15.0,

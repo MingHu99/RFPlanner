@@ -23,6 +23,7 @@ public static partial class Loc
         RegisterFreqCascadeCatalog();
         RegisterAnalysisCatalog();
         RegisterEditorsCatalog();
+        RegisterRfToolsCatalog();
     }
 
     internal static void Register(string key, string zh, string en)

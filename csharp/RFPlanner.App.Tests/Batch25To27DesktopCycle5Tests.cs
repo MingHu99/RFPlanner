@@ -402,8 +402,8 @@ internal static class Batch25To27DesktopCycle5Tests
             }
             finally { fltLibDlg.Close(); }
 
-            // 3. LibraryToolsView RF Calculators fixes
-            var toolsView = new LibraryToolsView(app);
+            // 3. RfToolsView RF Calculators fixes
+            var toolsView = new RfToolsView(app);
             // 3a. CalcMlBox = 50 dB must be rejected as Invalid (not silently saturated)
             toolsView.CalcMlBox.Text = "50";
             assert(toolsView.CalcMlBox.Tag?.ToString() == "Invalid",
@@ -426,7 +426,7 @@ internal static class Batch25To27DesktopCycle5Tests
             toolsView.CalcDbmBox.Text = "30";
             toolsView.CalcWattBox.Text = "-1";
             assert(toolsView.CalcWattBox.Tag?.ToString() == "Invalid", "Negative watts must be Invalid");
-            var setZ = typeof(LibraryToolsView).GetMethod("SetPowerImpedance", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var setZ = typeof(RfToolsView).GetMethod("SetPowerImpedance", BindingFlags.Instance | BindingFlags.NonPublic)!;
             setZ.Invoke(toolsView, [75.0]);
             assert(toolsView.CalcWattBox.Tag == null,
                 $"SetPowerImpedance with valid CalcDbmBox must clear stale Invalid tag on CalcWattBox, got '{toolsView.CalcWattBox.Tag}'");

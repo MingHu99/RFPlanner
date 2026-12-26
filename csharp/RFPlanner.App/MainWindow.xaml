@@ -106,6 +106,14 @@
                             </StackPanel>
                         </DockPanel>
                     </Button>
+                    <Button x:Name="NavToolsBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="RfTools" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.RfToolsTip}">
+                        <DockPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Ruler" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
+                                <TextBlock x:Name="LblTools" Text="{loc:Tr Nav.RfTools}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
                 </StackPanel>
 
                 <!-- Collapsed Mini Conditions Strip (Visible only when Sidebar is collapsed to 58px) -->
@@ -260,7 +268,7 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock x:Name="HeaderProjectTitle" Grid.Column="0" Text="2-18 GHz 双变频宽带接收机" FontSize="14" FontWeight="Bold"
+                        <TextBlock x:Name="HeaderProjectTitle" Grid.Column="0" Text="" FontSize="14" FontWeight="Bold"
                                    Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock x:Name="DirtyBadge" Grid.Column="1" Text=" *" FontSize="14" FontWeight="Bold"
@@ -275,6 +283,15 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 0. Background Update Available Pill (Collapsed unless remote release > current version) -->
+                        <Button x:Name="UpdateBadgeBtn" Style="{StaticResource ActivePillButton}" Click="UpdateBadge_Click"
+                                Margin="0,0,6,0" Visibility="Collapsed" ToolTip="{loc:Tr Top.UpdateBadgeTip}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="Download" Size="12" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
+                                <TextBlock x:Name="UpdateBadgeText" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
                         <!-- 1. Unified File Menu (New / 3 Core Templates / Open / Save / Appearance Theme) -->
                         <Button x:Name="FileMenuBtn" Style="{StaticResource MiniPillButton}" Click="FileMenu_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Top.FileBtnTip}">
                             <Button.ContextMenu>
@@ -299,6 +316,9 @@
                                         <MenuItem x:Name="MiLangZhHans" Header="{loc:Tr Menu.Language.ZhHans}" IsCheckable="True" Click="LangZhHans_Click" />
                                         <MenuItem x:Name="MiLangEn" Header="{loc:Tr Menu.Language.En}" IsCheckable="True" Click="LangEn_Click" />
                                     </MenuItem>
+                                    <Separator />
+                                    <MenuItem Header="{loc:Tr Menu.File.CheckUpdate}" Click="CheckUpdate_Click" />
+                                    <MenuItem x:Name="MiAutoCheckUpdates" Header="{loc:Tr Menu.File.AutoCheckUpdates}" IsCheckable="True" Click="AutoCheckUpdates_Click" />
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -351,7 +371,6 @@
                                     <MenuItem Header="{loc:Tr Menu.Export.Word}" Click="ExportWord_Click" />
                                     <MenuItem Header="{loc:Tr Menu.Export.Html}" Click="ExportReport_Click" />
                                     <Separator />
-                                    <MenuItem Header="{loc:Tr Menu.Export.CopyWord}" Click="CopyTableToWord_Click" />
                                     <MenuItem Header="{loc:Tr Menu.Export.Excel}" Click="ExportExcel_Click" />
                                     <MenuItem Header="{loc:Tr Menu.Export.Csv}" Click="ExportCsv_Click" />
                                 </ContextMenu>

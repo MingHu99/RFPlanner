@@ -39,13 +39,13 @@ public partial class LibraryToolsView
         }
         if (ExportMenuBtn.ContextMenu?.IsOpen == true) { ExportMenuBtn.ContextMenu.IsOpen = false; return true; }
         if (MoreEntryBtn.ContextMenu?.IsOpen == true) { MoreEntryBtn.ContextMenu.IsOpen = false; return true; }
-        if (!_showTools && _drawerOpen && DetailDrawerBorder.Visibility == Visibility.Visible)
+        if (_drawerOpen && DetailDrawerBorder.Visibility == Visibility.Visible)
         {
             _drawerOpen = false;
             UpdateSelectedBarAndDrawer();
             return true;
         }
-        if (!_showTools && !string.IsNullOrEmpty(LibSearchBox.Text))
+        if (!string.IsNullOrEmpty(LibSearchBox.Text))
         {
             LibSearchBox.Text = "";
             return true;
@@ -78,11 +78,6 @@ public partial class LibraryToolsView
 
     private void UpdateResponsiveLayout()
     {
-        if (CalcCardsGrid != null && ActualWidth > 200)
-        {
-            int cols = ActualWidth >= 1000.0 ? 3 : 2;
-            if (CalcCardsGrid.Columns != cols) CalcCardsGrid.Columns = cols;
-        }
         bool drawerVisible = _drawerOpen && GetSelectedEntry() != null;
         if (LibVendorCol != null && LibVendorGapCol != null && LibVendorSidebar != null)
         {
@@ -251,7 +246,7 @@ public partial class LibraryToolsView
             (Pick("最大耐受 Pin", "Max Pin"), st.MaxPinDbm.HasValue ? $"{st.MaxPinDbm.Value:0.#} dBm" : "—"),
             (Pick("供电功耗 DC", "DC Power"), dcText),
             (Pick("工艺容差 (±G / ±NF)", "Tol (±G / ±NF)"), $"{st.GainTolDb:0.##} / {st.NfTolDb:0.##} dB"),
-            (Pick("来源包", "Pack"), string.IsNullOrWhiteSpace(entry.PackName) ? Pick("自定义", "Custom") : entry.PackName)
+            (Pick("来源包", "Pack"), string.IsNullOrWhiteSpace(entry.PackName) ? Pick("自定义", "Custom") : PresetTextLocalizer.Localize(entry.PackName))
         ];
 
         for (int r = 0; r < kvRows.Length; r++)
@@ -299,7 +294,7 @@ public partial class LibraryToolsView
         // S2P list
         PopulateAssetList(DrawerS2pList, entry, LibraryAssetKind.S2p, Pick("未绑定实测 .s2p", "No measured .s2p linked"));
         // Matching notes & files (preserve unsaved draft when refreshing the same entry)
-        string savedNotes = entry.MatchingNotes ?? "";
+        string savedNotes = PresetTextLocalizer.Localize(entry.MatchingNotes ?? "");
         if (_drawerLoadedEntryId != entry.Id)
         {
             _drawerLoadedEntryId = entry.Id;

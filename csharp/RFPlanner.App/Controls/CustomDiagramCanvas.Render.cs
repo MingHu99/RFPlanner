@@ -88,9 +88,9 @@ public sealed partial class CustomDiagramCanvas
     public static void CopyToClipboard(CustomDiagramDocument doc, double scale = 2.0) =>
         Clipboard.SetImage(RenderToBitmap(doc, scale));
 
-    private static FormattedText MakeText(string s, double size, Brush brush, double dpi, Typeface? tf = null, double maxW = 0)
+    private static FormattedText MakeText(string? s, double size, Brush brush, double dpi, Typeface? tf = null, double maxW = 0)
     {
-        var ft = new FormattedText(s, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, tf ?? YaHei, Math.Ceiling(size - 1e-6), brush, null, TextFormattingMode.Display, dpi);
+        var ft = new FormattedText(s ?? "", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, tf ?? YaHei, Math.Ceiling(size - 1e-6), brush, null, TextFormattingMode.Display, dpi);
         if (maxW > 0)
         {
             ft.MaxTextWidth = maxW;
@@ -100,7 +100,7 @@ public sealed partial class CustomDiagramCanvas
         return ft;
     }
 
-    private static void DrawCentered(DrawingContext dc, string s, double cx, double y, double size, Brush brush, double dpi, Typeface? tf = null, double maxW = 0)
+    private static void DrawCentered(DrawingContext dc, string? s, double cx, double y, double size, Brush brush, double dpi, Typeface? tf = null, double maxW = 0)
     {
         var ft = MakeText(s, size, brush, dpi, tf, maxW);
         dc.DrawText(ft, new Point(cx - ft.Width * 0.5, y - ft.Baseline));
@@ -311,7 +311,10 @@ public sealed partial class CustomDiagramCanvas
 
         if (n.Symbol == DiagramSymbolKind.RfPort)
         {
-            bool isOut = n.Title.Contains("OUT", StringComparison.OrdinalIgnoreCase);
+            string portTitle = n.Title ?? "";
+            bool isOut = string.Equals(n.StageId, "__OUT__", StringComparison.Ordinal)
+                || portTitle.Contains("OUT", StringComparison.OrdinalIgnoreCase)
+                || portTitle.Contains("输出", StringComparison.Ordinal);
             Brush fill = isOut ? (dark ? DarkPortOutBg : PortOutBg) : (dark ? DarkPortInBg : PortInBg);
             Pen pen = selected ? NodeSelectPen : hovered ? NodeHoverPen : (isOut ? PortOutPen : PortInPen);
             Brush fg = isOut ? (dark ? DarkPortOutFg : PortOutFg) : (dark ? DarkPortInFg : PortInFg);

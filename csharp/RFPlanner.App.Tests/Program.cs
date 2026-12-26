@@ -31,6 +31,7 @@ if (args.Length >= 2 && string.Equals(args[0], "--capture-screenshots", StringCo
 // Pin deterministic ZhHans baseline for legacy Chinese desktop regression tests on non-Chinese CI runners (e.g. GitHub Actions en-US).
 // LocalizationDesktopTests explicitly exercises System culture auto-resolution (en-US / zh-CN) and full English mode.
 RFPlanner.Core.Localization.AppLanguage.SetPreference(RFPlanner.Core.Localization.AppLanguagePreference.ZhHans, notify: false);
+MainWindow.DisableStartupUpdateCheckForTests = true;
 
 int failures = 0;
 
@@ -1057,6 +1058,7 @@ void CheckViews()
     RFPlanner.App.Tests.Batch45FinalSweepDesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.Batch47To49UiAuditDesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.UnifiedFreqWorkbenchDesktopTests.RunAll(Check, Assert, FindTextBlocks);
+    RFPlanner.App.Tests.V110DesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.LocalizationDesktopTests.RunAll(Check, Assert);
 
     application.Shutdown();

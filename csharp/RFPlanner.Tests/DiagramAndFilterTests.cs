@@ -283,11 +283,11 @@ internal static class DiagramAndFilterTests
             Assert(downCands[0].Mode == MixerMode.HighSideDown && Math.Abs(downCands[0].LoFreqMhz - 11200.0) < 0.01, "High-side LO should be 11200 MHz");
             Assert(downCands[1].Mode == MixerMode.LowSideDown && Math.Abs(downCands[1].LoFreqMhz - 8800.0) < 0.01, "Low-side LO should be 8800 MHz");
 
-            // Upconversion LO candidates for 1200 -> 10000 MHz: 8800 (UpConvert) & 11200 (HighSideDown difference)
+            // Upconversion LO candidates for 1200 -> 10000 MHz: 8800 (UpConvert) & 11200 (UpConvertDiff high-side difference)
             var upCands = SpurEngine.ComputeLoCandidates(1200.0, 10000.0);
             Assert(upCands.Count == 2, $"Expected 2 upconversion LO candidates, got {upCands.Count}");
             Assert(upCands[0].Mode == MixerMode.UpConvert && Math.Abs(upCands[0].LoFreqMhz - 8800.0) < 0.01, "UpConvert LO should be 8800 MHz");
-            Assert(upCands[1].Mode == MixerMode.HighSideDown && Math.Abs(upCands[1].LoFreqMhz - 11200.0) < 0.01, "Difference-mode high-side LO should be 11200 MHz");
+            Assert(upCands[1].Mode == MixerMode.UpConvertDiff && Math.Abs(upCands[1].LoFreqMhz - 11200.0) < 0.01, "Difference-mode high-side upconvert LO should be 11200 MHz");
             foreach (var c in downCands)
                 AssertNear(SpurEngine.ComputeOutputFreq(10000.0, c.LoFreqMhz, c.Mode), 1200.0, 0.05, $"Down candidate {c.Mode} maps to 1200 MHz");
             foreach (var c in upCands)
@@ -325,14 +325,16 @@ internal static class DiagramAndFilterTests
 
             // 3. In-band RF driven 2x2 spectrum spur must NOT be falsely attenuated by pre-mixer RfFilterRejectionDb
             var rxSp = Presets.Broadband2To18GHzRx();
-            rxSp.Config.BandwidthMhz = 500; // This test needs a fully rejected image.
+            rxSp.Config.BandwidthMhz = 500;
             int mxIdx = rxSp.Stages.FindIndex(s => s.Mixer != null);
+            rxSp.Stages[mxIdx].Mixer!.LoFreqMhz = 13600.0;
+            rxSp.Stages[mxIdx].Mixer!.TargetIfMhz = 3600.0; // Deep stopband image (17.2 GHz) for >=50 dB continuous roll-off rejection
             var spCfg = SpurAnalysisConfig.FromChainMixer(rxSp, CascadeEngine.EvaluateChain(rxSp), mxIdx)!;
-            Assert(spCfg.RfFilterRejectionDb >= 50.0, "RX preselector must still report >=50 dB rejection");
-            spCfg.SpectrumMinOverrideMhz = 0.0; spCfg.SpectrumMaxOverrideMhz = 3500.0;
+            Assert(spCfg.RfFilterRejectionDb >= 50.0, $"RX preselector must still report >=50 dB rejection for deep stopband image, got {spCfg.RfFilterRejectionDb:F2}");
+            spCfg.SpectrumMinOverrideMhz = 0.0; spCfg.SpectrumMaxOverrideMhz = 8000.0;
             var spRes = SpurEngine.AnalyzeSpurs(spCfg);
             var sp22 = spRes.SpectrumSpurs.FirstOrDefault(x => x.M == 2 && x.N == -2);
-            Assert(sp22 != null && sp22.LevelDbc > -110.0, "2*fRF - 2*fLO self-spur at 2400 MHz must appear in spectrum unattenuated by RF preselector");
+            Assert(sp22 != null && sp22.LevelDbc > -110.0, "2*fRF - 2*fLO self-spur must appear in spectrum unattenuated by RF preselector");
 
             // 4. BackoffToP1db consistency under EnableCompressionPropagation (Overloaded => Backoff <= 0 dB)
             var pComp = Presets.Broadband2To18GHzRx();

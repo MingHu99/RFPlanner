@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
+using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Storage;
 
@@ -299,13 +301,16 @@ public sealed partial class ComponentLibrary
         if (!string.IsNullOrWhiteSpace(q.SearchText))
         {
             string s = q.SearchText.Trim();
+            var (matchKinds, _) = PresetTextLocalizer.ExpandLibrarySearch(s);
             scoped = scoped.Where(e =>
                 (e.Stage.PartNumber?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (e.Stage.Name?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
+                || PresetTextLocalizer.Localize(e.Stage.Name).Contains(s, StringComparison.OrdinalIgnoreCase)
                 || (e.Vendor?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (e.FreqRange?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (e.Notes?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (e.MatchingNotes?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false));
+                || (e.MatchingNotes?.Contains(s, StringComparison.OrdinalIgnoreCase) ?? false)
+                || matchKinds.Contains(e.Stage.Kind));
         }
         switch (q.FreqFilter)
         {
@@ -313,7 +318,7 @@ public sealed partial class ComponentLibrary
                 scoped = scoped.Where(e => e.FreqMaxMhz.HasValue && e.FreqMaxMhz.Value <= 3500.0);
                 break;
             case LibraryFreqFilter.Broadband2To18:
-                scoped = scoped.Where(e => e.FreqMinMhz.HasValue && e.FreqMinMhz.Value <= 6000.0 && (!e.FreqMaxMhz.HasValue || e.FreqMaxMhz.Value >= 12000.0));
+                scoped = scoped.Where(e => e.FreqMinMhz.HasValue && e.FreqMinMhz.Value <= 3000.0 && (!e.FreqMaxMhz.HasValue || e.FreqMaxMhz.Value >= 16000.0));
                 break;
             case LibraryFreqFilter.MicrowaveHigh:
                 scoped = scoped.Where(e => (e.FreqMaxMhz.HasValue && e.FreqMaxMhz.Value >= 6000.0)
@@ -410,7 +415,7 @@ public sealed partial class ComponentLibrary
     public void AddStageAsEntry(Stage stage, string vendor = "Custom", string freqRange = "2–18 GHz")
     {
         if (stage == null || !Enum.IsDefined(stage.Kind))
-            throw new InvalidOperationException("该器件类型不支持保存到射频器件库");
+            throw new InvalidOperationException(Pick("该器件类型不支持保存到射频器件库", "This stage kind cannot be saved to the RF component library"));
         var cloned = stage.Clone();
         string id = $"lib-custom-{Guid.NewGuid().ToString("N")[..6]}";
         cloned.Id = id;
@@ -464,7 +469,7 @@ public sealed partial class ComponentLibrary
 
     public LibraryAsset AttachAssetFile(string componentId, LibraryAssetKind kind, string sourceFilePath, string? label = null, bool makeDefault = true)
     {
-        if (_db == null) throw new InvalidOperationException("当前内存模式器件库不支持文件归档");
+        if (_db == null) throw new InvalidOperationException(Pick("当前内存模式器件库不支持文件归档", "In-memory library mode does not support file attachments"));
         var asset = _db.AttachAssetFile(componentId, kind, sourceFilePath, label, makeDefault);
         _hasUnpersistedOverlay = false;
         Revision++;
@@ -514,7 +519,7 @@ public sealed partial class ComponentLibrary
         string ext = Path.GetExtension(path).ToLowerInvariant();
         if (ext == ".rflib" || ext == ".zip")
         {
-            if (_db == null) throw new InvalidOperationException(".rflib 器件包仅支持在 SQLite 器件库模式下导入");
+            if (_db == null) throw new InvalidOperationException(Pick(".rflib 器件包仅支持在 SQLite 器件库模式下导入", ".rflib packages can only be imported in SQLite library mode"));
             var res = _db.ImportRflibPackage(path);
             if (res.Added > 0 || res.Updated > 0)
             {
@@ -624,7 +629,7 @@ public sealed partial class ComponentLibrary
 
     public void ExportRflib(string packagePath, IEnumerable<LibraryEntry>? subset = null)
     {
-        if (_db == null) throw new InvalidOperationException("当前模式不支持导出 .rflib 器件包");
+        if (_db == null) throw new InvalidOperationException(Pick("当前模式不支持导出 .rflib 器件包", ".rflib export is not supported in in-memory library mode"));
         _db.ExportRflibPackage(packagePath, subset ?? Entries);
     }
 
@@ -677,11 +682,11 @@ public sealed partial class ComponentLibrary
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var sb = new StringBuilder();
         sb.AppendLine("Vendor,PartNumber,Name,Kind,FreqRange,GainDb,NfDb,Oip3Dbm,Oip2Dbm,Op1dbDbm,VswrIn,VswrOut,Notes,MatchingNotes,MaxPinDbm,DcVoltageV,DcCurrentMa,UnitCost");
-        sb.AppendLine("# Kind 支持英文或中文：Amplifier(放大器) / Filter(滤波器) / SwitchFilterBank(开关滤波组) / Mixer(混频器) / Attenuator(衰减器) / Equalizer(均衡器) / Switch(射频开关) / Splitter(功分器) / Coupler(耦合器) / Limiter(限幅器) / Cable(电缆)");
-        sb.AppendLine("# 提示：无源器件 GainDb 填负值（如 -2.0），NF 会自动等于插损；空列可留空；以 # 开头的行导入时自动忽略");
-        sb.AppendLine("# 示例行（删除行首 # 即可导入）：");
-        sb.AppendLine("# 镓矽微晟,GS-LNA-EXAMPLE,宽带低噪放示例,Amplifier,2-18 GHz,20.0,1.8,28.0,,16.0,1.5,1.5,请替换为微信小程序实测/手册参数,50 Ω 隔直电容,12.0,5.0,80,");
-        sb.AppendLine("# 中科海高,HG-DSA-EXAMPLE,宽带数控衰减示例,Attenuator,DC-18 GHz,-3.5,3.5,45.0,,24.0,1.4,1.4,请替换为微信小程序实测/手册参数,,24.0,3.3,5,");
+        sb.AppendLine(Pick("# Kind 支持英文或中文：Amplifier(放大器) / Filter(滤波器) / SwitchFilterBank(开关滤波组) / Mixer(混频器) / Attenuator(衰减器) / Equalizer(均衡器) / Switch(射频开关) / Splitter(功分器) / Coupler(耦合器) / Limiter(限幅器) / Cable(电缆)", "# Supported Kind values: Amplifier / Filter / SwitchFilterBank / Mixer / Attenuator / Equalizer / Switch / Splitter / Coupler / Limiter / Cable"));
+        sb.AppendLine(Pick("# 提示：无源器件 GainDb 填负值（如 -2.0），NF 会自动等于插损；空列可留空；以 # 开头的行导入时自动忽略", "# Tip: Enter negative GainDb for passive parts (e.g. -2.0; NF defaults to loss). Empty columns are optional. Lines starting with # are ignored."));
+        sb.AppendLine(Pick("# 示例行（删除行首 # 即可导入）：", "# Sample rows (remove leading # to import):"));
+        sb.AppendLine(Pick("# ADI,HMC902-EXAMPLE,宽带低噪放示例,Amplifier,2-18 GHz,20.0,1.8,28.0,,16.0,1.5,1.5,请替换为实测或手册参数,50 Ω 隔直电容,12.0,5.0,80,", "# ADI,HMC902-EXAMPLE,Wideband LNA Sample,Amplifier,2-18 GHz,20.0,1.8,28.0,,16.0,1.5,1.5,Replace with datasheet or measured values,50 Ohm DC block,12.0,5.0,80,"));
+        sb.AppendLine(Pick("# ADI,HMC1119-EXAMPLE,宽带数控衰减示例,Attenuator,DC-18 GHz,-3.5,3.5,45.0,,24.0,1.4,1.4,请替换为实测或手册参数,,24.0,3.3,5,", "# ADI,HMC1119-EXAMPLE,Wideband DSA Sample,Attenuator,DC-18 GHz,-3.5,3.5,45.0,,24.0,1.4,1.4,Replace with datasheet or measured values,,24.0,3.3,5,"));
         WriteAtomicUtf8(path, sb.ToString(), bom: true);
     }
 
@@ -865,7 +870,7 @@ public sealed partial class ComponentLibrary
         }
         if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out val) && double.IsFinite(val))
             return true;
-        throw new InvalidDataException($"CSV 第 {rowNum} 行「{colName}」数值格式无效：{raw}");
+        throw new InvalidDataException(Pick($"CSV 第 {rowNum} 行「{colName}」数值格式无效：{raw}", $"CSV row {rowNum} column \"{colName}\" has invalid numeric value: {raw}"));
     }
 
     /// <summary>RFC-4180 multi-line aware CSV record parser (preserves quoted newlines inside Notes/MatchingNotes).</summary>
@@ -929,7 +934,7 @@ public sealed partial class ComponentLibrary
         }
 
         if (inQuotes)
-            throw new InvalidDataException("CSV 格式错误：存在未闭合的双引号，已中止导入以避免后续数据错位丢失。");
+            throw new InvalidDataException(Pick("CSV 格式错误：存在未闭合的双引号，已中止导入以避免后续数据错位丢失。", "CSV syntax error: unclosed double quote; import aborted to prevent data corruption."));
 
         if (field.Length > 0 || row.Count > 0)
         {

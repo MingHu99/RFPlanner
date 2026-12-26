@@ -127,11 +127,14 @@ public sealed partial class RfChartCanvas
         Color s22Col = dark ? Color.FromRgb(0x34, 0xD3, 0x99) : Color.FromRgb(0x05, 0x96, 0x69);
         Color vswrCol = dark ? Color.FromRgb(0xFB, 0xBF, 0x24) : Color.FromRgb(0xD9, 0x77, 0x06);
 
-        // Top-right legend first so title truncates cleanly without colliding at narrow widths
+        // Top-right legend first so title truncates cleanly without colliding or overflowing left at narrow widths
+        bool compactLeg = w < 430.0;
         double legX = w - 14;
         void DrawLeg(string text, Color c)
         {
             var ft = MakeText(text, 10.5, InkMutedBrush);
+            double itemW = ft.Width + 28;
+            if (legX - itemW < 88.0) return;
             legX -= ft.Width;
             dc.DrawText(ft, new Point(legX, 10));
             legX -= 16;
@@ -139,8 +142,8 @@ public sealed partial class RfChartCanvas
             legX -= 12;
         }
         DrawLeg("VSWR=2", vswrCol);
-        if (_smithShowS22) DrawLeg(Pick("S22 (输出端口)", "S22 (Output)"), s22Col);
-        if (_smithShowS11) DrawLeg(Pick("S11 (输入端口)", "S11 (Input)"), s11Col);
+        if (_smithShowS22) DrawLeg(compactLeg ? "S22" : Pick("S22 (输出端口)", "S22 (Output)"), s22Col);
+        if (_smithShowS11) DrawLeg(compactLeg ? "S11" : Pick("S11 (输入端口)", "S11 (Input)"), s11Col);
 
         var titleFt = MakeText(_title, 12.5, InkPrimaryBrush, bold: true);
         titleFt.MaxTextWidth = Math.Max(legX - 18.0, 48.0);
@@ -299,12 +302,17 @@ public sealed partial class RfChartCanvas
                 if (bestIdx >= 0 && bestD2 <= 42.0 * 42.0)
                 {
                     var pt = pts[bestIdx];
-                    var anchor = bestIsS22 ? GToPt(pt.S22Re, pt.S22Im) : GToPt(pt.S11Re, pt.S11Im);
+                    double aRe = bestIsS22 ? pt.S22Re : pt.S11Re;
+                    double aIm = bestIsS22 ? pt.S22Im : pt.S11Im;
+                    double aMag = Math.Sqrt(aRe * aRe + aIm * aIm);
+                    if (aMag > 1.0 && double.IsFinite(aMag)) { aRe /= aMag; aIm /= aMag; }
+                    var anchor = GToPt(aRe, aIm);
                     Color hitCol = bestIsS22 ? s22Col : s11Col;
                     dc.DrawEllipse(GetBrush(hitCol), WhiteDotRingPen, anchor, 5.5, 5.5);
 
                     static string FormatZ(double re, double im)
                     {
+                        if (!double.IsFinite(re) || !double.IsFinite(im)) return "—";
                         // Z = 50 * (1 + Gamma) / (1 - Gamma)
                         double dr = 1.0 - re;
                         double di = -im;
@@ -317,21 +325,23 @@ public sealed partial class RfChartCanvas
                         return $"{rOhm:F1} {(xOhm >= 0 ? "+" : "−")} j{Math.Abs(xOhm):F1} Ω";
                     }
 
-                    double mag11 = Math.Sqrt(pt.S11Re * pt.S11Re + pt.S11Im * pt.S11Im);
-                    double ang11 = Math.Atan2(pt.S11Im, pt.S11Re) * 180.0 / Math.PI;
-                    double mag22 = Math.Sqrt(pt.S22Re * pt.S22Re + pt.S22Im * pt.S22Im);
-                    double ang22 = Math.Atan2(pt.S22Im, pt.S22Re) * 180.0 / Math.PI;
+                    bool ok11 = double.IsFinite(pt.S11Re) && double.IsFinite(pt.S11Im);
+                    bool ok22 = double.IsFinite(pt.S22Re) && double.IsFinite(pt.S22Im);
+                    double mag11 = ok11 ? Math.Sqrt(pt.S11Re * pt.S11Re + pt.S11Im * pt.S11Im) : double.NaN;
+                    double ang11 = ok11 ? Math.Atan2(pt.S11Im, pt.S11Re) * 180.0 / Math.PI : double.NaN;
+                    double mag22 = ok22 ? Math.Sqrt(pt.S22Re * pt.S22Re + pt.S22Im * pt.S22Im) : double.NaN;
+                    double ang22 = ok22 ? Math.Atan2(pt.S22Im, pt.S22Re) * 180.0 / Math.PI : double.NaN;
 
                     var lines = new List<(string Text, Color Color)>
                     {
-                        (Pick($"频点 {FormatReadoutFreq(pt.FreqMhz)}  (S21 {pt.S21Db:+0.0;-0.0;0.0} dB)", $"Freq {FormatReadoutFreq(pt.FreqMhz)}  (S21 {pt.S21Db:+0.0;-0.0;0.0} dB)"), InkPrimaryColor)
+                        (Pick($"频点 {FormatReadoutFreq(pt.FreqMhz)}  (S21 {(double.IsFinite(pt.S21Db) ? pt.S21Db.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) : "—")} dB)", $"Freq {FormatReadoutFreq(pt.FreqMhz)}  (S21 {(double.IsFinite(pt.S21Db) ? pt.S21Db.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) : "—")} dB)"), InkPrimaryColor)
                     };
-                    if (_smithShowS11)
+                    if (_smithShowS11 && ok11)
                     {
                         lines.Add(($"S11: {pt.S11Db:F1} dB  |Γ|={mag11:F3} ∠{ang11:F0}°  VSWR {pt.VswrIn:F2}", s11Col));
                         lines.Add(($"Z_in = {FormatZ(pt.S11Re, pt.S11Im)}", s11Col));
                     }
-                    if (_smithShowS22)
+                    if (_smithShowS22 && ok22)
                     {
                         lines.Add(($"S22: {pt.S22Db:F1} dB  |Γ|={mag22:F3} ∠{ang22:F0}°  VSWR {pt.VswrOut:F2}", s22Col));
                         lines.Add(($"Z_out = {FormatZ(pt.S22Re, pt.S22Im)}", s22Col));

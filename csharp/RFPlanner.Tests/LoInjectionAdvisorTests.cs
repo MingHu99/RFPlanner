@@ -173,13 +173,16 @@ internal static class LoInjectionAdvisorTests
 
         TestHarness.RunTest("lo_advisor_handles_upconvert_and_mixer_spur_health_states", () =>
         {
-            // 1. UpConvert stage returns IsUpConvert=true, IsApplicable=false, with post-mixer filter rejection
+            // 1. UpConvert stage now supports full TX High-LO (UpConvertDiff: LO-IF) vs Low-LO (UpConvert: IF+LO) comparison!
             var txProj = Presets.DualConversionTx();
             var txEval = CascadeEngine.EvaluateChain(txProj);
             int txMixIdx = txProj.Stages.FindIndex(s => s.Mixer != null);
             var txCmp = LoInjectionAdvisor.CompareDownConversion(txProj, txEval, txMixIdx, -65.0, 5);
-            TestHarness.Assert(txCmp.IsUpConvert && !txCmp.IsApplicable, "UpConvert stage must return IsUpConvert=true, IsApplicable=false");
-            TestHarness.Assert(txCmp.ActiveLoMhz > 0 && txCmp.ActiveImageMhz > 0, "UpConvert summary must populate active LO and LSB image");
+            TestHarness.Assert(txCmp.IsUpConvert && txCmp.IsApplicable, "TX upconverter must return IsUpConvert=true, IsApplicable=true");
+            TestHarness.Assert(txCmp.HighSide != null && txCmp.HighSide.Mode == MixerMode.UpConvertDiff
+                && txCmp.LowSide != null && txCmp.LowSide.Mode == MixerMode.UpConvert,
+                "TX LO comparison must populate High-LO (UpConvertDiff) and Low-LO (UpConvert) options");
+            TestHarness.Assert(txCmp.ActiveLoMhz > 0 && txCmp.ActiveImageMhz > 0, "UpConvert summary must populate active LO and image");
 
             // 2. EvaluateMixerSpurSummary returns Bypassed / Fail / Clean
             var rxProj = Presets.DualConversion20StageRx();

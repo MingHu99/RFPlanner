@@ -28,7 +28,7 @@ public static partial class Loc
         Register("Lib.SearchPlaceholder", "搜索型号 / 厂商 / 频段…", "Search part / vendor / band…");
         Register("Lib.SearchClearTip", "清空搜索", "Clear search");
         Register("Lib.CloseDrawer", "✕ 收起", "✕ Close");
-        Register("Lib.CloseDrawerTip", "收起器件库与工具抽屉 (Esc)", "Close Library & Tools drawer (Esc)");
+        Register("Lib.CloseDrawerTip", "收起器件库抽屉 (Esc)", "Close Component Library drawer (Esc)");
         Register("Lib.ClearFilters", "清空筛选", "Clear Filters");
         Register("Lib.ByVendor", "按厂商分类", "Vendors");
         Register("Lib.EmptyTitle", "未找到匹配器件", "No Matching Components");
@@ -160,6 +160,7 @@ public static partial class Loc
 
         // SpurTableEditorDialog XAML
         Register("SpurEd.Title", "编辑混频器 m×n 杂散抑制表", "Edit Mixer m×n Spur Table");
+        Register("SpurEd.Order", "阶次", "Matrix");
         Register("SpurEd.ResetBtn", "恢复默认", "Reset Default");
         Register("SpurEd.ResetTip", "清除手工单格修改，恢复当前预设默认矩阵", "Clear custom edits and restore active preset defaults");
         Register("SpurEd.ModelLbl", "杂散表模型", "Spur Table Model");
@@ -184,7 +185,8 @@ public static partial class Loc
         Register("StgEd.Mix.Mode", "变频模式", "Mixing Mode");
         Register("StgEd.Mix.HighLo", "高本振 (LO − RF)", "High LO (LO − RF)");
         Register("StgEd.Mix.LowLo", "低本振 (RF − LO)", "Low LO (RF − LO)");
-        Register("StgEd.Mix.UpConv", "上变频 (IF + LO)", "Up-Conv (IF + LO)");
+        Register("StgEd.Mix.UpConv", "低本振上变频 (IF + LO)", "Low-LO Up (IF + LO)");
+        Register("StgEd.Mix.UpConvDiff", "高本振上变频 (LO − IF)", "High-LO Up (LO − IF)");
         Register("StgEd.Mix.SpurModel", "混频器杂散模型", "Mixer Spur Model");
         Register("StgEd.Mix.SpurTableBtn", "杂散表...", "Spur Table…");
         Register("StgEd.Mix.LoDrive", "LO功率(dBm)", "LO (dBm)");

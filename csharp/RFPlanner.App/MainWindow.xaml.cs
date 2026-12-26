@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly SParamView _sParamView;
     private readonly PhaseNoiseView _phaseNoiseView;
     private readonly MonteCarloView _monteCarloView;
+    private readonly RfToolsView _rfToolsView;
     private readonly LibraryToolsView _libraryToolsView;
     private NavSection? _lastNavStyled;
     private bool? _lastSidebarCollapsed;
@@ -56,6 +57,7 @@ public partial class MainWindow : Window
         _sParamView = new SParamView(_app, initialRefresh: false);
         _phaseNoiseView = new PhaseNoiseView(_app, initialRefresh: false);
         _monteCarloView = new MonteCarloView(_app, initialRefresh: false);
+        _rfToolsView = new RfToolsView(_app, initialRefresh: false);
         _libraryToolsView = new LibraryToolsView(_app, initialRefresh: false);
         UiHelpers.AttachPopupToggleGuard(TopSpecPopup, TopSpecBtn);
         _libraryToolsView.CloseDrawerRequested += () =>
@@ -89,6 +91,8 @@ public partial class MainWindow : Window
         };
         SyncThemeMenuHeader();
         SyncLanguageMenuChecks();
+        SyncUpdateMenuChecks();
+        ContentRendered += (_, _) => _ = RunStartupUpdateCheckAsync();
         if (!string.IsNullOrWhiteSpace(App.StartupProjectFile))
         {
             string startupPath = App.StartupProjectFile;
@@ -236,7 +240,7 @@ public partial class MainWindow : Window
             NavGroupVerifyLbl.Visibility = vis; NavGroupDeliverLbl.Visibility = vis;
             LblCascade.Visibility = vis; LblPlots.Visibility = vis; LblDiagram.Visibility = vis;
             LblFreqPlan.Visibility = vis; LblSParam.Visibility = vis; LblPn.Visibility = vis;
-            LblMc.Visibility = vis;
+            LblMc.Visibility = vis; LblTools.Visibility = vis;
             SidebarSystemScroll.Visibility = vis;
             SidebarMiniSummary.Visibility = _app.SidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -269,6 +273,7 @@ public partial class MainWindow : Window
             StyleNav(NavSParamBtn, NavSection.SParam);
             StyleNav(NavPnBtn, NavSection.PhaseNoise);
             StyleNav(NavMcBtn, NavSection.MonteCarlo);
+            StyleNav(NavToolsBtn, NavSection.RfTools);
         }
 
         SyncGlobalLibraryDrawerPresentation();
@@ -311,6 +316,10 @@ public partial class MainWindow : Window
                 ShowOnlyView(_monteCarloView);
                 _monteCarloView.Refresh();
                 break;
+            case NavSection.RfTools:
+                ShowOnlyView(_rfToolsView);
+                _rfToolsView.Refresh();
+                break;
             case NavSection.LibraryAndTools:
                 ShowOnlyView(_libraryToolsView);
                 _libraryToolsView.Refresh();
@@ -351,6 +360,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_app.ActiveNav == NavSection.Diagram && _diagramView?.HasActiveCustomDiagramTransientOp == true)
+            return;
+
         if (ctrl && !alt && shift && key == Key.S)
         {
             SaveAsProject();
@@ -388,6 +400,7 @@ public partial class MainWindow : Window
                 Key.D5 or Key.NumPad5 => NavSection.PhaseNoise,
                 Key.D6 or Key.NumPad6 => NavSection.MonteCarlo,
                 Key.D7 or Key.NumPad7 => NavSection.Diagram,
+                Key.D8 or Key.NumPad8 => NavSection.RfTools,
                 _ => null
             };
             if (jump.HasValue)
@@ -760,7 +773,7 @@ public partial class MainWindow : Window
         return ms.ToArray();
     }
 
-    private void ExportWord_Click(object s, RoutedEventArgs e)
+    private async void ExportWord_Click(object s, RoutedEventArgs e)
     {
         UiHelpers.CommitFocusedUiEdits(this);
         var dlg = new SaveFileDialog
@@ -771,6 +784,7 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog() == true)
         {
+            TopExportBtn.IsEnabled = false;
             try
             {
                 var eval = _app.GetCachedEval();
@@ -779,38 +793,30 @@ public partial class MainWindow : Window
                 byte[]? customPng = (_app.Project.CustomDiagram?.Nodes.Count ?? 0) > 0
                     ? CustomDiagramCanvas.RenderToPngBytes(_app.Project.CustomDiagram!, scale: 2.0)
                     : null;
-                WordReportExporter.ExportProposalDocx(
-                    dlg.FileName, _app.Project, eval, _app.S2pMap, _app.McConfig, _app.Project.PhaseNoiseProfiles,
-                    briefPng, detailedPng, customPng, spurMaxOrderOverride: _app.SpurMaxOrder);
-                _app.StatusMessage = Loc.Format("Status.ExportWordOk", Path.GetFileName(dlg.FileName));
-                _app.Notify();
+                var projSnap = _app.Project.Clone();
+                var s2pSnap = new Dictionary<string, Touchstone2Port>(_app.S2pMap, StringComparer.Ordinal);
+                var mcSnap = _app.McConfig.Clone();
+                var pnSnap = (_app.Project.PhaseNoiseProfiles ?? []).Select(p => p.Clone()).ToList();
+                var reusableMc = _app.GetReusableMonteCarloForReport();
+                int spurOrd = _app.SpurMaxOrder;
+                string outPath = dlg.FileName;
+                _app.SetStatus(AppLanguage.Pick("正在生成 Word 报告…", "Generating Word report…"), StatusSeverity.Info);
+                _app.NotifyShellMeta();
+                await Task.Run(() => WordReportExporter.ExportProposalDocx(
+                    outPath, projSnap, eval, s2pSnap, mcSnap, pnSnap,
+                    briefPng, detailedPng, customPng, spurMaxOrderOverride: spurOrd, precomputedMc: reusableMc));
+                _app.StatusMessage = Loc.Format("Status.ExportWordOk", Path.GetFileName(outPath));
+                _app.NotifyShellMeta();
             }
             catch (Exception ex)
             {
                 _app.StatusMessage = Loc.Format("Status.ExportWordFail", ex.Message);
-                _app.Notify();
+                _app.NotifyShellMeta();
             }
-        }
-    }
-
-    private void CopyTableToWord_Click(object s, RoutedEventArgs e)
-    {
-        UiHelpers.CommitFocusedUiEdits(this);
-        try
-        {
-            var eval = _app.GetCachedEval();
-            var (cfHtml, plainTsv) = WordReportExporter.BuildCascadeWordClipboard(_app.Project, eval);
-            var data = new DataObject();
-            data.SetData(DataFormats.Html, cfHtml);
-            data.SetData(DataFormats.UnicodeText, plainTsv);
-            Clipboard.SetDataObject(data, true);
-            _app.StatusMessage = Loc.Get("Status.CopyTableOk");
-            _app.Notify();
-        }
-        catch (Exception ex)
-        {
-            _app.StatusMessage = Loc.Format("Status.CopyTableFail", ex.Message);
-            _app.Notify();
+            finally
+            {
+                TopExportBtn.IsEnabled = true;
+            }
         }
     }
 
@@ -839,7 +845,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ExportReport_Click(object s, RoutedEventArgs e)
+    private async void ExportReport_Click(object s, RoutedEventArgs e)
     {
         UiHelpers.CommitFocusedUiEdits(this);
         var dlg = new SaveFileDialog
@@ -850,18 +856,33 @@ public partial class MainWindow : Window
         };
         if (dlg.ShowDialog() == true)
         {
+            TopExportBtn.IsEnabled = false;
             try
             {
-                ReportExporter.ExportReviewReportHtml(
-                    dlg.FileName, _app.Project, _app.GetCachedEval(), _app.S2pMap, _app.McConfig, _app.Project.PhaseNoiseProfiles,
-                    spurMaxOrderOverride: _app.SpurMaxOrder);
-                _app.StatusMessage = Loc.Format("Status.ExportHtmlOk", Path.GetFileName(dlg.FileName));
-                _app.Notify();
+                var eval = _app.GetCachedEval();
+                var projSnap = _app.Project.Clone();
+                var s2pSnap = new Dictionary<string, Touchstone2Port>(_app.S2pMap, StringComparer.Ordinal);
+                var mcSnap = _app.McConfig.Clone();
+                var pnSnap = (_app.Project.PhaseNoiseProfiles ?? []).Select(p => p.Clone()).ToList();
+                var reusableMc = _app.GetReusableMonteCarloForReport();
+                int spurOrd = _app.SpurMaxOrder;
+                string outPath = dlg.FileName;
+                _app.SetStatus(AppLanguage.Pick("正在生成 HTML 报告…", "Generating HTML report…"), StatusSeverity.Info);
+                _app.NotifyShellMeta();
+                await Task.Run(() => ReportExporter.ExportReviewReportHtml(
+                    outPath, projSnap, eval, s2pSnap, mcSnap, pnSnap,
+                    spurMaxOrderOverride: spurOrd, precomputedMc: reusableMc));
+                _app.StatusMessage = Loc.Format("Status.ExportHtmlOk", Path.GetFileName(outPath));
+                _app.NotifyShellMeta();
             }
             catch (Exception ex)
             {
                 _app.StatusMessage = Loc.Format("Status.ExportHtmlFail", ex.Message);
-                _app.Notify();
+                _app.NotifyShellMeta();
+            }
+            finally
+            {
+                TopExportBtn.IsEnabled = true;
             }
         }
     }

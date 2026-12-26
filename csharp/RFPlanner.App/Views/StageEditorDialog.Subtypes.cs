@@ -275,6 +275,11 @@ public partial class StageEditorDialog
                 errors.Add(Pick("本振频率须大于 0", "LO frequency must be > 0"));
                 specErr = true;
             }
+            else if (loChk < 10.0)
+            {
+                MixerLoBox.Tag = "Clamped";
+                notices.Add(Pick("本振频率 < 10 MHz 将自动限幅为 10 MHz", "LO frequency < 10 MHz will be clamped to 10 MHz"));
+            }
             string rawIf = (MixerTargetIfBox.Text ?? "").Trim();
             if (!string.IsNullOrEmpty(rawIf))
             {
@@ -490,6 +495,21 @@ public partial class StageEditorDialog
                 }
                 else if (!ch.IsThru && ch.StopbandBands != null)
                 {
+                    if (ch.FilterType == FilterType.BandStop)
+                    {
+                        double bF1 = Math.Min(ch.FreqStartMhz, ch.FreqStopMhz);
+                        double bF2 = Math.Max(ch.FreqStartMhz, ch.FreqStopMhz);
+                        if (ch.BsfPassLowMhz is double bpl && bF1 > 0.0 && bpl >= bF1)
+                        {
+                            errors.Add(Pick($"通道「{chLbl}」BSF 下通带止频须小于阻带起频", $"Channel \"{chLbl}\" BSF lower passband end must be < stopband start"));
+                            specErr = true;
+                        }
+                        if (ch.BsfPassHighMhz is double bph && bF2 > 0.0 && bph <= bF2)
+                        {
+                            errors.Add(Pick($"通道「{chLbl}」BSF 上通带起频须大于阻带止频", $"Channel \"{chLbl}\" BSF upper passband start must be > stopband stop"));
+                            specErr = true;
+                        }
+                    }
                     for (int sbIdx = 0; sbIdx < ch.StopbandBands.Count; sbIdx++)
                     {
                         var sbSpec = ch.StopbandBands[sbIdx];

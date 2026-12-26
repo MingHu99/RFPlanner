@@ -11,7 +11,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource HairlineStrongBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Height" Value="26" />
-            <Setter Property="Width" Value="182" />
+            <Setter Property="MinWidth" Value="172" />
+            <Setter Property="MaxWidth" Value="260" />
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -362,7 +363,7 @@
                                                                  ToolTip="{loc:Tr Freq.IfBwTip}" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2">
-                                                        <TextBlock Text="RF (dBm)" Style="{StaticResource FieldLabel}" />
+                                                        <TextBlock x:Name="RfPowerLbl" Text="RF (dBm)" Style="{StaticResource FieldLabel}" />
                                                         <TextBox x:Name="RfPowerBox" Style="{StaticResource CompactField}" PreviewKeyDown="PowerBox_KeyDown" LostKeyboardFocus="PowerBox_LostFocus"
                                                                  ToolTip="{loc:Tr Freq.RfPowerTip}" />
                                                     </StackPanel>
@@ -403,7 +404,7 @@
                                     BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                 <WrapPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,8,1">
-                                        <TextBlock Text="{loc:Tr Freq.WhatIfScanLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                        <TextBlock x:Name="WhatIfScanLbl" Text="{loc:Tr Freq.WhatIfScanLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
                                         <TextBox x:Name="WhatIfStartBox" Style="{StaticResource CompactField}" Width="56" PreviewKeyDown="WhatIfBox_KeyDown" LostKeyboardFocus="WhatIfBox_LostFocus" />
                                         <TextBlock Text="~" VerticalAlignment="Center" Margin="3,0" Foreground="{DynamicResource TextMutedBrush}" />
                                         <TextBox x:Name="WhatIfStopBox" Style="{StaticResource CompactField}" Width="58" PreviewKeyDown="WhatIfBox_KeyDown" LostKeyboardFocus="WhatIfBox_LostFocus" />
@@ -464,7 +465,7 @@
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,1">
                                             <Border Width="9" Height="7" CornerRadius="2" Background="{DynamicResource ChartFilterFillBrush}" BorderBrush="{DynamicResource ChartFilterStrokeBrush}" BorderThickness="1" VerticalAlignment="Center" Margin="0,0,4,0" />
-                                            <TextBlock Text="{loc:Tr Freq.Legend.PreFilter}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <TextBlock x:Name="FreqMapFilterLegendLbl" Text="{loc:Tr Freq.Legend.PreFilter}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </WrapPanel>
                                 </Border>
@@ -596,7 +597,7 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,6,1">
-                                        <TextBlock Text="{loc:Tr Freq.Matrix.RefRfLbl}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                        <TextBlock x:Name="MatrixRefInLbl" Text="{loc:Tr Freq.Matrix.RefRfLbl}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
                                         <TextBox x:Name="RefRfBox" Width="46" Padding="3,0" TextAlignment="Center"
                                                  PreviewKeyDown="RefPowerBox_KeyDown" LostKeyboardFocus="RefPowerBox_LostFocus" />
                                     </StackPanel>

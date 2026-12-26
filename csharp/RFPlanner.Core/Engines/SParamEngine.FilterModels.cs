@@ -63,151 +63,65 @@ public static partial class SParamEngine
     }
 
     /// <summary>
-    /// Evaluates the effective out-of-band rejection (dB >= 0) provided by an upstream Filter or SwitchFilterBank
-    /// at a target spurious/image frequency, returning 0 dB when the target frequency lies inside the passband.
+    /// Evaluates the effective out-of-band relative rejection (dB &gt;= 0) provided by a Filter or SwitchFilterBank
+    /// at a target spurious/image frequency using the unified continuous filter roll-off model
+    /// (<see cref="ComputeChannelFilterSlope"/> / <see cref="ComputeStageFilterDeltaDb"/>), returning 0 dB
+    /// when the target frequency lies inside the passband (unless hit by an explicit custom stopband).
     /// </summary>
-    private static double EvaluateFilterBandRejection(
-        FilterType ft,
+    private static double EvaluateContinuousRelativeRejection(
+        FilterBankChannel ch,
         bool hasStart,
         bool hasStop,
-        double fStart,
-        double fStop,
-        double? bsfLow,
-        double? bsfHigh,
-        double defaultRejDb,
-        List<FilterStopbandSpec>? bands,
+        double signalFreqMhz,
         double targetFreqMhz)
     {
-        if (bands != null && bands.Count > 0)
-        {
-            double? direct = null;
-            foreach (var b in bands)
-            {
-                double lo = Math.Min(b.FreqStartMhz, b.FreqStopMhz);
-                double hi = Math.Max(b.FreqStartMhz, b.FreqStopMhz);
-                if (hi <= lo) continue;
-                if (targetFreqMhz >= lo && targetFreqMhz <= hi)
-                {
-                    double r = Math.Max(b.RejectionDb, 0.0);
-                    direct = direct.HasValue ? Math.Max(direct.Value, r) : r;
-                }
-            }
-            if (direct.HasValue) return direct.Value;
-        }
+        var ft = ch.FilterType;
+        double f1 = hasStart && hasStop ? Math.Min(ch.FreqStartMhz, ch.FreqStopMhz) : ch.FreqStartMhz;
+        double f2 = hasStart && hasStop ? Math.Max(ch.FreqStartMhz, ch.FreqStopMhz) : ch.FreqStopMhz;
 
-        double maxRej = Math.Max(defaultRejDb, 0.0);
-        double f1 = hasStart && hasStop ? Math.Min(fStart, fStop) : fStart;
-        double f2 = hasStart && hasStop ? Math.Max(fStart, fStop) : fStop;
-
-        if (ft == FilterType.BandStop)
+        bool hasCustomHit = ch.TryGetStopbandSpecRejectionAt(targetFreqMhz) is > 0.0;
+        if (!hasCustomHit)
         {
-            if (!hasStart || !hasStop) return 0.0;
-            if (targetFreqMhz >= f1 && targetFreqMhz <= f2)
-                return maxRej;
-            // Honor explicit BSF outer passband shoulders [bsfLow, f1] and [f2, bsfHigh] monotonically
-            if (bsfLow is double pl && pl > 0.0 && pl < f1 && targetFreqMhz > pl && targetFreqMhz < f1)
+            if (ft == FilterType.BandStop)
             {
-                double t = Math.Clamp((targetFreqMhz - pl) / (f1 - pl), 0.0, 1.0);
-                return maxRej * t * t;
+                if (!hasStart || !hasStop) return 0.0;
+                bool outsideLow = ch.BsfPassLowMhz is double pl && pl > 0.0 && pl < f1 && targetFreqMhz <= pl;
+                bool outsideHigh = ch.BsfPassHighMhz is double ph && ph > f2 && targetFreqMhz >= ph;
+                if (outsideLow || outsideHigh) return 0.0;
             }
-            if (bsfHigh is double ph && ph > f2 && targetFreqMhz > f2 && targetFreqMhz < ph)
+            else
             {
-                double t = Math.Clamp((ph - targetFreqMhz) / (ph - f2), 0.0, 1.0);
-                return maxRej * t * t;
-            }
-            return 0.0;
-        }
-
-        bool inPassband = ft switch
-        {
-            FilterType.LowPass => !hasStop || targetFreqMhz <= fStop,
-            FilterType.HighPass => !hasStart || targetFreqMhz >= fStart,
-            _ => (!hasStart || targetFreqMhz >= f1) && (!hasStop || targetFreqMhz <= f2)
-        };
-        if (inPassband) return 0.0;
-
-        // Preserve stopband monotonicity across transition gaps, inter-stopband gaps, and regions beyond custom stopbands.
-        if (bands != null && bands.Count > 0)
-        {
-            bool belowPass = (ft == FilterType.BandPass || ft == FilterType.HighPass) && hasStart && targetFreqMhz < f1;
-            bool abovePass = (ft == FilterType.BandPass || ft == FilterType.LowPass) && hasStop && targetFreqMhz > f2;
-            if (belowPass)
-            {
-                double innerEdge = f1;
-                double innerRej = 0.0;
-                bool hasInner = false;
-                double outerEdge = double.NegativeInfinity;
-                double outerRej = maxRej;
-                bool hasOuter = false;
-                foreach (var b in bands)
+                bool inPassband = ft switch
                 {
-                    double lo = Math.Min(b.FreqStartMhz, b.FreqStopMhz);
-                    double hi = Math.Max(b.FreqStartMhz, b.FreqStopMhz);
-                    if (hi <= lo || lo >= f1) continue;
-                    double rej = Math.Max(b.RejectionDb, 0.0);
-                    if (lo > targetFreqMhz && lo < innerEdge)
-                    {
-                        innerEdge = lo;
-                        innerRej = rej;
-                        hasInner = true;
-                    }
-                    if (hi < targetFreqMhz && hi > outerEdge)
-                    {
-                        outerEdge = hi;
-                        outerRej = rej;
-                        hasOuter = true;
-                    }
-                }
-                if (hasInner && hasOuter && innerEdge > outerEdge)
-                {
-                    double t = Math.Clamp((innerEdge - targetFreqMhz) / (innerEdge - outerEdge), 0.0, 1.0);
-                    return innerRej + (outerRej - innerRej) * t;
-                }
-                if (hasInner && !hasOuter)
-                    return Math.Max(maxRej, innerRej);
-                if (!hasInner && hasOuter)
-                    return Math.Min(maxRej, outerRej);
-            }
-            else if (abovePass)
-            {
-                double innerEdge = f2;
-                double innerRej = 0.0;
-                bool hasInner = false;
-                double outerEdge = double.PositiveInfinity;
-                double outerRej = maxRej;
-                bool hasOuter = false;
-                foreach (var b in bands)
-                {
-                    double lo = Math.Min(b.FreqStartMhz, b.FreqStopMhz);
-                    double hi = Math.Max(b.FreqStartMhz, b.FreqStopMhz);
-                    if (hi <= lo || hi <= f2) continue;
-                    double rej = Math.Max(b.RejectionDb, 0.0);
-                    if (hi < targetFreqMhz && hi > innerEdge)
-                    {
-                        innerEdge = hi;
-                        innerRej = rej;
-                        hasInner = true;
-                    }
-                    if (lo > targetFreqMhz && lo < outerEdge)
-                    {
-                        outerEdge = lo;
-                        outerRej = rej;
-                        hasOuter = true;
-                    }
-                }
-                if (hasInner && hasOuter && outerEdge > innerEdge)
-                {
-                    double t = Math.Clamp((targetFreqMhz - innerEdge) / (outerEdge - innerEdge), 0.0, 1.0);
-                    return innerRej + (outerRej - innerRej) * t;
-                }
-                if (hasInner && !hasOuter)
-                    return Math.Max(maxRej, innerRej);
-                if (!hasInner && hasOuter)
-                    return Math.Min(maxRej, outerRej);
+                    FilterType.LowPass => !hasStop || targetFreqMhz <= f2,
+                    FilterType.HighPass => !hasStart || targetFreqMhz >= f1,
+                    _ => (!hasStart || targetFreqMhz >= f1) && (!hasStop || targetFreqMhz <= f2)
+                };
+                if (inPassband) return 0.0;
             }
         }
 
-        return maxRej;
+        // Suppress in-band ripple term when computing pure relative stopband rejection so far-out
+        // passband points on BSF or shallow ripple dips never fabricate artificial rejection.
+        FilterBankChannel evalCh = ch.PassbandRippleDb > 0.0
+            ? new FilterBankChannel
+            {
+                FilterType = ch.FilterType,
+                FreqStartMhz = ch.FreqStartMhz,
+                FreqStopMhz = ch.FreqStopMhz,
+                RejectionDb = ch.RejectionDb,
+                PassbandRippleDb = 0.0,
+                BandEdgeLossDb = ch.BandEdgeLossDb,
+                FilterOrder = ch.FilterOrder,
+                BsfPassLowMhz = ch.BsfPassLowMhz,
+                BsfPassHighMhz = ch.BsfPassHighMhz,
+                StopbandBands = ch.StopbandBands
+            }
+            : ch;
+
+        double sigDelta = ComputeChannelFilterSlope(signalFreqMhz, evalCh);
+        double tgtDelta = ComputeChannelFilterSlope(targetFreqMhz, evalCh);
+        return Math.Max(0.0, sigDelta - tgtDelta);
     }
 
     public static double EvaluatePreselectorRejectionAt(
@@ -223,9 +137,7 @@ public static partial class SParamEngine
             if (allDisabled || ch == null || ch.IsThru) return 0.0;
             bool hasS = ch.FilterType == FilterType.HighPass ? ch.FreqStartMhz > 0.0 : (ch.FilterType != FilterType.LowPass && ch.FreqStopMhz > 0.0);
             bool hasE = ch.FilterType == FilterType.LowPass ? ch.FreqStopMhz > 0.0 : (ch.FilterType != FilterType.HighPass && ch.FreqStopMhz > 0.0);
-            return EvaluateFilterBandRejection(
-                ch.FilterType, hasS, hasE, ch.FreqStartMhz, ch.FreqStopMhz,
-                ch.BsfPassLowMhz, ch.BsfPassHighMhz, ch.RejectionDb, ch.StopbandBands, targetFreqMhz);
+            return EvaluateContinuousRelativeRejection(ch, hasS, hasE, signalFreqMhz, targetFreqMhz);
         }
 
         if (stage.Kind == StageKind.Filter)
@@ -244,16 +156,37 @@ public static partial class SParamEngine
                     : Math.Max(stage.FilterRejectionDb ?? 35.0, 0.0);
             }
 
-            return EvaluateFilterBandRejection(
-                stage.EffectiveFilterType(),
-                hasStart, hasStop,
-                stage.FilterPassbandStartMhz ?? 0.0,
-                stage.FilterPassbandStopMhz ?? 0.0,
-                stage.FilterBsfPassLowMhz,
-                stage.FilterBsfPassHighMhz,
-                stage.FilterRejectionDb ?? 35.0,
-                stage.FilterStopbandBands,
-                targetFreqMhz);
+            var ft = stage.EffectiveFilterType();
+            if ((ft == FilterType.BandStop && (!hasStart || !hasStop))
+                || (ft == FilterType.LowPass && !hasStop)
+                || (ft == FilterType.HighPass && !hasStart))
+            {
+                return Math.Max(stage.TryGetStopbandSpecRejectionAt(targetFreqMhz) ?? 0.0, 0.0);
+            }
+            if (ft == FilterType.BandPass)
+            {
+                if (hasStart && !hasStop) ft = FilterType.HighPass;
+                else if (!hasStart && hasStop) ft = FilterType.LowPass;
+            }
+            double startMhz = stage.FilterPassbandStartMhz ?? 0.0;
+            double stopMhz = stage.FilterPassbandStopMhz
+                ?? (ft == FilterType.HighPass
+                    ? Math.Max(startMhz * 10.0, Math.Max(signalFreqMhz + 100.0, 100.0))
+                    : Math.Max(signalFreqMhz + 100.0, 100.0));
+            var synthCh = new FilterBankChannel
+            {
+                FilterType = ft,
+                FreqStartMhz = startMhz,
+                FreqStopMhz = stopMhz,
+                RejectionDb = stage.FilterRejectionDb ?? 35.0,
+                PassbandRippleDb = 0.0,
+                BandEdgeLossDb = Math.Max(stage.FilterBandEdgeLossDb, 0.0),
+                FilterOrder = Math.Clamp(stage.FilterOrder, 2, 15),
+                BsfPassLowMhz = stage.FilterBsfPassLowMhz,
+                BsfPassHighMhz = stage.FilterBsfPassHighMhz,
+                StopbandBands = stage.FilterStopbandBands ?? new List<FilterStopbandSpec>()
+            };
+            return EvaluateContinuousRelativeRejection(synthCh, hasStart, hasStop, signalFreqMhz, targetFreqMhz);
         }
 
         return 0.0;
