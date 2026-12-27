@@ -781,6 +781,39 @@
                     </StackPanel>
                 </Grid>
 
+                <!-- V1.3.0 Multi-Dimensional Model: Provenance, Temp Drift & Datasheet Multi-Freq Table -->
+                <Expander x:Name="V130ModelExpander" Header="{loc:Tr StgEd.V130.Title}" Margin="0,0,0,8"
+                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12">
+                    <Border Style="{StaticResource GlassPanel}" Padding="10,8" Margin="0,5,0,0">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="{loc:Tr StgEd.V130.Provenance}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <ComboBox x:Name="V130ProvenanceCombo" Height="26" SelectionChanged="V130Combo_Changed" />
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,4">
+                                <TextBlock Text="Temp Drift (dB/°C)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Button x:Name="TdPresetLnaBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetLna_Click" />
+                                    <Button x:Name="TdPresetPaBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetPa_Click" />
+                                    <Button x:Name="TdPresetMixBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetMix_Click" />
+                                    <Button x:Name="TdPresetPassBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetPass_Click" />
+                                    <Button x:Name="TdPresetClearBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Click="TdPresetClear_Click" />
+                                </StackPanel>
+                            </DockPanel>
+                            <UniformGrid Columns="5" Margin="0,0,0,8">
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="Ref °C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdRefTempBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔG/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdGainBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔNF/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdNfBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔOIP3/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOip3Box" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel><TextBlock Text="ΔOP1dB/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOp1dbBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                            </UniformGrid>
+                            <TextBlock x:Name="FreqParamHintText" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBox x:Name="FreqParamTableBox" AcceptsReturn="True" Height="62" VerticalScrollBarVisibility="Auto"
+                                     FontFamily="Consolas" FontSize="11.5" TextChanged="LiveValidateAndImpact_Changed" />
+                        </StackPanel>
+                    </Border>
+                </Expander>
+
                 <!-- Per-State Delta Override (shown only when editing a non-nominal Operating State) -->
                 <Border x:Name="StateDeltaSection" Visibility="Collapsed" Style="{StaticResource GlassPanel}" Padding="12,9" Margin="0,0,0,8">
                     <StackPanel>

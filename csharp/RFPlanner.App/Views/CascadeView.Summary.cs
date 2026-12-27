@@ -162,9 +162,14 @@ public partial class CascadeView
                 $"信号带宽 {CascadeEngine.FormatFreq(sum.EffectiveBandwidthMhz)} · 链路方向 {(isTx ? "发射 TX" : "接收 RX")} · 激活 {activeStageCount}/{eval.Stages.Count} 级 · 环境温度 T_amb = {sum.EffectiveTempK - 273.15:0.#}°C ({sum.EffectiveTempK:0.#} K)",
                 $"Bandwidth {CascadeEngine.FormatFreq(sum.EffectiveBandwidthMhz)} · Direction {(isTx ? "Transmit (TX)" : "Receive (RX)")} · Active {activeStageCount}/{eval.Stages.Count} stages · Ambient T_amb = {sum.EffectiveTempK - 273.15:0.#}°C ({sum.EffectiveTempK:0.#} K)"));
         int s2pCount = _app.Project.Stages.Count(s => _app.S2pMap.ContainsKey(s.Id));
-        AddMetricRow(SummaryCol2, Pick("实测 S2P", "Measured S2P"),
-            s2pCount > 0 ? Pick($"{s2pCount} / {_app.Project.Stages.Count} 级", $"{s2pCount} / {_app.Project.Stages.Count} stages") : Pick("参数模型", "Parametric"),
-            valueBrushKey: s2pCount > 0 ? "SuccessTextBrush" : "TextMutedBrush",
+        AddMetricRow(SummaryCol2, Pick("数据成熟度 / S2P", "Maturity / S2P"),
+            s2pCount > 0
+                ? Pick($"{sum.MaturityPct:F0}% · S2P {s2pCount}/{_app.Project.Stages.Count}", $"{sum.MaturityPct:F0}% · S2P {s2pCount}/{_app.Project.Stages.Count}")
+                : Pick($"{sum.MaturityPct:F0}%（手册 {sum.MeasuredOrDatasheetCount}/{eval.Stages.Count}）", $"{sum.MaturityPct:F0}% (DS {sum.MeasuredOrDatasheetCount}/{eval.Stages.Count})"),
+            valueBrushKey: sum.MaturityPct >= 80.0 ? "SuccessTextBrush" : sum.MaturityPct >= 40.0 ? "AccentTextBrush" : "WarningTextBrush",
+            tooltip: Pick(
+                $"实测/手册 {sum.MeasuredOrDatasheetCount} 级 · 估算 {sum.EstimatedCount} 级 · 占位 {sum.PlaceholderCount} 级（可在器件编辑器中调整数据可信度）",
+                $"Measured/Datasheet: {sum.MeasuredOrDatasheetCount} · Estimated: {sum.EstimatedCount} · Placeholder: {sum.PlaceholderCount} (editable in Stage Editor)"),
             isLast: true);
     }
 

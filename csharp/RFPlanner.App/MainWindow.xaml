@@ -87,11 +87,19 @@
                             </StackPanel>
                         </DockPanel>
                     </Button>
-                    <Button x:Name="NavMcBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="MonteCarlo" Margin="0,0,0,5" ToolTip="{loc:Tr Nav.MonteCarloTip}">
+                    <Button x:Name="NavMcBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="MonteCarlo" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.MonteCarloTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="ChartBar" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
                                 <TextBlock x:Name="LblMc" Text="{loc:Tr Nav.MonteCarlo}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Button>
+                    <Button x:Name="NavVerifyBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="VerifyCenter" Margin="0,0,0,5" ToolTip="{loc:Tr Nav.VerifyCenterTip}">
+                        <DockPanel VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ctrl:LucideIcon Icon="ShieldCheck" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
+                                <TextBlock x:Name="LblVerify" Text="{loc:Tr Nav.VerifyCenter}" VerticalAlignment="Center" />
                             </StackPanel>
                         </DockPanel>
                     </Button>

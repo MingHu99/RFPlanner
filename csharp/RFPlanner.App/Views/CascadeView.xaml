@@ -132,6 +132,8 @@
                                     </Border>
                                 </Popup>
                             </Grid>
+                            <Button x:Name="PinBaselineBtn" Content="{loc:Tr Cascade.PinBaseline}" Style="{StaticResource CompactPillButton}"
+                                    Click="PinBaselineBtn_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Cascade.PinBaselineTip}" />
                             <Button x:Name="StateCompareToggleBtn" Content="{loc:Tr Cascade.CompareBtn}" Style="{StaticResource CompactPillButton}"
                                     Click="ToggleStateCompareBtn_Click" Margin="0,0,5,0" ToolTip="{loc:Tr Cascade.CompareTip}" />
                             <Button x:Name="InspectorToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
@@ -170,6 +172,12 @@
                                     </Border>
                                 </Popup>
                             </Grid>
+                            <Border x:Name="BaselineDiffPill" Visibility="Collapsed" CornerRadius="5" Padding="8,2" Margin="8,0,0,0"
+                                    Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1"
+                                    VerticalAlignment="Center" Cursor="Hand" MouseLeftButtonUp="BaselineDiffPill_Click">
+                                <TextBlock x:Name="BaselineDiffPillText" FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" />
+                            </Border>
                         </StackPanel>
                     </DockPanel>
                 </Border>

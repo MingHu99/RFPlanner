@@ -153,18 +153,23 @@ public static partial class CascadeEngine
             });
         }
 
-        // Engineering spec order: Gain -> NF -> OP1dB -> Pout(TX) -> IIP3(RX) / OIP3(TX) -> VSWR -> Spur -> SFDR -> DC Power
+        // Engineering spec order: Gain(Min/Max) -> NF -> OP1dB -> Pout(TX) -> IIP3(RX) / OIP3(TX) -> VSWR -> Spur -> SFDR -> DC Power
         bool isTxDir = cfg.Direction == ChainDirection.Transmit;
-        AddCheck(SpecMetric.Gain, Loc.Get("Spec.Name.Gain"), cfg.TargetMinGainDb, sum.TotalGainDb, ge: true, "dB");
-        AddCheck(SpecMetric.NoiseFigure, Loc.Get("Spec.Name.Nf"), cfg.TargetMaxNfDb, sum.TotalNfDb, ge: false, "dB");
-        AddCheck(SpecMetric.Compression, Loc.Get("Spec.Name.Op1db"), cfg.TargetMinOp1dbDbm, sum.TotalOp1dbDbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOp1db: true);
+        double specFreqMhz = isTxDir && double.IsFinite(sum.FinalFreqMhz) && sum.FinalFreqMhz > 0.0
+            ? sum.FinalFreqMhz
+            : sum.EffectiveFreqMhz;
+        var effTargets = cfg.ResolveTargetsAt(specFreqMhz);
+        AddCheck(SpecMetric.Gain, Loc.Get("Spec.Name.Gain"), effTargets.MinGainDb, sum.TotalGainDb, ge: true, "dB");
+        AddCheck(SpecMetric.GainMax, AppLanguage.Pick("链路增益上限", "Max Cascade Gain"), effTargets.MaxGainDb, sum.TotalGainDb, ge: false, "dB");
+        AddCheck(SpecMetric.NoiseFigure, Loc.Get("Spec.Name.Nf"), effTargets.MaxNfDb, sum.TotalNfDb, ge: false, "dB");
+        AddCheck(SpecMetric.Compression, Loc.Get("Spec.Name.Op1db"), effTargets.MinOp1dbDbm, sum.TotalOp1dbDbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOp1db: true);
         if (isTxDir)
-            AddCheck(SpecMetric.Pout, Loc.Get("Spec.Name.Pout"), cfg.TargetMinPoutDbm, sum.OutputPowerDbm, ge: true, "dBm");
+            AddCheck(SpecMetric.Pout, Loc.Get("Spec.Name.Pout"), effTargets.MinPoutDbm, sum.OutputPowerDbm, ge: true, "dBm");
         if (isTxDir)
-            AddCheck(SpecMetric.Oip3, Loc.Get("Spec.Name.Oip3"), cfg.TargetMinOip3Dbm, sum.TotalOip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+            AddCheck(SpecMetric.Oip3, Loc.Get("Spec.Name.Oip3"), effTargets.MinOip3Dbm, sum.TotalOip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
         else
-            AddCheck(SpecMetric.Iip3, Loc.Get("Spec.Name.Iip3"), cfg.TargetMinIip3Dbm, sum.TotalIip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
-        AddCheck(SpecMetric.Vswr, Loc.Get("Spec.Name.Vswr"), cfg.TargetMaxVswr, measuredMaxVswr, ge: false, "");
+            AddCheck(SpecMetric.Iip3, Loc.Get("Spec.Name.Iip3"), effTargets.MinIip3Dbm, sum.TotalIip3Dbm, ge: true, "dBm", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+        AddCheck(SpecMetric.Vswr, Loc.Get("Spec.Name.Vswr"), effTargets.MaxVswr, measuredMaxVswr, ge: false, "");
 
         if (cfg.TargetMaxSpurDbc.HasValue)
         {
@@ -217,9 +222,72 @@ public static partial class CascadeEngine
             }
         }
 
-        AddCheck(SpecMetric.Sfdr, Loc.Get("Spec.Name.Sfdr"), cfg.TargetMinSfdrDb, sum.SfdrDb, ge: true, "dB", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
-        AddCheck(SpecMetric.DcPower, Loc.Get("Spec.Name.Dc"), cfg.TargetMaxDcPowerW, sum.TotalDcPowerW, ge: false, "W");
+        AddCheck(SpecMetric.Sfdr, Loc.Get("Spec.Name.Sfdr"), effTargets.MinSfdrDb, sum.SfdrDb, ge: true, "dB", nullMeansInfiniteLinear: true, requireCompleteOip3: true);
+        AddCheck(SpecMetric.DcPower, Loc.Get("Spec.Name.Dc"), effTargets.MaxDcPowerW, sum.TotalDcPowerW, ge: false, "W");
         return list;
+    }
+
+    private static double SolveExactCascadeIp1dbDbm(
+        List<(StageKind Kind, double GainDb, double? Op1Dbm)> chain,
+        double totalSmallSignalGainDb,
+        double initialEstimateIp1dbDbm,
+        bool enableLimiterClamping)
+    {
+        double EvalCompressionDb(double pinDbm)
+        {
+            double p = pinDbm;
+            for (int k = 0; k < chain.Count; k++)
+            {
+                var st = chain[k];
+                p = ComputeStageCompressedOutputDbm(st.Kind, p + st.GainDb, st.Op1Dbm, enableLimiterClamping, enableCompression: true, out _);
+            }
+            return (pinDbm + totalSmallSignalGainDb) - p;
+        }
+
+        double lo = initialEstimateIp1dbDbm - 6.0;
+        double hi = initialEstimateIp1dbDbm + 6.0;
+        for (int expand = 0; expand < 12 && EvalCompressionDb(lo) >= 1.0; expand++)
+            lo -= 12.0;
+        for (int expand = 0; expand < 12 && EvalCompressionDb(hi) < 1.0; expand++)
+            hi += 12.0;
+
+        if (EvalCompressionDb(lo) >= 1.0 || EvalCompressionDb(hi) < 1.0)
+            return initialEstimateIp1dbDbm;
+
+        for (int iter = 0; iter < 38; iter++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (EvalCompressionDb(mid) < 1.0) lo = mid;
+            else hi = mid;
+        }
+        return 0.5 * (lo + hi);
+    }
+
+    public static OperatingState? ResolveEvalOperatingState(ChainProject project, EvaluationResult? eval)
+    {
+        if (project.States.Count == 0) return null;
+        var sum = eval?.Summary;
+        if (!string.IsNullOrEmpty(sum?.ActiveStateId))
+        {
+            var byId = project.States.FirstOrDefault(s => string.Equals(s.Id, sum.ActiveStateId, StringComparison.Ordinal));
+            if (byId != null) return byId;
+        }
+        if (sum?.ActiveStateIndex is int ei && ei >= 0 && ei < project.States.Count)
+        {
+            var atIdx = project.States[ei];
+            if (string.IsNullOrEmpty(sum.ActiveStateName)
+                || string.Equals(atIdx.Name, sum.ActiveStateName, StringComparison.Ordinal))
+                return atIdx;
+        }
+        int curIdx = Math.Clamp(project.ActiveState, 0, project.States.Count - 1);
+        if (!string.IsNullOrWhiteSpace(sum?.ActiveStateName))
+        {
+            if (string.Equals(project.States[curIdx].Name, sum.ActiveStateName, StringComparison.Ordinal))
+                return project.States[curIdx];
+            var byName = project.States.FirstOrDefault(s => string.Equals(s.Name, sum.ActiveStateName, StringComparison.Ordinal));
+            if (byName != null) return byName;
+        }
+        return project.States[curIdx];
     }
 
     public static List<EvaluationResult> EvaluateAllStates(ChainProject project, IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null)

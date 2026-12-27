@@ -56,6 +56,9 @@ public sealed class StageResult
     public double Iip3ContributionPct { get; set; }
     public LevelStatus Status { get; init; }
     public string? StatusReason { get; init; }
+    public StageDataProvenance EffectiveProvenance { get; init; } = StageDataProvenance.Estimated;
+    public double TempDriftAppliedGainDb { get; init; }
+    public bool UsedFreqParamTable { get; init; }
 }
 
 public sealed class PinSweepPoint
@@ -139,9 +142,13 @@ public sealed class ChainSummary
     public List<string> MissingOip2StageIds { get; init; } = new();
     public bool HasIncompleteOp1dbData { get; init; }
     public List<string> MissingOp1dbStageIds { get; init; } = new();
+    public int MeasuredOrDatasheetCount { get; init; }
+    public int EstimatedCount { get; init; }
+    public int PlaceholderCount { get; init; }
+    public double MaturityPct { get; init; }
 }
 
-public enum SpecMetric { Gain, NoiseFigure, Compression, Iip3, Oip3, Pout, Vswr, Spur, Sfdr, DcPower }
+public enum SpecMetric { Gain, GainMax, GainFlatness, NoiseFigure, Compression, Iip3, Oip3, Pout, Vswr, Spur, Sfdr, DcPower }
 
 public sealed class SpecCheckItem
 {

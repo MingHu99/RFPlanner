@@ -294,5 +294,23 @@ public static partial class Loc
         Register("Ctrl.SfbAutoOff", "S{0} 已切回手动选通", "S{0} switched to manual channel selection");
         Register("Ctrl.S2pLoaded", "已为 S{0} 载入 S2P：{1}", "Loaded S2P for S{0}: {1}");
         Register("Ctrl.S2pCleared", "已清除 S{0} 的 S2P 文件", "Cleared S2P file for S{0}");
+
+        // V1.3.0 Verification Center, Baseline, Variants, Inverse Budget & Stage V1.3.0 Model
+        Register("Nav.VerifyCenter", "验证决策", "Verify & Trade");
+        Register("Nav.VerifyCenterTip", "全频段/全温度/全工况合规矩阵、多架构方案比选与指标反向可行域",
+            "Multi-corner compliance matrix, architecture trade study, and inverse parameter feasible region");
+        Register("Verify.Tab.Compliance", "全角点验证矩阵", "Compliance Matrix");
+        Register("Verify.Tab.TradeStudy", "架构方案比选", "Variants & Trade");
+        Register("Verify.Tab.Inverse", "指标反解与可行域", "Inverse Budget");
+        Register("Cascade.PinBaseline", "钉选基线", "Pin Baseline");
+        Register("Cascade.ClearBaseline", "清除基线", "Clear Baseline");
+        Register("Cascade.PinBaselineTip", "钉选当前指标为设计基线，调参时在 KPI 卡片实时显示 Δ 变化量",
+            "Pin current KPIs as a design baseline to display live Δ deltas while iterating");
+        Register("Settings.Spec.GainMax", "链路增益上限", "Max Cascade Gain");
+        Register("Settings.Spec.Flatness", "带内增益平坦度", "Gain Flatness (P-P)");
+        Register("Settings.Spec.BandRulesTitle", "多频段差异化指标规则（可选）", "Subband Differentiated Spec Rules (Optional)");
+        Register("Settings.Spec.AddBandRule", "+ 添加频段规则", "+ Add Band Rule");
+        Register("StgEd.V130.Title", "温漂系数 · 多频点手册表 · 数据可信度", "Temp Drift · Multi-Freq Table · Data Provenance");
+        Register("StgEd.V130.Provenance", "数据可信度", "Data Provenance");
     }
 }

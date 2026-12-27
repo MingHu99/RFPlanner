@@ -221,6 +221,26 @@ public partial class CascadeView : UserControl
         var compactNormStyle = (Style)FindResource("CompactPillButton");
         var miniPillStyle = (Style)FindResource("MiniPillButton");
 
+        // V1.3.0 Live Design Baseline Diff Pill & Button state
+        var baseDelta = _app.GetBaselineDelta();
+        PinBaselineBtn.Content = baseDelta != null ? Loc.Get("Cascade.ClearBaseline") : Loc.Get("Cascade.PinBaseline");
+        PinBaselineBtn.Style = baseDelta != null ? compactActStyle : compactNormStyle;
+        if (baseDelta != null)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string ipD = baseDelta.DeltaIip3Db.HasValue
+                ? string.Format(inv, " · ΔIIP3 {0:+0.0;-0.0;0.0}", baseDelta.DeltaIip3Db.Value)
+                : (baseDelta.DeltaOip3Db.HasValue ? string.Format(inv, " · ΔOIP3 {0:+0.0;-0.0;0.0}", baseDelta.DeltaOip3Db.Value) : "");
+            BaselineDiffPillText.Text = string.Format(inv, "ΔG {0:+0.00;-0.00;0.00} · ΔNF {1:+0.00;-0.00;0.00}{2}",
+                baseDelta.DeltaGainDb, baseDelta.DeltaNfDb, ipD);
+            BaselineDiffPill.ToolTip = Pick($"对比基线「{baseDelta.BaselineName}」（点击进入方案对比页）", $"Comparing vs \"{baseDelta.BaselineName}\" (click for Trade Study)");
+            BaselineDiffPill.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            BaselineDiffPill.Visibility = Visibility.Collapsed;
+        }
+
         if (_lastLang != AppLanguage.Current)
         {
             _lastLang = AppLanguage.Current;
@@ -425,6 +445,18 @@ public partial class CascadeView : UserControl
     private void DupStateBtn_Click(object s, RoutedEventArgs e) => _app.DuplicateActiveState();
     private void DelStateBtn_Click(object s, RoutedEventArgs e) => _app.DeleteActiveState();
     private void ToggleStateCompareBtn_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = !_app.ShowStateCompare; Refresh(); }
+    private void PinBaselineBtn_Click(object s, RoutedEventArgs e)
+    {
+        if (_app.Project.Baseline != null) _app.ClearBaseline();
+        else _app.PinBaseline();
+    }
+
+    private void BaselineDiffPill_Click(object s, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        _app.VerifyCenterSubTab = 1;
+        _app.ActiveNav = NavSection.VerifyCenter;
+        _app.Notify();
+    }
     private void ToggleStateDeltaBtn_Click(object s, RoutedEventArgs e)
     {
         _stateCompareShowDelta = !_stateCompareShowDelta;

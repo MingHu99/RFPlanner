@@ -10,6 +10,7 @@ public enum NavSection
     SParam,
     PhaseNoise,
     MonteCarlo,
+    VerifyCenter,
     RfTools,
     LibraryAndTools
 }

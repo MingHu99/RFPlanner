@@ -148,6 +148,16 @@
                             <Border x:Name="VerdictGainBadge" Grid.Column="5" MinWidth="52" Height="20" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock x:Name="VerdictGainText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                         </Grid>
 
+                        <!-- Row 1b: Gain Max & Gain Flatness (V1.3.0) -->
+                        <Grid Height="30" Margin="8,2,8,2">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Spec.GainMax}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                            <TextBox x:Name="TargetGainMaxBox" Grid.Column="1" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" TextChanged="Input_ValidatedChanged" />
+                            <TextBlock Grid.Column="2" Text="{loc:Tr Settings.Spec.Flatness}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Grid.Column="3" Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <TextBox x:Name="TargetFlatnessBox" Grid.Column="4" Grid.ColumnSpan="2" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" Margin="4,0,0,0" TextChanged="Input_ValidatedChanged" />
+                        </Grid>
+
                         <!-- Row 2: NF -->
                         <Grid Height="30" Margin="8,2,8,2">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
@@ -236,6 +246,14 @@
                             <TextBlock x:Name="MarDcText" Grid.Column="4" FontSize="12" FontWeight="Bold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" TextTrimming="CharacterEllipsis" Typography.NumeralAlignment="Tabular" />
                             <Border x:Name="VerdictDcBadge" Grid.Column="5" MinWidth="52" Height="20" CornerRadius="4" Padding="4,0" HorizontalAlignment="Center" VerticalAlignment="Center"><TextBlock x:Name="VerdictDcText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
                         </Grid>
+
+                        <Expander Header="{loc:Tr Settings.Spec.BandRulesTitle}" Margin="8,4,8,4">
+                            <StackPanel Margin="0,6,0,2">
+                                <StackPanel x:Name="BandRulesPanel" />
+                                <Button Content="{loc:Tr Settings.Spec.AddBandRule}" Style="{StaticResource MiniPillButton}"
+                                        HorizontalAlignment="Left" Padding="10,3" Margin="0,4,0,0" Click="AddBandRule_Click" />
+                            </StackPanel>
+                        </Expander>
 
                         <Expander Header="{loc:Tr Settings.Spec.MirrorHeader}" Margin="8,6">
                             <StackPanel>

@@ -125,9 +125,56 @@ internal static class ScreenshotGenerator
             }
             toolsView.TabMatchBtn.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-matching-light.png"));
+
+            // Shot 8-10 (V1.3.0): Verification Center — Compliance Matrix, Variants Trade Study & 2D Inverse Feasible Region
+            app.Project.Config.TargetMaxNfDb = 11.2;
+            app.Project.Config.TargetMaxGainDb = 30.0;
+            app.Project.Config.TargetMaxGainFlatnessDb = 3.2;
+            if (app.Project.Stages.Count > 6)
+            {
+                var lnaMod = app.Project.Stages[6].Clone();
+                lnaMod.TempDrift = RFPlanner.Core.Models.StageTempDriftSpec.LnaTypical();
+                lnaMod.FreqParamTable =
+                [
+                    new RFPlanner.Core.Models.StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 21.5, NfDb = 1.5, Oip3Dbm = 30.0, Op1dbDbm = 18.0 },
+                    new RFPlanner.Core.Models.StageFreqParamPoint { FreqMhz = 10000.0, GainDb = 20.0, NfDb = 1.8, Oip3Dbm = 29.0, Op1dbDbm = 17.0 },
+                    new RFPlanner.Core.Models.StageFreqParamPoint { FreqMhz = 18000.0, GainDb = 18.0, NfDb = 2.4, Oip3Dbm = 27.5, Op1dbDbm = 15.5 }
+                ];
+                app.PushUndo();
+                app.Project.Stages[6] = lnaMod;
+            }
+            app.ActiveNav = NavSection.VerifyCenter;
+            app.VerifyCenterSubTab = 0;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-verify-compliance-light.png"));
+
+            // Tab 1: Variants & Baseline Trade Study (Dual-Conv vs Low-NF Optimized Variant B + Pinned Baseline)
+            app.PinBaseline(prefix == "zh" ? "初始设计基线" : "Initial Baseline");
+            _ = app.CloneCurrentAsVariant(prefix == "zh" ? "方案 B（低噪宽带优化）" : "Variant B (Low-NF Opt)");
+            if (app.Project.Stages.Count > 6)
+            {
+                var optLna = app.Project.Stages[6].Clone();
+                optLna.NfDb = 1.1;
+                optLna.GainDb = 22.0;
+                optLna.FreqParamTable = null;
+                optLna.DcVoltageV = 5.0;
+                optLna.DcCurrentMa = 95.0;
+                app.PushUndo();
+                app.Project.Stages[6] = optLna;
+            }
+            app.VerifyCenterSubTab = 1;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-verify-trade-light.png"));
+
+            // Tab 2: Inverse Budget & 2D Feasible Region (focused on S7 1st-Stage LNA)
+            app.SelectedStageIndex = Math.Min(6, Math.Max(app.Project.Stages.Count - 1, 0));
+            app.VerifyCenterSubTab = 2;
+            app.Notify();
+            SaveOffscreen(mw, rootGrid, Path.Combine(outDir, $"{prefix}-verify-inverse-light.png"));
         }
         finally
         {
+            app.IsDirty = false;
             mw.Close();
         }
     }

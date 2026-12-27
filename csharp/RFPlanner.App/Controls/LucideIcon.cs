@@ -36,7 +36,8 @@ public enum LucideIconKind
     Moon,
     ArrowLeft,
     ArrowRight,
-    Ruler
+    Ruler,
+    ShieldCheck
 }
 
 /// <summary>
@@ -189,6 +190,8 @@ public sealed class LucideIcon : FrameworkElement
                 "M5 12h14 M12 5l7 7-7 7",
             LucideIconKind.Ruler =>
                 "M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z M14.5 12.5l2-2 M11.5 9.5l2-2 M8.5 6.5l2-2 M17.5 15.5l2-2",
+            LucideIconKind.ShieldCheck =>
+                "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z M9 12l2 2 4-4",
             _ => "M5 12h14"
         };
 

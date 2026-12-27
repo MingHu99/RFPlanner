@@ -181,6 +181,39 @@ internal static class ReportAnalyticsSectionBuilder
                 $"<table><thead><tr><th>Blocker</th><th>Frequency</th><th>Input Power</th><th>Preselector Rej.</th><th>Peak Level</th><th>Min B1dB Margin</th><th>Max Comp.</th></tr></thead><tbody>{trRows}</tbody></table>"));
         }
 
+        if (snap.ComplianceMatrix != null && snap.ComplianceMatrix.WorstByMetric.Count > 0)
+        {
+            var cm = snap.ComplianceMatrix;
+            string cmBadge = cm.OverallPassed ? "ok" : "fail";
+            string cmStatus = cm.OverallPassed ? Pick("全角点通过", "ALL PASS") : Pick("存在未达标角点", "FAILURES");
+            sb.Append(nextSec(Pick(
+                $"全频段 × 全温度 × 全工况 自动指标验证矩阵（通过率 {cm.PassRatePct:F0}% · {cm.TotalCorners} 角点）",
+                $"Multi-Corner Automated Compliance Matrix ({cm.PassRatePct:F0}% Pass · {cm.TotalCorners} Corners)")));
+            sb.Append(Pick(
+                $"<p class=\"note\">扫描范围：{cm.FreqPointsMhz.Count} 频点 × {cm.TempCornersC.Count} 温度角（{string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}）× {cm.States.Count} 工况 ｜ 通过 {cm.PassCount} · 紧裕量 {cm.TightCount} · 未达标 {cm.FailCount} <span class=\"badge {cmBadge}\">{cmStatus}</span></p>",
+                $"<p class=\"note\">Envelope: {cm.FreqPointsMhz.Count} freqs × {cm.TempCornersC.Count} temps ({string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}) × {cm.States.Count} states | Pass {cm.PassCount} · Tight {cm.TightCount} · Fail {cm.FailCount} <span class=\"badge {cmBadge}\">{cmStatus}</span></p>"));
+            var cmRows = new StringBuilder();
+            foreach (var w in cm.WorstByMetric)
+            {
+                string bCls = w.Passed ? "ok" : "fail";
+                string bTxt = w.Passed ? Pick("通过", "PASS") : Pick("未达标", "FAIL");
+                cmRows.AppendFormat(Inv,
+                    "<tr><td><b>{0}</b></td><td>{1}</td><td>{2}</td><td>{3:+0.00;-0.00;0.00} dB</td><td>{4} · {5:0}°C · {6:0.###} MHz</td><td><span class=\"badge {7}\">{8}</span></td></tr>\n",
+                    HtmlEsc(w.MetricName), HtmlEsc(w.RequirementText), HtmlEsc(w.ActualText), w.WorstMarginDb,
+                    HtmlEsc(w.StateName), w.TempC, w.FreqMhz, bCls, bTxt);
+            }
+            sb.Append(Pick(
+                $"<table><thead><tr><th>指标</th><th>规格要求</th><th>最差实测</th><th>最差裕量</th><th>最差角点定位</th><th>判定</th></tr></thead><tbody>{cmRows}</tbody></table>",
+                $"<table><thead><tr><th>Metric</th><th>Spec</th><th>Worst Value</th><th>Worst Margin</th><th>Worst Corner</th><th>Status</th></tr></thead><tbody>{cmRows}</tbody></table>"));
+        }
+
+        if (snap.TradeStudy != null && snap.TradeStudy.Rows.Count >= 2)
+        {
+            sb.Append(nextSec(Pick("多架构方案横向对比（Trade Study）", "Multi-Architecture Variant Trade Study")));
+            sb.Append($"<p class=\"note\">{HtmlEsc(snap.TradeStudy.SummaryNote)}</p>");
+            sb.Append(TradeStudyEngine.BuildTradeStudyHtmlTable(snap.TradeStudy));
+        }
+
         return sb.ToString();
     }
 
@@ -229,6 +262,22 @@ internal static class ReportAnalyticsSectionBuilder
                     ? string.Format(Inv, "{0:+0.0;-0.0;0.0} dB @ S{1} (Comp {2:F2} dB)", tr.MinMarginToB1Db.Value, tr.WorstMarginStageIdx, tr.MaxSmallSignalCompressionDb)
                     : string.Format(Inv, "Comp {0:F2} dB", tr.MaxSmallSignalCompressionDb);
                 sb.Append($"<row r=\"{row}\">{strCell(1, row, tr.Source.Name, 0)}{numCell(2, row, tr.Source.FreqMhz, sNum2)}{numCell(3, row, tr.Source.PowerDbm, sNumSign2)}{numCell(4, row, tr.TotalPreselectorRejDb, sNum2)}{strCell(5, row, marginNote, 0)}</row>");
+                row++;
+            }
+        }
+
+        if (snap.ComplianceMatrix != null && snap.ComplianceMatrix.WorstByMetric.Count > 0)
+        {
+            row++;
+            var cm = snap.ComplianceMatrix;
+            sb.Append($"<row r=\"{row}\">{strCell(1, row, Pick("全角点验证通过率 (%)", "Multi-Corner Pass (%)"), sLabel)}{numCell(2, row, cm.PassRatePct, sNum2)}{strCell(3, row, Pick("总角点数", "Total Corners"), sLabel)}{numCell(4, row, cm.TotalCorners, sNum2)}{strCell(5, row, cm.OverallPassed ? Pick("全部通过", "ALL PASS") : Pick($"未达标 {cm.FailCount} 角点", $"{cm.FailCount} FAIL"), cm.OverallPassed ? sPass : sFail)}</row>");
+            row += 2;
+            sb.Append($"<row r=\"{row}\" ht=\"22\" customHeight=\"1\">{strCell(1, row, Pick("指标", "Metric"), sHeader)}{strCell(2, row, Pick("规格要求", "Spec"), sHeader)}{strCell(3, row, Pick("最差实测", "Worst Value"), sHeader)}{strCell(4, row, Pick("最差裕量 (dB)", "Margin (dB)"), sHeader)}{strCell(5, row, Pick("最差角点", "Worst Corner"), sHeader)}</row>");
+            row++;
+            foreach (var w in cm.WorstByMetric)
+            {
+                string corner = string.Format(Inv, "{0} @ {1:0}C / {2:0.###} MHz", w.StateName, w.TempC, w.FreqMhz);
+                sb.Append($"<row r=\"{row}\">{strCell(1, row, w.MetricName, 0)}{strCell(2, row, w.RequirementText, 0)}{strCell(3, row, w.ActualText, 0)}{numCell(4, row, w.WorstMarginDb, sNumSign2)}{strCell(5, row, corner, w.Passed ? sPass : sFail)}</row>");
                 row++;
             }
         }

@@ -31,6 +31,7 @@ public partial class MainWindow : Window
     private readonly SParamView _sParamView;
     private readonly PhaseNoiseView _phaseNoiseView;
     private readonly MonteCarloView _monteCarloView;
+    private readonly VerificationCenterView _verifyCenterView;
     private readonly RfToolsView _rfToolsView;
     private readonly LibraryToolsView _libraryToolsView;
     private NavSection? _lastNavStyled;
@@ -57,6 +58,7 @@ public partial class MainWindow : Window
         _sParamView = new SParamView(_app, initialRefresh: false);
         _phaseNoiseView = new PhaseNoiseView(_app, initialRefresh: false);
         _monteCarloView = new MonteCarloView(_app, initialRefresh: false);
+        _verifyCenterView = new VerificationCenterView(_app, initialRefresh: false);
         _rfToolsView = new RfToolsView(_app, initialRefresh: false);
         _libraryToolsView = new LibraryToolsView(_app, initialRefresh: false);
         UiHelpers.AttachPopupToggleGuard(TopSpecPopup, TopSpecBtn);
@@ -243,7 +245,7 @@ public partial class MainWindow : Window
             NavGroupVerifyLbl.Visibility = vis; NavGroupDeliverLbl.Visibility = vis;
             LblCascade.Visibility = vis; LblPlots.Visibility = vis; LblDiagram.Visibility = vis;
             LblFreqPlan.Visibility = vis; LblSParam.Visibility = vis; LblPn.Visibility = vis;
-            LblMc.Visibility = vis; LblTools.Visibility = vis;
+            LblMc.Visibility = vis; LblVerify.Visibility = vis; LblTools.Visibility = vis;
             SidebarSystemScroll.Visibility = vis;
             SidebarMiniSummary.Visibility = _app.SidebarCollapsed ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -276,6 +278,7 @@ public partial class MainWindow : Window
             StyleNav(NavSParamBtn, NavSection.SParam);
             StyleNav(NavPnBtn, NavSection.PhaseNoise);
             StyleNav(NavMcBtn, NavSection.MonteCarlo);
+            StyleNav(NavVerifyBtn, NavSection.VerifyCenter);
             StyleNav(NavToolsBtn, NavSection.RfTools);
         }
 
@@ -318,6 +321,10 @@ public partial class MainWindow : Window
             case NavSection.MonteCarlo:
                 ShowOnlyView(_monteCarloView);
                 _monteCarloView.Refresh();
+                break;
+            case NavSection.VerifyCenter:
+                ShowOnlyView(_verifyCenterView);
+                _verifyCenterView.Refresh();
                 break;
             case NavSection.RfTools:
                 ShowOnlyView(_rfToolsView);

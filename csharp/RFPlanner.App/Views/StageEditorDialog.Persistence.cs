@@ -19,6 +19,7 @@ public partial class StageEditorDialog
         draft.PartNumber = PartBox.Text.Trim();
         draft.Vendor = VendorBox.Text.Trim();
         draft.Group = GroupBox.Text.Trim();
+        ApplyV130FieldsToDraft(draft);
         if (!isNonNominalState && (_app.Project.States.Count == 0
             || !_app.Project.States[0].StageBypassOverrides.TryGetValue(draft.Id, out bool nominal)
             || nominal != BypassCheck.IsChecked))

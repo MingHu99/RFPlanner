@@ -76,6 +76,7 @@ public partial class SystemSettingsDialog : Window
         MirrorIntrinsicBox.Text = _app.Project.Config.MirrorIntrinsicRejectionDb?.ToString(CultureInfo.InvariantCulture) ?? "";
         TargetSfdrBox.Text = _app.Project.Config.TargetMinSfdrDb?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
         TargetDcBox.Text = _app.Project.Config.TargetMaxDcPowerW?.ToString("0.####", CultureInfo.InvariantCulture) ?? "";
+        InitV130SpecFields();
 
         DocNumberBox.Text = _app.Project.Config.DocNumber;
         DocRevBox.Text = _app.Project.Config.DocRevision;
@@ -651,6 +652,7 @@ public partial class SystemSettingsDialog : Window
         draftCfg.MirrorIntrinsicRejectionDb = ParseOpt(MirrorIntrinsicBox);
         draftCfg.TargetMinSfdrDb = ParseOpt(TargetSfdrBox);
         draftCfg.TargetMaxDcPowerW = ParseOpt(TargetDcBox);
+        ApplyV130SpecsToDraft(draftCfg);
 
         draftCfg.DocNumber = DocNumberBox.Text.Trim();
         draftCfg.DocRevision = string.IsNullOrWhiteSpace(DocRevBox.Text) ? "V1.0" : DocRevBox.Text.Trim();

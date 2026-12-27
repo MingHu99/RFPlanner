@@ -127,6 +127,30 @@ public static class ProjectStorage
             proj.Config.MinTemperatureC > proj.Config.MaxTemperatureC)
             proj.Config.MinTemperatureC = proj.Config.MaxTemperatureC = null;
         proj.Config.TargetMinGainDb = SanOpt(proj.Config.TargetMinGainDb);
+        proj.Config.TargetMaxGainDb = SanOpt(proj.Config.TargetMaxGainDb);
+        proj.Config.TargetMaxGainFlatnessDb = SanOpt(proj.Config.TargetMaxGainFlatnessDb);
+        if (proj.Config.TargetMaxGainFlatnessDb < 0.0) proj.Config.TargetMaxGainFlatnessDb = null;
+        if (proj.Config.BandSpecRules != null)
+        {
+            proj.Config.BandSpecRules.RemoveAll(r => r == null || !double.IsFinite(r.FreqStartMhz) || !double.IsFinite(r.FreqStopMhz) || r.FreqStartMhz <= 0.0 || r.FreqStopMhz <= 0.0);
+            foreach (var r in proj.Config.BandSpecRules)
+            {
+                r.Id = string.IsNullOrWhiteSpace(r.Id) ? Guid.NewGuid().ToString("N")[..6] : r.Id;
+                r.Name ??= "";
+                if (r.FreqStartMhz > r.FreqStopMhz) (r.FreqStartMhz, r.FreqStopMhz) = (r.FreqStopMhz, r.FreqStartMhz);
+                r.MinGainDb = SanOpt(r.MinGainDb);
+                r.MaxGainDb = SanOpt(r.MaxGainDb);
+                r.MaxFlatnessDb = SanOpt(r.MaxFlatnessDb);
+                if (r.MaxFlatnessDb < 0.0) r.MaxFlatnessDb = null;
+                r.MaxNfDb = SanOpt(r.MaxNfDb);
+                if (r.MaxNfDb < 0.0) r.MaxNfDb = null;
+                r.MinIip3Dbm = SanOpt(r.MinIip3Dbm);
+                r.MinOip3Dbm = SanOpt(r.MinOip3Dbm);
+                r.MinOp1dbDbm = SanOpt(r.MinOp1dbDbm);
+                r.MinPoutDbm = SanOpt(r.MinPoutDbm);
+                r.MinSfdrDb = SanOpt(r.MinSfdrDb);
+            }
+        }
         proj.Config.TargetMaxNfDb = SanOpt(proj.Config.TargetMaxNfDb);
         proj.Config.TargetMinOp1dbDbm = SanOpt(proj.Config.TargetMinOp1dbDbm);
         proj.Config.TargetMinPoutDbm = SanOpt(proj.Config.TargetMinPoutDbm);
@@ -158,6 +182,25 @@ public static class ProjectStorage
             if (st.SplitterType.HasValue && !Enum.IsDefined(st.SplitterType.Value)) st.SplitterType = null;
             if (st.SwitchType.HasValue && !Enum.IsDefined(st.SwitchType.Value)) st.SwitchType = null;
             if (st.AttenuatorType.HasValue && !Enum.IsDefined(st.AttenuatorType.Value)) st.AttenuatorType = null;
+            if (st.DataProvenance.HasValue && !Enum.IsDefined(st.DataProvenance.Value)) st.DataProvenance = null;
+            if (st.TempDrift != null)
+            {
+                st.TempDrift.RefTempC = double.IsFinite(st.TempDrift.RefTempC) ? Math.Clamp(st.TempDrift.RefTempC, -100.0, 150.0) : 25.0;
+                st.TempDrift.GainDbPerC = double.IsFinite(st.TempDrift.GainDbPerC) ? Math.Clamp(st.TempDrift.GainDbPerC, -1.0, 1.0) : 0.0;
+                st.TempDrift.NfDbPerC = double.IsFinite(st.TempDrift.NfDbPerC) ? Math.Clamp(st.TempDrift.NfDbPerC, -1.0, 1.0) : 0.0;
+                st.TempDrift.Oip3DbPerC = double.IsFinite(st.TempDrift.Oip3DbPerC) ? Math.Clamp(st.TempDrift.Oip3DbPerC, -1.0, 1.0) : 0.0;
+                st.TempDrift.Op1dbDbPerC = double.IsFinite(st.TempDrift.Op1dbDbPerC) ? Math.Clamp(st.TempDrift.Op1dbDbPerC, -1.0, 1.0) : 0.0;
+            }
+            if (st.FreqParamTable != null)
+            {
+                st.FreqParamTable.RemoveAll(p => p == null || !double.IsFinite(p.FreqMhz) || p.FreqMhz <= 0.0 || !double.IsFinite(p.GainDb) || !double.IsFinite(p.NfDb) || p.NfDb < 0.0);
+                foreach (var p in st.FreqParamTable)
+                {
+                    p.Oip3Dbm = SanOpt(p.Oip3Dbm);
+                    p.Op1dbDbm = SanOpt(p.Op1dbDbm);
+                }
+                st.FreqParamTable = st.FreqParamTable.OrderBy(p => p.FreqMhz).ToList();
+            }
 
             st.Group ??= "";
             st.Name ??= st.Kind.DisplayName();
@@ -349,6 +392,37 @@ public static class ProjectStorage
                 if (!double.IsFinite(evm.SourceEvmPct) || evm.SourceEvmPct < 0.0) evm.SourceEvmPct = 0.0;
                 if (!double.IsFinite(evm.AmPmDegPerDb) || evm.AmPmDegPerDb < 0.0) evm.AmPmDegPerDb = 1.5;
                 if (!double.IsFinite(evm.PnLowOffsetKhz) || evm.PnLowOffsetKhz <= 0.0) evm.PnLowOffsetKhz = 30.0;
+            }
+        }
+
+        if (proj.Baseline != null)
+        {
+            proj.Baseline.Name ??= Pick("设计基线", "Baseline");
+            proj.Baseline.CreatedUtc ??= "";
+            if (!double.IsFinite(proj.Baseline.TotalGainDb) || !double.IsFinite(proj.Baseline.TotalNfDb))
+                proj.Baseline = null;
+        }
+        if (proj.Variants != null)
+        {
+            proj.Variants.RemoveAll(v => v == null || v.Stages == null);
+            var seenVarIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var v in proj.Variants)
+            {
+                if (string.IsNullOrWhiteSpace(v.Id) || !seenVarIds.Add(v.Id))
+                    v.Id = $"var-{Guid.NewGuid().ToString("N")[..6]}";
+                v.Name = string.IsNullOrWhiteSpace(v.Name) ? Pick("架构方案", "Variant") : v.Name;
+                v.Notes ??= "";
+                var sub = SanitizeLoadedProject(v.ToStandaloneProject());
+                v.Config = sub.Config;
+                v.Stages = sub.Stages;
+                v.States = sub.States;
+                v.ActiveState = sub.ActiveState;
+                v.AnalysisSettings = sub.AnalysisSettings;
+            }
+            if (proj.Variants.Count == 0)
+            {
+                proj.Variants = null;
+                proj.ActiveVariantId = null;
             }
         }
 

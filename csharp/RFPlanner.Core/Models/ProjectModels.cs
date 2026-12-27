@@ -72,7 +72,7 @@ public sealed class OperatingState
     };
 }
 
-public sealed class SystemConfig
+public sealed partial class SystemConfig
 {
     [JsonPropertyName("name")]
     public string Name { get; set; } = AppLanguage.Pick("新建射频链路", "New RF Chain");
@@ -207,9 +207,11 @@ public sealed class SystemConfig
     [JsonPropertyName("design_notes")]
     public string DesignNotes { get; set; } = "";
 
-    public SystemConfig Clone() => new()
+    public SystemConfig Clone()
     {
-        Name = Name,
+        var copy = new SystemConfig
+        {
+            Name = Name,
         Direction = Direction,
         WorkFrequencyStartMhz = WorkFrequencyStartMhz,
         WorkFrequencyStopMhz = WorkFrequencyStopMhz,
@@ -246,7 +248,10 @@ public sealed class SystemConfig
         DocRevision = DocRevision,
         Author = Author,
         DesignNotes = DesignNotes
-    };
+        };
+        CopyV130FieldsTo(copy);
+        return copy;
+    }
 }
 
 public sealed class PinnedCalloutLine
@@ -458,7 +463,7 @@ public sealed class ProjectAnalysisSettings
     };
 }
 
-public sealed class ChainProject
+public sealed partial class ChainProject
 {
     public const int CurrentSchemaVersion = 2;
 
@@ -513,9 +518,11 @@ public sealed class ChainProject
         return cfg;
     }
 
-    public ChainProject Clone() => new()
+    public ChainProject Clone()
     {
-        SchemaVersion = SchemaVersion,
+        var copy = new ChainProject
+        {
+            SchemaVersion = SchemaVersion,
         Config = Config?.Clone() ?? new SystemConfig(),
         Stages = Stages?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<Stage>(),
         States = States?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<OperatingState>(),
@@ -525,5 +532,8 @@ public sealed class ChainProject
         CustomDiagram = CustomDiagram?.Clone(),
         AnalysisSettings = AnalysisSettings?.Clone(),
         NextIdSeq = NextIdSeq
-    };
+        };
+        CopyV130FieldsTo(copy);
+        return copy;
+    }
 }

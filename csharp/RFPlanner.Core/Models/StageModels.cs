@@ -599,7 +599,7 @@ public sealed class MixerSpec
     };
 }
 
-public sealed class Stage
+public sealed partial class Stage
 {
     [JsonPropertyName("id")]
     public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
@@ -850,9 +850,11 @@ public sealed class Stage
         }
     }
 
-    public Stage Clone() => new()
+    public Stage Clone()
     {
-        Id = Id,
+        var copy = new Stage
+        {
+            Id = Id,
         Group = Group,
         Name = Name,
         PartNumber = PartNumber,
@@ -896,7 +898,10 @@ public sealed class Stage
         Mixer = Mixer?.Clone(),
         FilterBank = FilterBank?.Clone(),
         Bypassed = Bypassed
-    };
+        };
+        CopyV130FieldsTo(copy);
+        return copy;
+    }
 
     public static Stage DefaultForKind(StageKind kind, string id) => kind switch
     {

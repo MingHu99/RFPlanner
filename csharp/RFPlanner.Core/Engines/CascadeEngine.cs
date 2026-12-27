@@ -219,6 +219,9 @@ public static partial class CascadeEngine
         double totalBomCost = 0.0;
         int warningCount = 0;
         int architectureWarningCount = 0;
+        int measuredOrDsCount = 0;
+        int estimatedCount = 0;
+        int placeholderCount = 0;
 
         var stageResults = new List<StageResult>(project.Stages.Count);
         var stageDeltaF = new double[project.Stages.Count];
@@ -251,6 +254,29 @@ public static partial class CascadeEngine
             double? stageOip2 = SanitizeNullable(stage.Oip2Dbm);
             double? stageOp1db = SanitizeNullable(stage.Op1dbDbm);
             double? stageMaxPin = SanitizeNullable(stage.MaxPinDbm);
+            bool usedFreqTable = false;
+            double tempDriftGainDb = 0.0;
+            bool stageHasLoadedS2p = useS2p && stage.Kind != StageKind.SwitchFilterBank
+                && s2pMap!.TryGetValue(stage.Id, out var tsCheck) && tsCheck.Points.Count > 0;
+            if (!stageHasLoadedS2p && stage.Kind != StageKind.SwitchFilterBank
+                && stage.TrySampleFreqParamTable(freqInMhz, out double ftG, out double ftNf, out double? ftO3, out double? ftP1))
+            {
+                usedFreqTable = true;
+                stageGainDb = SanitizeFinite(ftG, stageGainDb);
+                stageNfDb = SanitizeFinite(ftNf, stageNfDb);
+                stageOip3 = SanitizeNullable(ftO3);
+                stageOp1db = SanitizeNullable(ftP1);
+            }
+            var (tDGain, tDNf, tDOip3, tDOp1db) = stage.TempDrift != null
+                ? stage.TempDrift.EvaluateDelta(effTempK)
+                : (0.0, 0.0, 0.0, 0.0);
+            if (!bypassed && Math.Abs(tDGain) > 1e-12)
+            {
+                gainDelta += tDGain;
+                tempDriftGainDb = tDGain;
+            }
+            if (!bypassed && !stage.Kind.IsPassive() && Math.Abs(tDNf) > 1e-12)
+                nfDelta += tDNf;
 
             double effGainDb, effNfDb, freqOutMhz;
             double? effOip3, effOip2, effOp1db, effLoMhz = null;
@@ -479,6 +505,11 @@ public static partial class CascadeEngine
                 effOp1db = inputRefNl && stage.Kind != StageKind.Limiter && stageOp1db.HasValue
                     ? stageOp1db.Value + gainShiftDb
                     : stageOp1db;
+                if (!stage.Kind.IsPassive())
+                {
+                    if (effOip3.HasValue && Math.Abs(tDOip3) > 1e-12) effOip3 = effOip3.Value + tDOip3;
+                    if (effOp1db.HasValue && Math.Abs(tDOp1db) > 1e-12) effOp1db = effOp1db.Value + tDOp1db;
+                }
             }
 
             double gLin = DbToLin(effGainDb);
@@ -703,6 +734,11 @@ public static partial class CascadeEngine
                 statusReason = statusReason == null ? architectureWarning : $"{architectureWarning} · {statusReason}";
             }
 
+            var effProv = stage.EffectiveProvenance(stageHasLoadedS2p);
+            if (effProv is StageDataProvenance.MeasuredS2p or StageDataProvenance.Datasheet) measuredOrDsCount++;
+            else if (effProv == StageDataProvenance.Placeholder) placeholderCount++;
+            else estimatedCount++;
+
             stageResults.Add(new StageResult
             {
                 Index = i + 1,
@@ -753,7 +789,10 @@ public static partial class CascadeEngine
                 CumIp1dbDbm = cumIp1dbDbm,
                 CumOp1dbDbm = cumOp1dbDbm,
                 Status = status,
-                StatusReason = statusReason
+                StatusReason = statusReason,
+                EffectiveProvenance = effProv,
+                TempDriftAppliedGainDb = tempDriftGainDb,
+                UsedFreqParamTable = usedFreqTable
             });
         }
 
@@ -851,7 +890,11 @@ public static partial class CascadeEngine
                 HasIncompleteOip2Data = missingOip2StageIds.Count > 0,
                 MissingOip2StageIds = missingOip2StageIds,
                 HasIncompleteOp1dbData = missingOp1dbStageIds.Count > 0,
-                MissingOp1dbStageIds = missingOp1dbStageIds
+                MissingOp1dbStageIds = missingOp1dbStageIds,
+                MeasuredOrDatasheetCount = measuredOrDsCount,
+                EstimatedCount = estimatedCount,
+                PlaceholderCount = placeholderCount,
+                MaturityPct = stageResults.Count > 0 ? (measuredOrDsCount * 100.0 / stageResults.Count) : 0.0
             }
         };
     }
@@ -894,72 +937,5 @@ public static partial class CascadeEngine
                 : poutLinearDbm - 5.0 * Math.Log10(1.0 + Math.Pow(10.0, 0.2 * deltaDb));
         }
         return poutLinearDbm;
-    }
-
-    /// <summary>
-    /// Solves the exact system IP1dB (dBm) where the actual stage-by-stage Rapp/hard-limiter transfer chain
-    /// compresses by exactly 1.0 dB relative to small-signal linear gain, matching SweepInputPower to &lt; 1e-6 dB.
-    /// </summary>
-    private static double SolveExactCascadeIp1dbDbm(
-        List<(StageKind Kind, double GainDb, double? Op1Dbm)> chain,
-        double totalSmallSignalGainDb,
-        double initialEstimateIp1dbDbm,
-        bool enableLimiterClamping)
-    {
-        double EvalCompressionDb(double pinDbm)
-        {
-            double p = pinDbm;
-            for (int k = 0; k < chain.Count; k++)
-            {
-                var st = chain[k];
-                p = ComputeStageCompressedOutputDbm(st.Kind, p + st.GainDb, st.Op1Dbm, enableLimiterClamping, enableCompression: true, out _);
-            }
-            return (pinDbm + totalSmallSignalGainDb) - p;
-        }
-
-        double lo = initialEstimateIp1dbDbm - 6.0;
-        double hi = initialEstimateIp1dbDbm + 6.0;
-        for (int expand = 0; expand < 12 && EvalCompressionDb(lo) >= 1.0; expand++)
-            lo -= 12.0;
-        for (int expand = 0; expand < 12 && EvalCompressionDb(hi) < 1.0; expand++)
-            hi += 12.0;
-
-        if (EvalCompressionDb(lo) >= 1.0 || EvalCompressionDb(hi) < 1.0)
-            return initialEstimateIp1dbDbm;
-
-        for (int iter = 0; iter < 38; iter++)
-        {
-            double mid = 0.5 * (lo + hi);
-            if (EvalCompressionDb(mid) < 1.0) lo = mid;
-            else hi = mid;
-        }
-        return 0.5 * (lo + hi);
-    }
-
-    public static OperatingState? ResolveEvalOperatingState(ChainProject project, EvaluationResult? eval)
-    {
-        if (project.States.Count == 0) return null;
-        var sum = eval?.Summary;
-        if (!string.IsNullOrEmpty(sum?.ActiveStateId))
-        {
-            var byId = project.States.FirstOrDefault(s => string.Equals(s.Id, sum.ActiveStateId, StringComparison.Ordinal));
-            if (byId != null) return byId;
-        }
-        if (sum?.ActiveStateIndex is int ei && ei >= 0 && ei < project.States.Count)
-        {
-            var atIdx = project.States[ei];
-            if (string.IsNullOrEmpty(sum.ActiveStateName)
-                || string.Equals(atIdx.Name, sum.ActiveStateName, StringComparison.Ordinal))
-                return atIdx;
-        }
-        int curIdx = Math.Clamp(project.ActiveState, 0, project.States.Count - 1);
-        if (!string.IsNullOrWhiteSpace(sum?.ActiveStateName))
-        {
-            if (string.Equals(project.States[curIdx].Name, sum.ActiveStateName, StringComparison.Ordinal))
-                return project.States[curIdx];
-            var byName = project.States.FirstOrDefault(s => string.Equals(s.Name, sum.ActiveStateName, StringComparison.Ordinal));
-            if (byName != null) return byName;
-        }
-        return project.States[curIdx];
     }
 }

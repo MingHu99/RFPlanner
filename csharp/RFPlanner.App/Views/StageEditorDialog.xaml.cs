@@ -152,6 +152,7 @@ public partial class StageEditorDialog : Window
         _baselineSummary = baseEval.Summary;
         _baselineMinP1 = baseEval.Stages.Where(s => !s.Bypassed && s.BackoffToP1db.HasValue).Select(s => s.BackoffToP1db).Min();
         PopulateFields();
+        PopulateV130Fields();
         _ready = true;
         UpdatePreview();
         RefreshS2pStatusDisplay();

@@ -2,7 +2,7 @@
 # Keeps 100% of temporary/cache/staging artifacts inside <RepoRoot>\dist\ (zero C: temp extraction)
 # and cleanly restores caller environment variables & solution NuGet assets on exit.
 param(
-    [string]$Version = '1.2.2',
+    [string]$Version = '1.3.0',
     [switch]$SkipPublish,
     [switch]$KeepPublish
 )

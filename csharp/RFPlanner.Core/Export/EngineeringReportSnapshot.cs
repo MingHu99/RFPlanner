@@ -102,6 +102,8 @@ public sealed class EngineeringReportSnapshot
     public LinkEvmResult? EvmResult { get; init; }
     public ConstellationResult? Constellation { get; init; }
     public BlockerAnalysisResult? BlockerResult { get; init; }
+    public ComplianceMatrixResult? ComplianceMatrix { get; init; }
+    public TradeStudyResult? TradeStudy { get; init; }
     public required List<ReportExporter.BomGroupRow> BomGroups { get; init; }
     public required bool IsConfirmedLinearPassive { get; init; }
 
@@ -234,6 +236,15 @@ public sealed class EngineeringReportSnapshot
                 constellation = EvmEngine.SynthesizeConstellation(analysisProject, eval, evmResult);
         }
 
+        ComplianceMatrixResult? complianceMatrix = null;
+        TradeStudyResult? tradeStudy = null;
+        if (eval.Stages.Count > 0)
+        {
+            complianceMatrix = ComplianceMatrixEngine.Evaluate(project, s2pMap, new ComplianceMatrixConfig { FreqSampleCount = 5, IncludeAllStates = true });
+            if (includeHeavyAnalytics && project.Variants != null && project.Variants.Count >= 2)
+                tradeStudy = TradeStudyEngine.CompareVariants(project, _ => s2pMap);
+        }
+
         return new EngineeringReportSnapshot
         {
             BandSweepSummary = SummarizeBand(analysisProject, eval, s2pMap),
@@ -250,6 +261,8 @@ public sealed class EngineeringReportSnapshot
             EvmResult = evmResult,
             Constellation = constellation,
             BlockerResult = blockerResult,
+            ComplianceMatrix = complianceMatrix,
+            TradeStudy = tradeStudy,
             BomGroups = bomGroups,
             IsConfirmedLinearPassive = isLinearPassive
         };

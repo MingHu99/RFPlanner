@@ -1,0 +1,223 @@
+<UserControl x:Class="RFPlanner.App.Views.VerificationCenterView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
+             xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+             Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="14,10,14,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Sub-Tab Segmented Bar & Quick Summary -->
+        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="10,7" Margin="0,0,0,10">
+            <DockPanel LastChildFill="False">
+                <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}">
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="TabComplianceBtn" Content="{loc:Tr Verify.Tab.Compliance}" Style="{StaticResource SegmentedBtnActive}" Click="TabCompliance_Click" />
+                        <Button x:Name="TabTradeBtn" Content="{loc:Tr Verify.Tab.TradeStudy}" Style="{StaticResource SegmentedBtn}" Click="TabTrade_Click" />
+                        <Button x:Name="TabInverseBtn" Content="{loc:Tr Verify.Tab.Inverse}" Style="{StaticResource SegmentedBtn}" Click="TabInverse_Click" />
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="MaturityHeaderText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                           Typography.NumeralAlignment="Tabular" />
+            </DockPanel>
+        </Border>
+
+        <!-- TAB 1: Multi-Corner Automated Compliance Matrix & Margin Heatmap -->
+        <Grid x:Name="CompliancePanel" Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Controls & KPI Strip -->
+            <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="CompFreqCountLbl" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox x:Name="CompFreqCountCombo" Width="76" Height="26" SelectedIndex="1" SelectionChanged="CompOption_Changed" Margin="0,0,12,0">
+                            <ComboBoxItem Content="5" Tag="5" />
+                            <ComboBoxItem Content="9" Tag="9" />
+                            <ComboBoxItem Content="13" Tag="13" />
+                            <ComboBoxItem Content="17" Tag="17" />
+                        </ComboBox>
+                        <CheckBox x:Name="CompAllStatesChk" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
+                                  Click="CompOption_Click" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" />
+                        <CheckBox x:Name="CompAutoSfbChk" IsChecked="True" VerticalAlignment="Center" Margin="0,0,12,0"
+                                  Click="CompOption_Click" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12" />
+                        <Button x:Name="CompRunBtn" Style="{StaticResource AccentButton}" Padding="12,4" Click="CompRun_Click" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="CompPassBadge" CornerRadius="6" Padding="8,3" BorderThickness="1" Margin="0,0,8,0">
+                            <TextBlock x:Name="CompPassBadgeText" FontSize="12" FontWeight="Bold" Typography.NumeralAlignment="Tabular" />
+                        </Border>
+                        <Button x:Name="CompJumpWorstBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Click="CompJumpWorst_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Split: Heatmap (Left) + Worst-Case Corners & Flatness (Right) -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.45*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="12">
+                    <DockPanel>
+                        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                            <TextBlock x:Name="HeatmapTitleText" Style="{StaticResource CardTitle}" />
+                            <TextBlock x:Name="HeatmapLegendText" DockPanel.Dock="Right" FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                        </DockPanel>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="HeatmapHost" />
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="1.25*" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="0.85*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12">
+                        <DockPanel>
+                            <TextBlock x:Name="WorstTableTitleText" DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="WorstMetricsHost" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource GlassPanel}" Padding="12">
+                        <DockPanel>
+                            <TextBlock x:Name="FlatnessTitleText" DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="FlatnessHost" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- TAB 2: Multi-Architecture Variants & Design Baseline Diff -->
+        <Grid x:Name="TradeStudyPanel" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Variant Actions Bar -->
+            <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="VarCloneBtn" Style="{StaticResource AccentButton}" Padding="12,4" Margin="0,0,8,0" Click="VarClone_Click" />
+                        <Button x:Name="VarPinBaselineBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Margin="0,0,8,0" Click="VarPinBaseline_Click" />
+                        <Button x:Name="VarClearBaselineBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Margin="0,0,8,0" Click="VarClearBaseline_Click" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="TradeWeightLbl" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <ComboBox x:Name="TradeWeightCombo" Width="215" Height="26" SelectedIndex="0" SelectionChanged="TradeWeight_Changed" Margin="0,0,8,0" />
+                        <Button x:Name="TradeExportHtmlBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Click="TradeExportHtml_Click" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- Baseline Diff Banner -->
+            <Border x:Name="BaselineDiffCard" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock x:Name="BaselineDiffTitle" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="BaselineDiffDetail" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,3,0,0" TextWrapping="Wrap" Typography.NumeralAlignment="Tabular" />
+                </StackPanel>
+            </Border>
+
+            <!-- Side-by-Side Variants Comparison Cards/Table -->
+            <Border Grid.Row="2" Style="{StaticResource GlassPanel}" Padding="12">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock x:Name="TradeTableTitle" Style="{StaticResource CardTitle}" />
+                        <TextBlock x:Name="TradeSummaryText" DockPanel.Dock="Right" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" />
+                    </DockPanel>
+                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="TradeTableHost" />
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- TAB 3: System Spec Inverse Decomposition & 2D Feasible Region -->
+        <Grid x:Name="InverseBudgetPanel" Grid.Row="1" Visibility="Collapsed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Stage Selector & Diagnosis -->
+            <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+                <DockPanel LastChildFill="False">
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock x:Name="InvStageLbl" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <ComboBox x:Name="InvStageCombo" Width="280" Height="26" SelectionChanged="InvStage_Changed" Margin="0,0,12,0" />
+                    </StackPanel>
+                    <Border x:Name="InvVerdictBadge" DockPanel.Dock="Right" CornerRadius="6" Padding="8,3" BorderThickness="1" VerticalAlignment="Center">
+                        <TextBlock x:Name="InvVerdictText" FontSize="12" FontWeight="Bold" />
+                    </Border>
+                </DockPanel>
+            </Border>
+
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.25*" />
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="1.0*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Left: 2D Feasible Region Chart (Gain vs Max Allowed NF) -->
+                <Border Grid.Column="0" Style="{StaticResource GlassPanel}" Padding="12">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                            <TextBlock x:Name="InvChartTitle" Style="{StaticResource CardTitle}" />
+                            <TextBlock x:Name="InvDiagnosisText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                        </StackPanel>
+                        <ctrl:RfChartCanvas x:Name="InverseRegionChart" />
+                    </DockPanel>
+                </Border>
+
+                <!-- Right: Solved Stage Parameter Limits + Segment Budget Allocation -->
+                <Grid Grid.Column="2">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="10" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="12">
+                        <StackPanel>
+                            <TextBlock x:Name="InvLimitsTitle" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <StackPanel x:Name="InvLimitsHost" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="2" Style="{StaticResource GlassPanel}" Padding="12">
+                        <DockPanel>
+                            <TextBlock x:Name="SegmentBudgetTitle" DockPanel.Dock="Top" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="SegmentBudgetHost" />
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

@@ -45,9 +45,15 @@
 
 ![RFPlanner S 参数与失配分析](docs/screenshots/en-sparam-light.png)
 
-### 4. 多线程蒙特卡洛容差与灵敏度分析
-- 多核并行执行 100–20,000 次高斯 / 均匀分布蒙特卡洛仿真，覆盖总增益、级联 NF、系统 IIP3/OIP3、输出功率及级联 OP1dB 良率。
-- 输出统计直方图、P5/P50/P95 置信区间、最坏情况边界、过程能力指数 $C_{pk}$、联合与单项良率（Yield %）及正交器件容差灵敏度分解。
+### 4. 蒙特卡洛容差、全角点验证中心、多架构比选与指标可行域
+- **多线程蒙特卡洛容差与灵敏度**：多核并行 100–20,000 次高斯 / 均匀分布仿真，覆盖总增益、NF、IIP3/OIP3、输出功率及级联 OP1dB，输出直方图、P5/P50/P95 区间、$C_{pk}$、联合与单项良率及正交器件灵敏度。
+- **全频段 × 全温度 × 全工况 自动指标验证矩阵**：支持增益上下限、带内峰峰值平坦度与多频段差异化规格规则，一键生成可点击跳转的红/黄/绿 **指标裕量热力图** 与最差角点定位。
+- **器件多维模型、温漂与数据可信度**：支持器件温漂系数（`ΔGain/°C`、`ΔNF/°C`、`ΔOIP3/°C`、`ΔOP1dB/°C`）、无 S2P 时的手册多频点线性插值表以及 `实测 S2P / 器件手册 / 工程估算 / 占位假设` 成熟度统计。
+- **设计基线 Diff、多架构横向比选与 2D 指标反解可行域**：支持一键钉选基线实时显示 `ΔGain / ΔNF / ΔIIP3 / ΔEVM / ΔDC`；同工程管理最多 6 套独立架构方案并加权评分导出；对任意关键级解析反算 **2D 增益-最大允许 NF 可行域** 及链路分段预算超支检查。
+
+![RFPlanner 全角点自动指标验证矩阵与裕量热力图（简体中文）](docs/screenshots/zh-verify-compliance-light.png)
+
+![RFPlanner 单级 2D 参数可行域与分段预算分配（简体中文）](docs/screenshots/zh-verify-inverse-light.png)
 
 ### 5. IEEE 原理框图、自由框图编辑器与多格式工程交付
 - 实时生成 **简要框图**（按功能分区折叠）、**详细工程原理框图**（标准 IEEE 射频符号与逐级参数卡片），并提供自由 **自定义框图编辑器**（射频/本振/电源/控制符号拖拽、正交连线、自适应分区框与符号镜像）。
@@ -107,10 +113,10 @@ GitHub Releases 将提供两种离线发行包：
 # 1. 编译 Release 版本
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. 运行核心射频物理、存储与导出回归测试（218 项）
+# 2. 运行核心射频物理、存储与导出回归测试（222 项）
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. 运行 WPF 桌面端交互、布局与双语测试（162 项）
+# 3. 运行 WPF 桌面端交互、布局与双语测试（164 项）
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. 运行 7 项界面、WCAG AA 对比度与代码质量静态门禁
@@ -124,10 +130,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### 本地离线打包（安装版 + 便携版）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.2.2
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.0
 ```
 
-打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.2.2_win-x64.exe`、`RFPlanner_Portable_v1.2.2_win-x64.zip` 与 `SHA256SUMS.txt`。
+打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.3.0_win-x64.exe`、`RFPlanner_Portable_v1.3.0_win-x64.zip` 与 `SHA256SUMS.txt`。
 
 ---
 
