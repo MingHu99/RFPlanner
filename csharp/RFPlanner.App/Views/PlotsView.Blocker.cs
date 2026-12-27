@@ -13,13 +13,23 @@ namespace RFPlanner.App.Views;
 
 public partial class PlotsView
 {
-    private static readonly Color[] BlockerPalette =
+    private static readonly Color[] BlockerPaletteLight =
     [
         Color.FromRgb(0x02, 0x84, 0xC7),
         Color.FromRgb(0x7C, 0x3A, 0xED),
         Color.FromRgb(0x0D, 0x94, 0x88),
         Color.FromRgb(0xDB, 0x27, 0x77)
     ];
+
+    private static readonly Color[] BlockerPaletteDark =
+    [
+        Color.FromRgb(0x38, 0xBD, 0xF8),
+        Color.FromRgb(0xC0, 0x84, 0xFC),
+        Color.FromRgb(0x2D, 0xD4, 0xBF),
+        Color.FromRgb(0xF4, 0x72, 0xB6)
+    ];
+
+    private static Color[] BlockerPalette => Helpers.ThemeManager.IsDark ? BlockerPaletteDark : BlockerPaletteLight;
 
     private bool _blockerUiSyncing;
 

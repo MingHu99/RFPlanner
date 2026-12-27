@@ -197,6 +197,25 @@ public static class ProjectStorage
                 st.Mixer = null;
             }
 
+            if (st.Kind == StageKind.Attenuator && st.EffectiveAttenuatorType() == AttenuatorType.Vva && st.VvaCurve != null)
+            {
+                st.VvaCurve.Points ??= [];
+                st.VvaCurve.Points.RemoveAll(pt => pt == null || !double.IsFinite(pt.VoltageV) || !double.IsFinite(pt.AttenDb));
+                foreach (var pt in st.VvaCurve.Points)
+                {
+                    pt.VoltageV = Math.Clamp(pt.VoltageV, -50.0, 50.0);
+                    pt.AttenDb = Math.Clamp(pt.AttenDb, 0.0, 120.0);
+                }
+                if (st.VvaCurve.Points.Count < 2)
+                    st.VvaCurve = VvaCurveSpec.DefaultPositive5V();
+                if (!double.IsFinite(st.VvaCurve.ControlVoltageV))
+                    st.VvaCurve.ControlVoltageV = st.VvaCurve.SolveVoltageForAttenDb(Math.Max(-st.GainDb, 0.0));
+            }
+            else if (st.Kind != StageKind.Attenuator)
+            {
+                st.VvaCurve = null;
+            }
+
             if (st.Kind == StageKind.SwitchFilterBank)
             {
                 st.FilterBank ??= FilterBankSpec.DefaultBroadband4Band();
@@ -268,6 +287,7 @@ public static class ProjectStorage
             mc.TargetMinIip3Dbm = SanOpt(mc.TargetMinIip3Dbm);
             mc.TargetMinOip3Dbm = SanOpt(mc.TargetMinOip3Dbm);
             mc.TargetMinPoutDbm = SanOpt(mc.TargetMinPoutDbm);
+            mc.TargetMinOp1dbDbm = SanOpt(mc.TargetMinOp1dbDbm);
         }
 
         if (proj.PhaseNoiseProfiles != null)
@@ -307,6 +327,28 @@ public static class ProjectStorage
                 c.Lines ??= new List<PinnedCalloutLine>();
                 c.Lines.RemoveAll(l => l == null);
                 foreach (var l in c.Lines) { l.Text ??= ""; l.ColorHex ??= ""; }
+            }
+            if (proj.AnalysisSettings.Blockers != null)
+            {
+                proj.AnalysisSettings.Blockers.RemoveAll(b => b == null);
+                foreach (var b in proj.AnalysisSettings.Blockers)
+                {
+                    b.Name ??= "";
+                    if (!double.IsFinite(b.FreqMhz) || b.FreqMhz <= 0.0) b.FreqMhz = Math.Max(proj.Config.CenterFreqMhz + 200.0, 100.0);
+                    if (!double.IsFinite(b.PowerDbm)) b.PowerDbm = -20.0;
+                    b.PowerDbm = Math.Clamp(b.PowerDbm, -150.0, 80.0);
+                }
+            }
+            if (proj.AnalysisSettings.ModulationEvm != null)
+            {
+                var evm = proj.AnalysisSettings.ModulationEvm;
+                if (!Enum.IsDefined(evm.Preset)) evm.Preset = ModulationPreset.Qam256Ofdm;
+                if (!double.IsFinite(evm.PaprDb)) evm.PaprDb = 10.5;
+                evm.PaprDb = Math.Clamp(evm.PaprDb, 0.0, 20.0);
+                if (!double.IsFinite(evm.TargetEvmPct) || evm.TargetEvmPct <= 0.0) evm.TargetEvmPct = 3.5;
+                if (!double.IsFinite(evm.SourceEvmPct) || evm.SourceEvmPct < 0.0) evm.SourceEvmPct = 0.0;
+                if (!double.IsFinite(evm.AmPmDegPerDb) || evm.AmPmDegPerDb < 0.0) evm.AmPmDegPerDb = 1.5;
+                if (!double.IsFinite(evm.PnLowOffsetKhz) || evm.PnLowOffsetKhz <= 0.0) evm.PnLowOffsetKhz = 30.0;
             }
         }
 
@@ -612,8 +654,8 @@ public static class ProjectStorage
             FormattableString.Invariant($"TotalGain(dB),{s.TotalGainDb:F2},TotalNF(dB),{s.TotalNfDb:F2},TotalIIP3(dBm),{FmtOpt(s.TotalIip3Dbm)},TotalOIP3(dBm),{FmtOpt(s.TotalOip3Dbm)},TotalIIP2(dBm),{FmtOpt(s.TotalIip2Dbm)},TotalOP1dB(dBm),{FmtOpt(s.TotalOp1dbDbm)},Pout(dBm),{s.OutputPowerDbm:F2},OutNoise(dBm/Hz),{s.OutputNoiseDensityDbmHz:F2},PAE(%),{FmtOpt(s.PaePct)},SFDR(dB),{FmtOpt(s.SfdrDb)},OutSNR(dB),{s.SnrOutDb:F2},OIP3Data,{oip3Completeness},OP1dBData,{op1dbCompleteness}")));
         sb.AppendLine();
         sb.AppendLine(Pick(
-            "级序号,分组,器件名称,型号,类型,状态,单级增益(dB),单级NF(dB),单级OIP3(dBm),单级OIP2(dBm),单级OP1dB(dBm),输入频率(MHz),输出频率(MHz),Pin(dBm),Pout(dBm),P1dB裕量(dB),累计增益(dB),累计NF(dB),NF占比(%),IP3占比(%),累计IIP3(dBm),累计OIP3(dBm),累计IIP2(dBm),累计OP1dB(dBm)",
-            "Stage,Group,Name,PartNumber,Kind,Status,Gain(dB),NF(dB),OIP3(dBm),OIP2(dBm),OP1dB(dBm),FreqIn(MHz),FreqOut(MHz),Pin(dBm),Pout(dBm),P1dBMargin(dB),CumGain(dB),CumNF(dB),NFShare(%),IP3Share(%),CumIIP3(dBm),CumOIP3(dBm),CumIIP2(dBm),CumOP1dB(dBm)"));
+            "级序号,分组,器件名称,型号,类型,状态,单级增益(dB),单级NF(dB),单级OIP3(dBm),单级OIP2(dBm),单级OP1dB(dBm),输入频率(MHz),输出频率(MHz),Pin(dBm),Pout(dBm),P1dB裕量(dB),累计增益(dB),累计NF(dB),NF占比(%),IP3占比(%),累计IIP3(dBm),累计OIP3(dBm),累计IIP2(dBm),累计OP1dB(dBm),Vctrl(V)",
+            "Stage,Group,Name,PartNumber,Kind,Status,Gain(dB),NF(dB),OIP3(dBm),OIP2(dBm),OP1dB(dBm),FreqIn(MHz),FreqOut(MHz),Pin(dBm),Pout(dBm),P1dBMargin(dB),CumGain(dB),CumNF(dB),NFShare(%),IP3Share(%),CumIIP3(dBm),CumOIP3(dBm),CumIIP2(dBm),CumOP1dB(dBm),Vctrl(V)"));
 
         foreach (var st in eval.Stages)
         {
@@ -653,7 +695,8 @@ public static class ProjectStorage
                 FmtOpt(st.CumIip3Dbm),
                 FmtOpt(st.CumOip3Dbm),
                 FmtOpt(st.CumIip2Dbm),
-                FmtOpt(st.CumOp1dbDbm)));
+                FmtOpt(st.CumOp1dbDbm),
+                FmtOpt(st.VvaControlVoltageV)));
         }
 
         // Atomic write UTF-8 with BOM so Excel renders Chinese headers flawlessly

@@ -3,7 +3,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ctrl="clr-namespace:RFPlanner.App.Controls"
              xmlns:loc="clr-namespace:RFPlanner.App.Localization"
-             Background="Transparent">
+             Background="Transparent"
+             PreviewKeyDown="LibraryRoot_PreviewKeyDown">
     <UserControl.Resources>
         <Style x:Key="HeaderFilterButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
@@ -237,6 +238,7 @@
                                 Padding="12,0">
                             <DockPanel VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button x:Name="QuickInsertBtn" Content="{loc:Tr Lib.QuickInsert}" MinWidth="68" Style="{StaticResource ActivePillButton}" Margin="0,0,5,0" Click="DrawerInsertToChain_Click" />
                                     <Button x:Name="QuickReplaceBtn" Content="{loc:Tr Lib.QuickReplace}" MinWidth="78" Style="{StaticResource AccentButton}" Margin="0,0,6,0" Click="DrawerReplaceStage_Click" />
                                     <Button x:Name="QuickPdfBtn" Content="{loc:Tr Lib.QuickPdf}" MinWidth="78" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenPdf_Click" />
                                     <Button x:Name="QuickS2pBtn" Content="{loc:Tr Lib.QuickS2p}" MinWidth="82" Style="{StaticResource MiniPillButton}" Margin="0,0,5,0" Click="QuickOpenS2p_Click" />

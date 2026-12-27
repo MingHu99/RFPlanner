@@ -576,6 +576,16 @@ public partial class DiagramView : UserControl
     {
         if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2)
         {
+            if (_app.DiagramDetailed)
+            {
+                int hitStage = LiveDiagram.HitTestStage(e.GetPosition(LiveDiagram));
+                if (hitStage >= 0 && hitStage < _app.Project.Stages.Count)
+                {
+                    StageEditorDialog.ShowSteppable(_app, hitStage, Window.GetWindow(this));
+                    e.Handled = true;
+                    return;
+                }
+            }
             FitToWindow();
             e.Handled = true;
             return;
@@ -610,9 +620,25 @@ public partial class DiagramView : UserControl
     private void DiagramScroller_PreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
         if (!_panning || e.ChangedButton != _panButton) return;
+        var endPt = e.GetPosition(DiagramScroller);
+        bool wasClick = _panButton == MouseButton.Left
+            && Math.Abs(endPt.X - _panStart.X) < 4.0
+            && Math.Abs(endPt.Y - _panStart.Y) < 4.0;
         _panning = false;
         DiagramScroller.ReleaseMouseCapture();
         DiagramScroller.Cursor = Cursors.Hand;
+        if (wasClick && _app.DiagramDetailed)
+        {
+            int hitStage = LiveDiagram.HitTestStage(e.GetPosition(LiveDiagram));
+            if (hitStage >= 0 && hitStage < _app.Project.Stages.Count)
+            {
+                _app.SelectStage(hitStage);
+                var st = _app.Project.Stages[hitStage];
+                _app.StatusMessage = Pick(
+                    $"已选中 S{hitStage + 1} {st.Name}（双击可编辑参数）",
+                    $"Selected S{hitStage + 1} {st.Name} (double-click to edit)");
+            }
+        }
     }
 
     private void CustomScroller_PreviewMouseWheel(object sender, MouseWheelEventArgs e)

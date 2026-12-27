@@ -38,6 +38,7 @@ public partial class CascadeView : UserControl
 
     internal sealed class StateCompareRowVm
     {
+        public int StateIndex { get; init; }
         public string Name { get; init; } = "";
         public string Pin { get; init; } = "";
         public string Freq { get; init; } = "";
@@ -185,15 +186,12 @@ public partial class CascadeView : UserControl
         return sb.ToString().TrimEnd();
     }
 
+    private bool _stateCompareShowDelta;
+
     private void OpenStageEditor(int stageIdx)
     {
         if (stageIdx < 0 || stageIdx >= _app.Project.Stages.Count) return;
-        _app.SelectStage(stageIdx);
-        var dlg = new StageEditorDialog(_app, stageIdx)
-        {
-            Owner = Window.GetWindow(this)
-        };
-        dlg.ShowDialog();
+        StageEditorDialog.ShowSteppable(_app, stageIdx, Window.GetWindow(this));
     }
 
     private static T? FindVisualAncestor<T>(DependencyObject? current) where T : DependencyObject
@@ -240,29 +238,45 @@ public partial class CascadeView : UserControl
             ColStateIp3.Header = isTx ? "OIP3" : "IIP3";
             ColStateSensOrPae.Header = isTx ? "PAE(%)" : Pick("灵敏度(dBm)", "Sens (dBm)");
             var allEvals = CascadeEngine.EvaluateAllStates(_app.Project, _app.S2pMap);
-            StateCompareGrid.ItemsSource = allEvals.Select(r =>
+            var nomSum = allEvals.Count > 0 ? allEvals[0].Summary : null;
+            StateDeltaToggleBtn.Style = (Style)FindResource(_stateCompareShowDelta ? "CompactActivePillButton" : "CompactPillButton");
+            _syncing = true;
+            StateCompareGrid.ItemsSource = allEvals.Select((r, idx) =>
             {
+                bool isDelta = _stateCompareShowDelta && idx > 0 && nomSum != null;
                 double? ip3Val = isTx ? r.Summary.TotalOip3Dbm : r.Summary.TotalIip3Dbm;
-                string ip3Disp = r.Summary.HasIncompleteOip3Data
-                    ? (ip3Val.HasValue ? $"{CascadeEngine.FormatOpt(ip3Val)}*" : Pick("缺OIP3", "No OIP3"))
-                    : CascadeEngine.FormatOpt(ip3Val);
-                string op1Disp = r.Summary.HasIncompleteOp1dbData
-                    ? (r.Summary.TotalOp1dbDbm.HasValue ? $"{CascadeEngine.FormatOpt(r.Summary.TotalOp1dbDbm)}*" : Pick("缺OP1dB", "No OP1dB"))
-                    : CascadeEngine.FormatOpt(r.Summary.TotalOp1dbDbm);
+                double? nomIp3 = nomSum != null ? (isTx ? nomSum.TotalOip3Dbm : nomSum.TotalIip3Dbm) : null;
+                string ip3Disp = isDelta
+                    ? (ip3Val.HasValue && nomIp3.HasValue ? $"{ip3Val.Value - nomIp3.Value:+0.0;-0.0;0.0}" : "—")
+                    : r.Summary.HasIncompleteOip3Data
+                        ? (ip3Val.HasValue ? $"{CascadeEngine.FormatOpt(ip3Val)}*" : Pick("缺OIP3", "No OIP3"))
+                        : CascadeEngine.FormatOpt(ip3Val);
+                string op1Disp = isDelta
+                    ? (r.Summary.TotalOp1dbDbm.HasValue && nomSum!.TotalOp1dbDbm.HasValue ? $"{r.Summary.TotalOp1dbDbm.Value - nomSum.TotalOp1dbDbm.Value:+0.0;-0.0;0.0}" : "—")
+                    : r.Summary.HasIncompleteOp1dbData
+                        ? (r.Summary.TotalOp1dbDbm.HasValue ? $"{CascadeEngine.FormatOpt(r.Summary.TotalOp1dbDbm)}*" : Pick("缺OP1dB", "No OP1dB"))
+                        : CascadeEngine.FormatOpt(r.Summary.TotalOp1dbDbm);
+                string sensDisp = isTx
+                    ? (isDelta
+                        ? (r.Summary.PaePct.HasValue && nomSum!.PaePct.HasValue ? $"{r.Summary.PaePct.Value - nomSum.PaePct.Value:+0.0;-0.0;0.0}%" : "—")
+                        : (r.Summary.PaePct.HasValue ? $"{r.Summary.PaePct.Value:F1}%" : "—"))
+                    : (isDelta
+                        ? $"{r.Summary.SensitivityDbm - nomSum!.SensitivityDbm:+0.0;-0.0;0.0}"
+                        : $"{r.Summary.SensitivityDbm:F1}");
+                bool isActive = idx == _app.Project.ActiveState;
                 return new StateCompareRowVm
                 {
-                    Name = r.Summary.ActiveStateName,
+                    StateIndex = idx,
+                    Name = isActive ? $"● {r.Summary.ActiveStateName}" : r.Summary.ActiveStateName,
                     Pin = $"{r.Summary.EffectivePinDbm:+0.0;-0.0;0.0}",
                     Freq = CascadeEngine.FormatFreq(r.Summary.EffectiveFreqMhz),
                     Temp = $"{r.Summary.EffectiveTempK - 273.15:F0}°C",
-                    Gain = $"{r.Summary.TotalGainDb:+0.00;-0.00;0.00}",
-                    Nf = $"{r.Summary.TotalNfDb:F2}",
+                    Gain = isDelta ? $"{r.Summary.TotalGainDb - nomSum!.TotalGainDb:+0.00;-0.00;0.00}" : $"{r.Summary.TotalGainDb:+0.00;-0.00;0.00}",
+                    Nf = isDelta ? $"{r.Summary.TotalNfDb - nomSum!.TotalNfDb:+0.00;-0.00;0.00}" : $"{r.Summary.TotalNfDb:F2}",
                     Iip3 = ip3Disp,
                     Op1 = op1Disp,
-                    Pout = $"{r.Summary.OutputPowerDbm:+0.0;-0.0;0.0}",
-                    Sens = isTx
-                        ? (r.Summary.PaePct.HasValue ? $"{r.Summary.PaePct.Value:F1}%" : "—")
-                        : $"{r.Summary.SensitivityDbm:F1}",
+                    Pout = isDelta ? $"{r.Summary.OutputPowerDbm - nomSum!.OutputPowerDbm:+0.0;-0.0;0.0}" : $"{r.Summary.OutputPowerDbm:+0.0;-0.0;0.0}",
+                    Sens = sensDisp,
                     SortPin = r.Summary.EffectivePinDbm,
                     SortFreq = r.Summary.EffectiveFreqMhz,
                     SortTemp = r.Summary.EffectiveTempK,
@@ -274,6 +288,9 @@ public partial class CascadeView : UserControl
                     SortSens = isTx ? (r.Summary.PaePct ?? double.NegativeInfinity) : r.Summary.SensitivityDbm
                 };
             }).ToList();
+            if (_app.Project.ActiveState >= 0 && _app.Project.ActiveState < allEvals.Count)
+                StateCompareGrid.SelectedIndex = _app.Project.ActiveState;
+            _syncing = false;
         }
 
         // 3. Stage Cards (Action-oriented toggle)
@@ -408,6 +425,19 @@ public partial class CascadeView : UserControl
     private void DupStateBtn_Click(object s, RoutedEventArgs e) => _app.DuplicateActiveState();
     private void DelStateBtn_Click(object s, RoutedEventArgs e) => _app.DeleteActiveState();
     private void ToggleStateCompareBtn_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = !_app.ShowStateCompare; Refresh(); }
+    private void ToggleStateDeltaBtn_Click(object s, RoutedEventArgs e)
+    {
+        _stateCompareShowDelta = !_stateCompareShowDelta;
+        _lastStateCompareRev = ulong.MaxValue;
+        Refresh();
+    }
+
+    private void StateCompareGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncing) return;
+        if (StateCompareGrid.SelectedItem is StateCompareRowVm row && row.StateIndex != _app.Project.ActiveState)
+            _app.SelectState(row.StateIndex);
+    }
     private void ToggleCardDensity_Click(object s, RoutedEventArgs e)
     {
         _app.Preferences.CascadeCardDetailed = !_app.Preferences.CascadeCardDetailed;

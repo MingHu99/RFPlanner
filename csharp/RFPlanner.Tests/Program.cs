@@ -91,6 +91,7 @@ V120BlockerAndLibraryTests.RunAll();
 V121MathAuditTests.RunAll();
 V121EngineeringAndSecurityTests.RunAll();
 V121ChartsAndEvmAuditTests.RunAll();
+V122EnhancementsTests.RunAll();
 ImpedanceMatchTests.RunAll();
 LocalizationTests.RunAll();
 

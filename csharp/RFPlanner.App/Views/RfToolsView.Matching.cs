@@ -79,7 +79,9 @@ public partial class RfToolsView
             Clear(Pick("请输入有效阻抗，电阻须大于零", "Enter valid impedances with positive resistance"));
             return;
         }
-        double minQ = ImpedanceMatchEngine.MinimumQ(rs, rl);
+        var zSource = new System.Numerics.Complex(rs, xs);
+        var zLoad = new System.Numerics.Complex(rl, xl);
+        double minQ = ImpedanceMatchEngine.MinimumQ(zSource, zLoad, topology);
         MatchMinimum.Text = $"Qmin = {minQ:G5}";
         double q = TryParse(MatchQ, out double loaded) ? loaded : double.NaN;
         if (MatchQ.IsEnabled && !(q > minQ))

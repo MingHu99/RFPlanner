@@ -54,6 +54,7 @@ public sealed partial class ComponentLibrary
 
     private const string LegacyJsonMigratedMetaKey = "legacy_json_migrated";
     private const string BuiltinBackfillV1MetaKey = "builtin_backfill_v1";
+    private const string BuiltinBackfillV2VvaMetaKey = "builtin_backfill_v2_vva";
     private const string SeedMigrationPinMetaPrefix = "seed_migration_pin_";
     private static readonly Lazy<HashSet<string>> BuiltinIdSet = new(() =>
         new HashSet<string>(BuiltinBroadbandCatalog().Entries.Select(e => e.Id), StringComparer.Ordinal));
@@ -172,6 +173,7 @@ public sealed partial class ComponentLibrary
                 if (!alreadyInitialized)
                     db.SetMeta(LegacyJsonMigratedMetaKey, "1");
                 bool runOneTimeBackfill = !string.Equals(db.GetMeta(BuiltinBackfillV1MetaKey), "1", StringComparison.Ordinal);
+                bool runVvaBackfill = !string.Equals(db.GetMeta(BuiltinBackfillV2VvaMetaKey), "1", StringComparison.Ordinal);
                 // Idempotent upgrade for existing SQLite databases: add newly shipped built-ins (e.g. lib-qpa2212),
                 // migrate exact untouched historical seeds, and perform one-time metadata backfill without resurrecting user-cleared fields.
                 var existingById = db.LoadAllEntries().ToDictionary(e => e.Id, StringComparer.Ordinal);
@@ -191,15 +193,27 @@ public sealed partial class ComponentLibrary
                         upgrades.Add(migrated);
                         continue;
                     }
-                    if (isCustomizedLegacy || !runOneTimeBackfill)
+                    if (isCustomizedLegacy)
                         continue;
-                    if (ApplyLegacyBuiltinBackfill(cur, b))
+                    bool upgraded = false;
+                    if (runOneTimeBackfill && ApplyLegacyBuiltinBackfill(cur, b))
+                        upgraded = true;
+                    if (runVvaBackfill && cur.Stage.Kind == StageKind.Attenuator
+                        && cur.Stage.EffectiveAttenuatorType() == AttenuatorType.Vva
+                        && cur.Stage.VvaCurve == null && b.Stage.VvaCurve != null)
+                    {
+                        cur.Stage.VvaCurve = b.Stage.VvaCurve.Clone();
+                        upgraded = true;
+                    }
+                    if (upgraded)
                         upgrades.Add(cur);
                 }
                 if (upgrades.Count > 0)
                     db.UpsertBuiltinsRespectingTombstones(upgrades, onlyIfNotExists: false);
                 if (runOneTimeBackfill)
                     db.SetMeta(BuiltinBackfillV1MetaKey, "1");
+                if (runVvaBackfill)
+                    db.SetMeta(BuiltinBackfillV2VvaMetaKey, "1");
             }
         }
 

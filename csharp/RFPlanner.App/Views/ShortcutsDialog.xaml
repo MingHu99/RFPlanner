@@ -1,0 +1,26 @@
+<Window x:Class="RFPlanner.App.Views.ShortcutsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+        Title="{loc:Tr Shortcuts.Title}"
+        Width="520" Height="470" MinWidth="460" MinHeight="380"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Grid.Row="0" Text="{loc:Tr Shortcuts.Title}" FontSize="16" FontWeight="Bold"
+                   Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,10" />
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="ListPanel" />
+        </ScrollViewer>
+
+        <Button Grid.Row="2" Content="{loc:Tr Shortcuts.Close}" Style="{StaticResource AccentButton}"
+                HorizontalAlignment="Right" Padding="18,6" Margin="0,12,0,0" Click="Close_Click" />
+    </Grid>
+</Window>

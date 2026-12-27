@@ -297,12 +297,7 @@
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="FileContextMenu">
                                     <MenuItem Header="{loc:Tr Menu.File.NewBlank}" InputGestureText="Ctrl+N" Click="PresetBlank_Click" />
-                                    <MenuItem Header="{loc:Tr Menu.File.Templates}">
-                                        <MenuItem Header="{loc:Tr Menu.File.TplAmp}" Click="PresetAmplifier_Click" />
-                                        <MenuItem Header="{loc:Tr Menu.File.TplRx2}" Click="PresetRx2_Click" />
-                                        <MenuItem Header="{loc:Tr Menu.File.TplTx2}" Click="PresetTx2_Click" />
-                                        <MenuItem Header="{loc:Tr Menu.File.TplLnaFe}" Click="PresetLnaFe_Click" />
-                                    </MenuItem>
+                                    <MenuItem Header="{loc:Tr Menu.File.Templates}" InputGestureText="Ctrl+Shift+N" Click="TemplateGallery_Click" />
                                     <Separator />
                                     <MenuItem Header="{loc:Tr Menu.File.Open}" InputGestureText="Ctrl+O" Click="OpenProject_Click" />
                                     <MenuItem x:Name="MiRecentFiles" Header="{loc:Tr Menu.File.Recent}" />
@@ -319,6 +314,7 @@
                                     <Separator />
                                     <MenuItem Header="{loc:Tr Menu.File.CheckUpdate}" Click="CheckUpdate_Click" />
                                     <MenuItem x:Name="MiAutoCheckUpdates" Header="{loc:Tr Menu.File.AutoCheckUpdates}" IsCheckable="True" Click="AutoCheckUpdates_Click" />
+                                    <MenuItem Header="{loc:Tr Menu.File.Shortcuts}" InputGestureText="F1" Click="Shortcuts_Click" />
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -327,12 +323,15 @@
                             </StackPanel>
                         </Button>
 
-                        <!-- 2. Icon-Only Undo / Redo -->
+                        <!-- 2. Icon-Only Undo / Redo / Theme -->
                         <Button x:Name="UndoBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="Undo_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Top.UndoTip}">
                             <ctrl:LucideIcon Icon="Undo" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                         </Button>
-                        <Button x:Name="RedoBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="Redo_Click" Margin="0,0,8,0" ToolTip="{loc:Tr Top.RedoTip}">
+                        <Button x:Name="RedoBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="Redo_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Top.RedoTip}">
                             <ctrl:LucideIcon Icon="Redo" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
+                        </Button>
+                        <Button x:Name="TopThemeToggleBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="ThemeToggle_Click" Margin="0,0,8,0" ToolTip="{loc:Tr Top.ThemeBtnTip}">
+                            <ctrl:LucideIcon x:Name="TopThemeIcon" Icon="Moon" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                         </Button>
 
                         <!-- 3. Always-Visible Spec Bus Pill + Quick Spec Checklist Dropdown -->

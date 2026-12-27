@@ -49,6 +49,8 @@ public static class ExcelExporter
         string sheet2 = BuildCascadeFormulaSheet(project, eval, snap.SpecChecks);
         string sheet3 = BuildMultiStateSheet(project, snap.AllStates);
         string sheet4 = BuildBomSheet(project, snap.BomGroups);
+        string sheet5 = ReportAnalyticsSectionBuilder.BuildExcelAnalyticsSheet(
+            project, snap, StrCell, NumCell, STitle, SHeader, SNum2, SSign2, SPass, SFail, SLabel);
 
         string tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -65,6 +67,7 @@ public static class ExcelExporter
                 WriteEntry(zip, "xl/worksheets/sheet2.xml", sheet2);
                 WriteEntry(zip, "xl/worksheets/sheet3.xml", sheet3);
                 WriteEntry(zip, "xl/worksheets/sheet4.xml", sheet4);
+                WriteEntry(zip, "xl/worksheets/sheet5.xml", sheet5);
             }
 
             File.Move(tmpPath, path, overwrite: true);
@@ -640,6 +643,7 @@ public static class ExcelExporter
           <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
           <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
           <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+          <Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
         </Types>
         """;
 
@@ -657,7 +661,8 @@ public static class ExcelExporter
           <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
           <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
           <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>
-          <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+          <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>
+          <Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
         </Relationships>
         """;
 
@@ -670,6 +675,7 @@ public static class ExcelExporter
             <sheet name="{Pick("级联链路预算", "Cascade Budget")}" sheetId="2" r:id="rId2"/>
             <sheet name="{Pick("多状态对比", "Operating States")}" sheetId="3" r:id="rId3"/>
             <sheet name="{Pick("BOM与功耗清单", "BOM &amp; SWaP-C")}" sheetId="4" r:id="rId4"/>
+            <sheet name="{Pick("EVM与阻塞分析", "EVM &amp; Blocker")}" sheetId="5" r:id="rId5"/>
           </sheets>
           <calcPr calcId="191029" fullCalcOnLoad="1"/>
         </workbook>

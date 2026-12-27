@@ -22,6 +22,40 @@ public sealed class DiagramCanvas : FrameworkElement
     private EvaluationResult? _eval;
     private bool _detailed;
     private Size _logicalSize = new(960, 360);
+    private readonly List<(int StageIndex, Rect Bounds)> _stageHitRects = [];
+
+    /// <summary>Hit-tests a logical canvas point against Detailed Block Diagram stage cards (0-based index, or -1).</summary>
+    public int HitTestStage(Point logicalPoint)
+    {
+        if (!_detailed || _eval == null || _eval.Stages.Count == 0) return -1;
+        if (_stageHitRects.Count == 0)
+            RebuildDetailedHitRects(_eval, _stageHitRects);
+        foreach (var (idx, rect) in _stageHitRects)
+            if (rect.Contains(logicalPoint)) return idx;
+        return -1;
+    }
+
+    private static void RebuildDetailedHitRects(EvaluationResult eval, List<(int StageIndex, Rect Bounds)> list)
+    {
+        list.Clear();
+        int n = eval.Stages.Count;
+        if (n == 0) return;
+        int maxPerRow = n <= 8 ? n : 7;
+        int rowCount = (n + maxPerRow - 1) / maxPerRow;
+        const double colW = 154.0, startX = 134.0, rowPitch = 294.0;
+        for (int row = 0; row < rowCount; row++)
+        {
+            int rowStart = row * maxPerRow;
+            int rowEnd = Math.Min((row + 1) * maxPerRow, n);
+            double rowTop = 92.0 + row * rowPitch;
+            double symCy = rowTop + 92.0;
+            for (int localI = 0, i = rowStart; i < rowEnd; localI++, i++)
+            {
+                double cx = startX + localI * colW + 64.0;
+                list.Add((i, new Rect(cx - 66.0, rowTop + 26.0, 132.0, (symCy + 156.0) - (rowTop + 26.0))));
+            }
+        }
+    }
 
     private static readonly Typeface YaHei = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Typeface YaHeiBold = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
@@ -48,6 +82,8 @@ public sealed class DiagramCanvas : FrameworkElement
         _project = project;
         _eval = eval;
         _detailed = detailed;
+        _stageHitRects.Clear();
+        if (detailed) RebuildDetailedHitRects(eval, _stageHitRects);
         _logicalSize = ComputeLogicalSize(eval, detailed);
         Width = _logicalSize.Width;
         Height = _logicalSize.Height;
@@ -398,7 +434,18 @@ public sealed class DiagramCanvas : FrameworkElement
             {
                 var s = eval.Stages[i];
                 double cx = startX + localI * colW + 64.0;
-                double leftPin = cx - 26.0, rightPin = cx + 26.0;
+                double leftPin = s.Kind switch
+                {
+                    StageKind.Amplifier => cx - 22.0,
+                    StageKind.Mixer => cx - 19.0,
+                    _ => cx - 26.0
+                };
+                double rightPin = s.Kind switch
+                {
+                    StageKind.Amplifier => cx + 23.0,
+                    StageKind.Mixer => cx + 19.0,
+                    _ => cx + 26.0
+                };
 
                 DrawArrow(dc, new Point(prevX, symCy), new Point(leftPin, symCy), arrowPen);
                 DrawCentered(dc, $"S{s.Index} {s.Name}", cx, rowTop + 42, 11.5, s.Bypassed ? inkMuted : inkPrimary, dpi, YaHeiBold, maxWidth: 142);
@@ -466,27 +513,68 @@ public sealed class DiagramCanvas : FrameworkElement
 
     private static void DrawRfSymbol(DrawingContext dc, StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, AttenuatorType attenuatorType, int sfbBranches, int sfbActive, double cx, double cy, string? loLabel, string? sfbLabel, double dpi, bool dark)
     {
-        const double glyphBox = 44.0;
+        if (kind == StageKind.Amplifier)
+        {
+            var geo = new StreamGeometry();
+            using (var ctx = geo.Open())
+            {
+                ctx.BeginFigure(new Point(cx - 22.0, cy - 18.5), true, true);
+                ctx.LineTo(new Point(cx + 23.0, cy), true, false);
+                ctx.LineTo(new Point(cx - 22.0, cy + 18.5), true, false);
+            }
+            geo.Freeze();
+            dc.DrawGeometry(
+                dark ? B(0x13, 0x24, 0x3D) : B(0xEF, 0xF6, 0xFF),
+                dark ? P(0x4C, 0x9D, 0xFF, 2.0) : P(0x00, 0x6F, 0xE6, 2.0),
+                geo);
+            dc.DrawLine(
+                dark ? P(0x4C, 0x9D, 0xFF, 2.6) : P(0x00, 0x6F, 0xE6, 2.6),
+                new Point(cx - 22.0, cy - 18.5),
+                new Point(cx - 22.0, cy + 18.5));
+            return;
+        }
+
+        if (kind == StageKind.Mixer)
+        {
+            const double r = 19.0, d = 9.5;
+            Brush mixBg = dark ? B(0x21, 0x19, 0x36) : B(0xF5, 0xF3, 0xFF);
+            Pen mixPen = dark ? P(0xC4, 0x8B, 0xFF, 2.0) : P(0x8B, 0x3F, 0xD8, 2.0);
+            dc.DrawEllipse(mixBg, mixPen, new Point(cx, cy), r, r);
+            dc.DrawLine(mixPen, new Point(cx - d, cy - d), new Point(cx + d, cy + d));
+            dc.DrawLine(mixPen, new Point(cx - d, cy + d), new Point(cx + d, cy - d));
+            if (loLabel != null)
+            {
+                Brush loBr = dark ? B(0xC4, 0x8B, 0xFF) : B(0x8B, 0x3F, 0xD8);
+                Pen loPen = dark ? P(0xC4, 0x8B, 0xFF, 1.6) : P(0x8B, 0x3F, 0xD8, 1.6);
+                DrawArrow(dc, new Point(cx, cy + r + 25.0), new Point(cx, cy + r + 1.0), loPen);
+                DrawCentered(dc, $"LO {loLabel}", cx, cy + r + 37.0, 10.0, loBr, dpi, YaHeiBold, maxWidth: 142);
+            }
+            return;
+        }
+
+        // Standard boxed RF component frame (52x38) cleanly aligned on the horizontal signal axis
+        Brush frameBg = kind == StageKind.Limiter
+            ? (dark ? B(0x2A, 0x16, 0x1A) : B(0xFE, 0xF2, 0xF2))
+            : (dark ? B(0x1C, 0x24, 0x33) : Brushes.White);
+        Pen framePen = kind == StageKind.Limiter
+            ? (dark ? P(0xFF, 0x6E, 0x64, 1.6) : P(0xD6, 0x33, 0x2A, 1.6))
+            : (dark ? P(0x47, 0x55, 0x69, 1.5) : P(0x64, 0x74, 0x8B, 1.5));
+        dc.DrawRoundedRectangle(frameBg, framePen, new Rect(cx - 26.0, cy - 19.0, 52.0, 38.0), 7.0, 7.0);
+
+        const double glyphBox = 30.0;
         RfSymbolIcon.DrawGlyph24(
             dc, kind, filterType, splitterType, switchType,
             sfbBranches, sfbActive,
             cx - glyphBox * 0.5, cy - glyphBox * 0.5, glyphBox,
             attenuatorType, dark);
 
-        if (kind == StageKind.Mixer && loLabel != null)
-        {
-            Brush loBr = dark ? B(0xC4, 0x8B, 0xFF) : B(0x8B, 0x3F, 0xD8);
-            Pen loPen = dark ? P(0xC4, 0x8B, 0xFF, 1.6) : P(0x8B, 0x3F, 0xD8, 1.6);
-            DrawArrow(dc, new Point(cx, cy + 44.0), new Point(cx, cy + 21.0), loPen);
-            DrawCentered(dc, $"LO {loLabel}", cx, cy + 56.0, 10.0, loBr, dpi, YaHeiBold, maxWidth: 142);
-        }
-        else if (kind == StageKind.SwitchFilterBank && !string.IsNullOrEmpty(sfbLabel))
+        if (kind == StageKind.SwitchFilterBank && !string.IsNullOrEmpty(sfbLabel))
         {
             bool allOff = sfbBranches <= 0 || sfbActive < 0;
             Brush lblBr = allOff
                 ? (dark ? B(0xFF, 0x6E, 0x64) : B(0xD6, 0x33, 0x2A))
                 : (dark ? B(0x3C, 0xDC, 0xC6) : B(0x00, 0x86, 0x7B));
-            DrawCentered(dc, sfbLabel, cx, cy + 31.0, 10.0, lblBr, dpi, YaHeiBold, maxWidth: 142);
+            DrawCentered(dc, sfbLabel, cx, cy + 30.0, 10.0, lblBr, dpi, YaHeiBold, maxWidth: 142);
         }
     }
 }

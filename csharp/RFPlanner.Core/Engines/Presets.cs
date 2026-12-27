@@ -59,7 +59,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("2-18 GHz 宽带超外差接收机", "2–18 GHz Wideband Superhet Receiver"),
+                Name = Pick("超外差接收机", "Superhet Receiver"),
                 InputPowerDbm = -50.0,
                 CenterFreqMhz = 10000.0,
                 TemperatureK = CascadeEngine.DefaultAmbientTempK,
@@ -108,7 +108,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("2-18 GHz 射频前端 / 开关矩阵", "2–18 GHz RF Front-End & Switch Matrix"),
+                Name = Pick("射频开关矩阵", "RF Switch Matrix"),
                 InputPowerDbm = -35.0,
                 CenterFreqMhz = 10000.0,
                 TemperatureK = CascadeEngine.DefaultAmbientTempK,
@@ -204,7 +204,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("2-18 GHz 双变频宽带接收机 (19级)", "2–18 GHz Dual-Conversion Wideband Receiver (19 Stages)"),
+                Name = Pick("双变频接收机", "Dual-Conversion Receiver"),
                 InputPowerDbm = -55.0,
                 CenterFreqMhz = 10000.0,
                 TemperatureK = CascadeEngine.DefaultAmbientTempK,
@@ -259,7 +259,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("2-18 GHz 宽带发射链路 (TX)", "2–18 GHz Wideband Transmit Chain (TX)"),
+                Name = Pick("单变频发射链路", "Single-Conv Transmit Chain"),
                 Direction = ChainDirection.Transmit,
                 InputPowerDbm = -10.0,
                 MinInputPowerDbm = -25.0,
@@ -332,7 +332,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("2-18 GHz 二次上变频宽带发射机 (12级)", "2–18 GHz Dual-Upconversion Wideband Transmitter (12 Stages)"),
+                Name = Pick("发射链路", "Transmit Chain"),
                 Direction = ChainDirection.Transmit,
                 InputPowerDbm = -14.0,
                 MinInputPowerDbm = -25.0,
@@ -391,7 +391,7 @@ public static class Presets
         {
             Config = WithRfDefaults(new SystemConfig
             {
-                Name = Pick("限幅低噪放接收前端 (6级)", "Limiter + LNA Receiver Front-End (6 Stages)"),
+                Name = Pick("接收前端", "Receiver Front-End"),
                 Direction = ChainDirection.Receive,
                 InputPowerDbm = -55.0,
                 CenterFreqMhz = 10000.0,

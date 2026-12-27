@@ -99,6 +99,9 @@ public sealed class EngineeringReportSnapshot
     public required List<PhaseNoiseSectionRow> PhaseNoiseRows { get; init; }
     public PhaseNoiseResult? CombinedPhaseNoise { get; init; }
     public MonteCarloResult? MonteCarlo { get; init; }
+    public LinkEvmResult? EvmResult { get; init; }
+    public ConstellationResult? Constellation { get; init; }
+    public BlockerAnalysisResult? BlockerResult { get; init; }
     public required List<ReportExporter.BomGroupRow> BomGroups { get; init; }
     public required bool IsConfirmedLinearPassive { get; init; }
 
@@ -212,6 +215,25 @@ public sealed class EngineeringReportSnapshot
         var specChecks = CascadeEngine.EvaluateSpecCompliance(
             project, eval, spSegments.Count > 0 ? worstVswr : null, worstInBandSpur, spurEvaluated);
 
+        BlockerAnalysisResult? blockerResult = null;
+        if (project.AnalysisSettings?.Blockers is { Count: > 0 } configuredBlockers
+            && configuredBlockers.Any(b => b != null && b.Enabled))
+        {
+            blockerResult = BlockerEngine.Analyze(analysisProject, configuredBlockers, s2pMap, pnProfiles, precomputedEval: eval);
+        }
+
+        LinkEvmResult? evmResult = null;
+        ConstellationResult? constellation = null;
+        if (eval.Stages.Count > 0)
+        {
+            var evmCfg = (project.AnalysisSettings?.ModulationEvm
+                ?? ModulationEvmConfig.FromPreset(ModulationPreset.Qam256Ofdm, eval.Summary.Direction == ChainDirection.Transmit)).Clone();
+            var effBlocker = evmCfg.IncludeBlockerDesense ? blockerResult : null;
+            evmResult = EvmEngine.EvaluateLink(analysisProject, eval, evmCfg, s2pMap, pnProfiles, effBlocker, spurOrd);
+            if (includeHeavyAnalytics && evmResult.ValidityStatus != EvmValidityStatus.NoSignalPath)
+                constellation = EvmEngine.SynthesizeConstellation(analysisProject, eval, evmResult);
+        }
+
         return new EngineeringReportSnapshot
         {
             BandSweepSummary = SummarizeBand(analysisProject, eval, s2pMap),
@@ -225,6 +247,9 @@ public sealed class EngineeringReportSnapshot
             PhaseNoiseRows = pnRows,
             CombinedPhaseNoise = combinedPn,
             MonteCarlo = mc,
+            EvmResult = evmResult,
+            Constellation = constellation,
+            BlockerResult = blockerResult,
             BomGroups = bomGroups,
             IsConfirmedLinearPassive = isLinearPassive
         };

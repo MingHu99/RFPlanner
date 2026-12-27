@@ -801,6 +801,8 @@ public partial class MainWindow
     {
         _app.GlobalLibraryDrawerOpen = !_app.GlobalLibraryDrawerOpen;
         RefreshShellAndActiveView();
+        if (_app.GlobalLibraryDrawerOpen)
+            Dispatcher.BeginInvoke(() => _libraryToolsView?.FocusSearchBox(), System.Windows.Threading.DispatcherPriority.Input);
     }
 
     private void CloseGlobalLibOverlay_Click(object s, MouseButtonEventArgs e)

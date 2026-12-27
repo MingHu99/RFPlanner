@@ -806,15 +806,20 @@ public static partial class SParamEngine
             {
                 if (sweepPoints.Any(sp => Math.Abs(sp.FreqMhz - fM) < 1e-6)) continue;
                 var mPt = EvalCascadeAt(fM);
-                double fMinus = Math.Max(fM - probeDfMhz, 1e-6);
-                double fPlus = fM + probeDfMhz;
-                var pMinus = EvalCascadeAt(fMinus);
-                var pPlus = EvalCascadeAt(fPlus);
-                double dPhi = pPlus.S21.Phase - pMinus.S21.Phase;
-                if (dPhi > Math.PI) dPhi -= 2.0 * Math.PI;
-                else if (dPhi < -Math.PI) dPhi += 2.0 * Math.PI;
-                double dFreqHz = Math.Max((fPlus - fMinus) * 1e6, 1.0);
-                double mGd = Math.Clamp(-dPhi / (2.0 * Math.PI * dFreqHz) * 1e9, -5000.0, 10000.0);
+                double fMinus = Math.Clamp(fM - probeDfMhz, fLo, fHi);
+                double fPlus = Math.Clamp(fM + probeDfMhz, fLo, fHi);
+                double mGd = 0.0;
+                bool mGdDef = fPlus > fMinus + 1e-9;
+                if (mGdDef)
+                {
+                    var pMinus = EvalCascadeAt(fMinus);
+                    var pPlus = EvalCascadeAt(fPlus);
+                    double dPhi = pPlus.S21.Phase - pMinus.S21.Phase;
+                    if (dPhi > Math.PI) dPhi -= 2.0 * Math.PI;
+                    else if (dPhi < -Math.PI) dPhi += 2.0 * Math.PI;
+                    double dFreqHz = Math.Max((fPlus - fMinus) * 1e6, 1.0);
+                    mGd = Math.Clamp(-dPhi / (2.0 * Math.PI * dFreqHz) * 1e9, -5000.0, 10000.0);
+                }
                 sweepPoints.Add(new SweepPoint
                 {
                     FreqMhz = fM,
@@ -830,12 +835,34 @@ public static partial class SParamEngine
                     VswrIn = GammaToVswr(mPt.S11.Magnitude),
                     VswrOut = GammaToVswr(mPt.S22.Magnitude),
                     GroupDelayNs = mGd,
-                    GroupDelayDefined = true,
+                    GroupDelayDefined = mGdDef,
                     PhaseDeg = mPt.S21.Phase * 180.0 / Math.PI,
                     StabilityMu = ComputeStabilityMu(mPt)
                 });
             }
             sweepPoints.Sort((a, b) => a.FreqMhz.CompareTo(b.FreqMhz));
+            // Re-unwrap phase monotonically across merged measured extrema so no +/-360 deg spikes appear
+            for (int i = 1; i < sweepPoints.Count; i++)
+            {
+                double prev = sweepPoints[i - 1].PhaseDeg;
+                double cur = sweepPoints[i].PhaseDeg;
+                double diff = cur - prev;
+                double wraps = Math.Round(diff / 360.0);
+                if (Math.Abs(wraps) >= 1.0)
+                {
+                    double fixedPhase = cur - wraps * 360.0;
+                    var sp = sweepPoints[i];
+                    sweepPoints[i] = new SweepPoint
+                    {
+                        FreqMhz = sp.FreqMhz, S21Db = sp.S21Db, S12Db = sp.S12Db,
+                        S11Db = sp.S11Db, S22Db = sp.S22Db,
+                        S11Re = sp.S11Re, S11Im = sp.S11Im, S22Re = sp.S22Re, S22Im = sp.S22Im,
+                        S11PhaseDeg = sp.S11PhaseDeg, VswrIn = sp.VswrIn, VswrOut = sp.VswrOut,
+                        GroupDelayNs = sp.GroupDelayNs, GroupDelayDefined = sp.GroupDelayDefined,
+                        PhaseDeg = fixedPhase, StabilityMu = sp.StabilityMu
+                    };
+                }
+            }
         }
 
         double refCenter = segment?.CenterFreqMhz ?? eval.Summary.EffectiveFreqMhz;

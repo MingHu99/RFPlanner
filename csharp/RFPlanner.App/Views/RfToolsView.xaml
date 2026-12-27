@@ -13,6 +13,22 @@
         <!-- RF tools -->
         <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="48" Padding="12,6" Margin="0,0,0,10">
             <DockPanel VerticalAlignment="Center">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="SyncFromChainBtn" Style="{StaticResource ActivePillButton}" Click="SyncFromChain_Click"
+                            Margin="0,0,6,0" ToolTip="{loc:Tr RfTools.SyncChainTip}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="Activity" Size="12.5" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Tr RfTools.SyncChain}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CopyToolsResultBtn" Style="{StaticResource MiniPillButton}" Click="CopyToolsResult_Click"
+                            ToolTip="{loc:Tr RfTools.CopyTip}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <ctrl:LucideIcon Icon="Copy" Size="12.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                            <TextBlock Text="{loc:Tr RfTools.CopyResult}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
                 <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="TabTLineBtn" Content="{loc:Tr RfTools.Tab.TLine}" Style="{StaticResource SegmentedBtnActive}" Click="TabTLine_Click" />

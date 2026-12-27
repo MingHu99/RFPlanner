@@ -59,6 +59,24 @@ public partial class StageEditorDialog : Window
     private ChainSummary? _baselineSummary;
     private double? _baselineMinP1;
 
+    /// <summary>When non-null after closing, caller should immediately open the editor on this stage index.</summary>
+    public int? NextNavigateStageIndex { get; private set; }
+
+    public static void ShowSteppable(AppController app, int initialStageIdx, Window? owner)
+    {
+        int curIdx = initialStageIdx;
+        while (curIdx >= 0 && curIdx < app.Project.Stages.Count)
+        {
+            app.SelectStage(curIdx);
+            var dlg = new StageEditorDialog(app, curIdx) { Owner = owner };
+            dlg.ShowDialog();
+            if (dlg.NextNavigateStageIndex is int next && next >= 0 && next < app.Project.Stages.Count)
+                curIdx = next;
+            else
+                break;
+        }
+    }
+
     public StageEditorDialog(AppController app, int stageIdx)
     {
         _app = app;
@@ -100,12 +118,30 @@ public partial class StageEditorDialog : Window
             DeleteStageButton.ToolTip = Pick("链路至少需保留 1 级器件", "At least 1 stage is required in the chain");
             ToolTipService.SetShowOnDisabled(DeleteStageButton, true);
         }
+        StageStepBadge.Text = $"S{_stageIdx + 1} / {app.Project.Stages.Count}";
+        PrevStageBtn.IsEnabled = _stageIdx > 0;
+        NextStageBtn.IsEnabled = _stageIdx + 1 < app.Project.Stages.Count;
+        PrevStageBtn.ToolTip = Pick("保存并切换至上一级 (Alt+←)", "Save & go to previous stage (Alt+Left)");
+        NextStageBtn.ToolTip = Pick("保存并切换至下一级 (Alt+→)", "Save & go to next stage (Alt+Right)");
+
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == System.Windows.Input.Key.Enter && System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control)
+            var mods = System.Windows.Input.Keyboard.Modifiers;
+            var k = e.Key == System.Windows.Input.Key.System ? e.SystemKey : e.Key;
+            if (k == System.Windows.Input.Key.Enter && mods == System.Windows.Input.ModifierKeys.Control)
             {
                 e.Handled = true;
                 Save_Click(this, new RoutedEventArgs());
+            }
+            else if (mods == System.Windows.Input.ModifierKeys.Alt && k == System.Windows.Input.Key.Left && _stageIdx > 0)
+            {
+                e.Handled = true;
+                NavigateStageBy(-1);
+            }
+            else if (mods == System.Windows.Input.ModifierKeys.Alt && k == System.Windows.Input.Key.Right && _stageIdx + 1 < _app.Project.Stages.Count)
+            {
+                e.Handled = true;
+                NavigateStageBy(1);
             }
         };
         MixerSpurPresetCombo.ItemsSource = MixerSpurPresets.Select(p => p.DisplayName()).ToList();
@@ -658,6 +694,23 @@ public partial class StageEditorDialog : Window
         Ip2Lbl.Text = _inRef ? "IIP2 (dBm)" : "OIP2 (dBm)";
         UpdateLimiterLabels();
         RefreshValidationAndImpact();
+    }
+
+    private void PrevStage_Click(object sender, RoutedEventArgs e) => NavigateStageBy(-1);
+    private void NextStage_Click(object sender, RoutedEventArgs e) => NavigateStageBy(1);
+
+    internal bool NavigateStageBy(int delta)
+    {
+        int target = _stageIdx + delta;
+        if (target < 0 || target >= _app.Project.Stages.Count) return false;
+        UiHelpers.CommitFocusedUiEdits(this);
+        if (!TryApplyEdits(out bool changed)) return false;
+        NextNavigateStageIndex = target;
+        if (System.Windows.Interop.ComponentDispatcher.IsThreadModal)
+            DialogResult = changed;
+        else
+            Close();
+        return true;
     }
 
     private void RefOut_Click(object s, RoutedEventArgs e) => SwitchRef(false);

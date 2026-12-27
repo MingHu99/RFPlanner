@@ -1,0 +1,54 @@
+<Window x:Class="RFPlanner.App.Views.TemplateGalleryDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="clr-namespace:RFPlanner.App.Localization"
+        Title="{loc:Tr TplGal.Title}"
+        Width="660" Height="620" MinWidth="540" MinHeight="480"
+        WindowStartupLocation="CenterOwner" ResizeMode="CanResizeWithGrip"
+        Background="{DynamicResource BgCanvasBrush}">
+    <Grid Margin="18,16,18,16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,10">
+            <TextBlock Text="{loc:Tr TplGal.Title}" FontSize="17" FontWeight="Bold"
+                       Foreground="{DynamicResource TextPrimaryBrush}" />
+            <TextBlock Text="{loc:Tr TplGal.Subtitle}" FontSize="12" Margin="0,3,0,0"
+                       Foreground="{DynamicResource TextMutedBrush}" />
+        </StackPanel>
+
+        <!-- Filter Pills -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,12">
+            <Button x:Name="FilterAllBtn" Content="{loc:Tr TplGal.All}" Style="{StaticResource ActivePillButton}"
+                    Click="FilterAll_Click" Margin="0,0,6,0" />
+            <Button x:Name="FilterRxBtn" Content="{loc:Tr TplGal.Rx}" Style="{StaticResource MiniPillButton}"
+                    Click="FilterRx_Click" Margin="0,0,6,0" />
+            <Button x:Name="FilterTxBtn" Content="{loc:Tr TplGal.Tx}" Style="{StaticResource MiniPillButton}"
+                    Click="FilterTx_Click" Margin="0,0,6,0" />
+            <Button x:Name="FilterStarterBtn" Content="{loc:Tr TplGal.Starter}" Style="{StaticResource MiniPillButton}"
+                    Click="FilterStarter_Click" />
+        </StackPanel>
+
+        <!-- Template Cards -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="CardsPanel" Margin="0,0,4,0" />
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <DockPanel Grid.Row="3" Margin="0,12,0,0" LastChildFill="False">
+            <TextBlock x:Name="SelectedSummaryText" DockPanel.Dock="Left" FontSize="11.5"
+                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="{loc:Tr TplGal.Cancel}" Style="{StaticResource MiniPillButton}"
+                        Click="Cancel_Click" Padding="14,6" Margin="0,0,8,0" />
+                <Button x:Name="LoadBtn" Content="{loc:Tr TplGal.Load}" Style="{StaticResource AccentButton}"
+                        Click="Load_Click" Padding="16,6" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

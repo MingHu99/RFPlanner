@@ -1061,6 +1061,7 @@ void CheckViews()
     RFPlanner.App.Tests.V110DesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.V120BlockerLibraryDesktopTests.RunAll(Check, Assert, FindTextBlocks);
     RFPlanner.App.Tests.V121EngineeringDesktopTests.RunAll(Check, Assert);
+    RFPlanner.App.Tests.V122DesktopEnhancementsTests.RunAll(Check, Assert);
     RFPlanner.App.Tests.ImpedanceMatchDesktopTests.RunAll(Check, Assert);
     RFPlanner.App.Tests.LocalizationDesktopTests.RunAll(Check, Assert);
 

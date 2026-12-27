@@ -670,6 +670,29 @@ public static partial class CascadeEngine
                 }
             }
 
+            double? vvaCtrlV = null;
+            bool vvaOutOfRange = false;
+            if (!bypassed && stage.Kind == StageKind.Attenuator && stage.EffectiveAttenuatorType() == AttenuatorType.Vva)
+            {
+                var curve = stage.EffectiveVvaCurve();
+                var (solvedV, inRange) = curve.SolveVoltageWithRangeCheck(Math.Max(-effGainDb, 0.0));
+                vvaCtrlV = Math.Round(solvedV, 3);
+                vvaOutOfRange = !inRange;
+                if (vvaOutOfRange)
+                {
+                    var (_, _, minA, maxA) = curve.Bounds();
+                    string vvaMsg = Pick(
+                        $"压控衰减 {Math.Max(-effGainDb, 0.0):0.#} dB 超出 VVA 曲线范围 ({minA:0.#}~{maxA:0.#} dB)",
+                        $"VVA attenuation {Math.Max(-effGainDb, 0.0):0.#} dB outside curve span ({minA:0.#}..{maxA:0.#} dB)");
+                    if (status == LevelStatus.Normal)
+                    {
+                        warningCount++;
+                        status = LevelStatus.NearCompression;
+                    }
+                    statusReason = statusReason == null ? vvaMsg : $"{statusReason} · {vvaMsg}";
+                }
+            }
+
             currentFreqMhz = freqOutMhz;
             currentPowerDbm = poutDbm;
 
@@ -678,15 +701,6 @@ public static partial class CascadeEngine
                 architectureWarningCount++;
                 if (status == LevelStatus.Normal) warningCount++;
                 statusReason = statusReason == null ? architectureWarning : $"{architectureWarning} · {statusReason}";
-            }
-
-            double? vvaCtrlV = null;
-            bool vvaOutOfRange = false;
-            if (!bypassed && stage.Kind == StageKind.Attenuator && stage.EffectiveAttenuatorType() == AttenuatorType.Vva)
-            {
-                var (solvedV, inRange) = stage.EffectiveVvaCurve().SolveVoltageWithRangeCheck(Math.Max(-effGainDb, 0.0));
-                vvaCtrlV = Math.Round(solvedV, 3);
-                vvaOutOfRange = !inRange;
             }
 
             stageResults.Add(new StageResult

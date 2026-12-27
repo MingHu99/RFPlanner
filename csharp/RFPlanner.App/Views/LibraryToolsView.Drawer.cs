@@ -171,6 +171,8 @@ public partial class LibraryToolsView
 
         // When right detail drawer is docked open, hide duplicate PDF/S2P/Drawer/Replace buttons in table footer
         var quickVis = _drawerOpen && hasSel ? Visibility.Collapsed : Visibility.Visible;
+        QuickInsertBtn.Visibility = quickVis;
+        QuickInsertBtn.IsEnabled = hasSel;
         QuickReplaceBtn.Visibility = quickVis;
         QuickPdfBtn.Visibility = quickVis;
         QuickS2pBtn.Visibility = quickVis;
@@ -184,6 +186,22 @@ public partial class LibraryToolsView
         UpdateResponsiveLayout();
         if (_drawerOpen)
             PopulateDrawer(entry);
+    }
+
+    public void FocusSearchBox()
+    {
+        LibSearchBox.Focus();
+        LibSearchBox.SelectAll();
+    }
+
+    private void LibraryRoot_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (System.Windows.Input.Keyboard.Modifiers == System.Windows.Input.ModifierKeys.Control
+            && e.Key == System.Windows.Input.Key.F)
+        {
+            FocusSearchBox();
+            e.Handled = true;
+        }
     }
 
     private void DrawerInsertToChain_Click(object s, RoutedEventArgs e)

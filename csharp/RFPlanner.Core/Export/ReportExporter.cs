@@ -183,6 +183,13 @@ public static class ReportExporter
             string subLine = string.IsNullOrWhiteSpace(s.Vendor)
                 ? HtmlEsc(s.PartNumber)
                 : $"{HtmlEsc(s.Vendor)} · {HtmlEsc(s.PartNumber)}";
+            if (s.EffectiveAttenuatorType == AttenuatorType.Vva && s.VvaControlVoltageV.HasValue)
+            {
+                string vTag = s.VvaOutOfCurveRange
+                    ? Pick($"Vctrl ≈ {s.VvaControlVoltageV.Value.ToString("0.##", Inv)} V (超曲线)", $"Vctrl ≈ {s.VvaControlVoltageV.Value.ToString("0.##", Inv)} V (clamped)")
+                    : $"Vctrl = {s.VvaControlVoltageV.Value.ToString("0.##", Inv)} V";
+                subLine += $" · {HtmlEsc(vTag)}";
+            }
 
             stageRows.AppendFormat(Inv,
                 "<tr{0}><td>S{1}</td><td>{2}</td><td><b>{3}</b><br><span class=\"sub\">{4}</span></td><td>{5:+0.0;-0.0;0.0}</td><td>{6:F2}</td><td>{7}</td><td><b>{8:+0.0;-0.0;0.0}</b></td><td><b>{9:F2}</b></td><td>{10:F1}%</td><td>{11:F1}%</td><td><b>{12:+0.0;-0.0;0.0}</b></td><td>{13}</td><td>{14}</td><td style=\"text-align:center\">{15}</td></tr>\n",
@@ -535,7 +542,9 @@ public static class ReportExporter
             body.Append(pnSb);
         }
 
-        var mcParts = new List<string>(4);
+        body.Append(ReportAnalyticsSectionBuilder.BuildHtmlEvmAndBlockerSections(snap, NextSec));
+
+        var mcParts = new List<string>(5);
         if (project.Config.TargetMinGainDb.HasValue)
             mcParts.Add($"Gain {mc.GainYieldPct.ToString("F1", Inv)}%");
         if (project.Config.TargetMaxNfDb.HasValue)
@@ -553,8 +562,10 @@ public static class ReportExporter
             else
                 mcParts.Add(Pick($"{mcIp3Name} 不适用 (空链路)", $"{mcIp3Name} N/A (empty)"));
         }
-        if (project.Config.TargetMinPoutDbm.HasValue)
+        if (isTx && project.Config.TargetMinPoutDbm.HasValue)
             mcParts.Add($"Pout {mc.PoutYieldPct.ToString("F1", Inv)}%");
+        if (project.Config.TargetMinOp1dbDbm.HasValue)
+            mcParts.Add($"OP1dB {mc.Op1dbYieldPct.ToString("F1", Inv)}%");
         string mcBreakdown = mcParts.Count > 0 ? string.Join(" · ", mcParts) : Pick("未配置单项门限", "No individual targets set");
         body.Append(NextSec(Pick(
             $"统计容差、蒙特卡洛良率与敏感度分析（{mc.Iterations} 次仿真 · 综合良率 {mc.YieldPct.ToString("F1", Inv)}% ｜ 单项：{mcBreakdown}）",

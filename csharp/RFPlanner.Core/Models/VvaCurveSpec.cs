@@ -29,8 +29,8 @@ public sealed class VvaCurveSpec
 
     public VvaCurveSpec Clone() => new()
     {
-        ControlVoltageV = ControlVoltageV,
-        Points = Points.Select(p => p.Clone()).ToList()
+        ControlVoltageV = double.IsFinite(ControlVoltageV) ? ControlVoltageV : 0.0,
+        Points = (Points ?? []).Where(p => p != null).Select(p => p.Clone()).ToList()
     };
 
     /// <summary>Returns finite points sorted by ascending control voltage with duplicate voltages collapsed.</summary>
@@ -187,7 +187,9 @@ public sealed class VvaCurveSpec
         {
             string line = rawRec.Trim();
             if (string.IsNullOrEmpty(line) || line.StartsWith('#') || line.StartsWith("//")) continue;
-            string[] parts = line.Split([',', ':', '\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+            // Strip optional units like "0 V, 2.0 dB" before tokenizing so spaces before units parse cleanly
+            string cleaned = System.Text.RegularExpressions.Regex.Replace(line, @"(?<=\d)\s*(?:dB|V)\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            string[] parts = cleaned.Split([',', ':', '\t', ' '], StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 2
                 || !double.TryParse(parts[0].Trim().TrimEnd('V', 'v'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
                 || !double.TryParse(parts[1].Trim().Replace("dB", "", StringComparison.OrdinalIgnoreCase), NumberStyles.Float, CultureInfo.InvariantCulture, out double a)

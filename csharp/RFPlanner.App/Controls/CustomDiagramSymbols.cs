@@ -150,15 +150,12 @@ public static class CustomDiagramSymbols
                     bool isPa = sym == DiagramSymbolKind.Pa;
                     var fill = isPa ? B(0xFE, 0xF2, 0xF2) : B(0xEF, 0xF6, 0xFF);
                     var pen = isPa ? P(0xDC, 0x26, 0x26, 2.0) : P(0x00, 0x6F, 0xE6, 2.0);
-                    var leadPen = P(0x24, 0x32, 0x42, 1.6);
-                    dc.DrawLine(leadPen, new Point(cx - 18, cy), new Point(cx - 13, cy));
-                    dc.DrawLine(leadPen, new Point(cx + 13, cy), new Point(cx + 18, cy));
                     var geo = new StreamGeometry();
                     using (var ctx = geo.Open())
                     {
-                        ctx.BeginFigure(new Point(cx - 13, cy - 11.5), true, true);
-                        ctx.LineTo(new Point(cx + 13, cy), true, false);
-                        ctx.LineTo(new Point(cx - 13, cy + 11.5), true, false);
+                        ctx.BeginFigure(new Point(cx - 14, cy - 12), true, true);
+                        ctx.LineTo(new Point(cx + 14, cy), true, false);
+                        ctx.LineTo(new Point(cx - 14, cy + 12), true, false);
                     }
                     geo.Freeze();
                     dc.DrawGeometry(fill, pen, geo);

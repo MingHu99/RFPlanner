@@ -105,10 +105,10 @@ Two Windows x64 distributions are provided on GitHub Releases:
 # 1. Build Release solution
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. Run Core RF physics, storage & export tests (216 tests)
+# 2. Run Core RF physics, storage & export tests (218 tests)
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. Run Desktop WPF UI, layout & localization tests (158 tests)
+# 3. Run Desktop WPF UI, layout & localization tests (162 tests)
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. Run all 7 static UI, WCAG AA contrast & modularity quality gates
@@ -122,10 +122,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### Offline Packaging (Installer + Portable ZIP)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.2.1
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.2.2
 ```
 
-Outputs `RFPlanner_Setup_v1.2.1_win-x64.exe`, `RFPlanner_Portable_v1.2.1_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
+Outputs `RFPlanner_Setup_v1.2.2_win-x64.exe`, `RFPlanner_Portable_v1.2.2_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
 
 ---
 

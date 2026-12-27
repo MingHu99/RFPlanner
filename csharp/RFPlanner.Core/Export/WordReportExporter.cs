@@ -245,6 +245,8 @@ public static partial class WordReportExporter
             var s = eval.Stages[i];
             string bg = s.Bypassed ? "#F1F5F9" : (i % 2 == 1 ? "#F8FAFC" : "#FFFFFF");
             string modelDisp = string.IsNullOrWhiteSpace(s.Vendor) ? s.PartNumber : $"{s.Vendor} {s.PartNumber}";
+            if (s.EffectiveAttenuatorType == AttenuatorType.Vva && s.VvaControlVoltageV.HasValue)
+                modelDisp += I($" · Vctrl {s.VvaControlVoltageV.Value:0.##}V");
             string[] vals =
             [
                 I($"S{s.Index}"),
@@ -422,6 +424,8 @@ public static partial class WordReportExporter
             string? rowFill = s.Bypassed ? "F1F5F9" : hasWarn ? "FFF7ED" : null;
             string statusColor = s.Bypassed ? "64748B" : safeClamp ? "92400E" : hasWarn ? "991B1B" : "166534";
             string modelDisp = string.IsNullOrWhiteSpace(s.Vendor) ? s.PartNumber : $"{s.Vendor} {s.PartNumber}";
+            if (s.EffectiveAttenuatorType == AttenuatorType.Vva && s.VvaControlVoltageV.HasValue)
+                modelDisp += I($" · Vctrl {s.VvaControlVoltageV.Value:0.##}V");
             stRows.Add(new[]
             {
                 new TableCellSpec(I($"S{s.Index}"), true, "left", rowFill),
@@ -566,6 +570,50 @@ public static partial class WordReportExporter
             sb.Append(BuildTable(IsEnglish ? new[] { "LO Source", "LO Freq", "RMS Phase", "RMS Jitter", "Int. PN", isTxPn ? "OOB PN" : "Recip. Noise", isTxPn ? "Total OOB" : "Desense" } : new[] { "本振源", "本振频率", "RMS相噪抖动", "时间抖动", "积分相噪", isTxPn ? "带外相噪" : "倒易噪底", isTxPn ? "合成带外噪密" : "灵敏度恶化" }, pnRows));
         }
 
+        // Modulation EVM Budget & 6-Source Decomposition
+        if (snap.EvmResult != null)
+        {
+            var evm = snap.EvmResult;
+            string evmSt = evm.ValidityStatus != EvmValidityStatus.Valid
+                ? Pick("需核查", "Check Required")
+                : evm.Passed ? Pick("达标", "PASS") : Pick("超标", "FAIL");
+            string modName = ReportAnalyticsSectionBuilder.FormatModulationName(evm.Config.Preset);
+            sb.Append(Para(I($"{sec++}. {Pick($"调制链路 EVM 恶化预算（{modName} · {evmSt}）", $"Modulation Link EVM Budget ({modName} · {evmSt})")}"), "Heading1"));
+            sb.Append(Para(Pick(
+                I($"调制方式：{modName}（PAPR {evm.Config.PaprDb:F1} dB · 门限 ≤ {evm.Config.TargetEvmPct:F2}%）｜ 链路总 EVM：{evm.TotalEvmPct:F2}%（{evm.TotalEvmDb:F1} dB）｜ 净恶化 ΔEVM：{evm.LinkNetAddedEvmPct:F2}% ｜ 最高可支持：{evm.HighestModulation} ｜ 主导源：{evm.DominantSourceLabel}"),
+                I($"Modulation: {modName} (PAPR {evm.Config.PaprDb:F1} dB · Target ≤ {evm.Config.TargetEvmPct:F2}%) | Total EVM: {evm.TotalEvmPct:F2}% ({evm.TotalEvmDb:F1} dB) | Net ΔEVM: {evm.LinkNetAddedEvmPct:F2}% | Max Supported: {evm.HighestModulation} | Dominant: {evm.DominantSourceLabel}"))));
+            var evmRows = evm.Breakdown.OrderByDescending(b => b.PowerSharePct).Select(b => new[]
+            {
+                new TableCellSpec(b.Label, true, "left"),
+                new TableCellSpec(I($"{b.EvmPct:F2}%"), false, "right"),
+                new TableCellSpec(I($"{b.EvmDb:F1} dB"), false, "right"),
+                new TableCellSpec(ReportAnalyticsSectionBuilder.FormatPowerSharePct(b.PowerSharePct, b.EvmPct), true, "right"),
+                new TableCellSpec(b.Detail, false, "left")
+            }).ToList();
+            sb.Append(BuildTable(IsEnglish ? new[] { "Error Source", "EVM (%)", "EVM (dB)", "Power %", "Physical Breakdown" } : new[] { "误差来源", "EVM (%)", "EVM (dB)", "功率占比", "物理解析说明" }, evmRows));
+        }
+
+        // Out-of-Band Blocker & Desense Analysis
+        if (snap.BlockerResult != null && snap.BlockerResult.Traces.Count > 0)
+        {
+            var blk = snap.BlockerResult;
+            sb.Append(Para(I($"{sec++}. {Pick($"带外强干扰阻塞与压敏分析（总压敏 +{blk.TotalDesenseDb:F2} dB）", $"Out-of-Band Blocker & Desense Analysis (Total +{blk.TotalDesenseDb:F2} dB)")}"), "Heading1"));
+            sb.Append(Para(Pick(
+                I($"标称灵敏度 {blk.NominalSensitivityDbm:F1} dBm → 阻塞后等效灵敏度 {blk.EffectiveSensitivityDbm:F1} dBm（压缩 +{blk.BlockingDesenseDb:F2} dB · 倒易混频 +{blk.ReciprocalDesenseDb:F2} dB · 双音 IM3 +{blk.Im3DesenseDb:F2} dB · 带内直通 +{blk.DirectInBandDesenseDb:F2} dB · 主导：{blk.DominantMechanism}）"),
+                I($"Nominal Sensitivity {blk.NominalSensitivityDbm:F1} dBm → Effective Sensitivity {blk.EffectiveSensitivityDbm:F1} dBm (Blocking +{blk.BlockingDesenseDb:F2} dB · Reciprocal +{blk.ReciprocalDesenseDb:F2} dB · IM3 +{blk.Im3DesenseDb:F2} dB · Direct In-Band +{blk.DirectInBandDesenseDb:F2} dB · Dominant: {blk.DominantMechanism})"))));
+            var blkRows = blk.Traces.Select(tr => new[]
+            {
+                new TableCellSpec(tr.Source.Name, true, "left"),
+                new TableCellSpec(I($"{tr.Source.FreqMhz:0.###} MHz"), false, "right"),
+                new TableCellSpec(I($"{tr.Source.PowerDbm:+0.0;-0.0;0.0} dBm"), false, "right"),
+                new TableCellSpec(I($"{tr.TotalPreselectorRejDb:F1} dB"), false, "right"),
+                new TableCellSpec(I($"{tr.PeakOutputDbm:+0.0;-0.0;0.0} dBm"), false, "right"),
+                new TableCellSpec(tr.MinMarginToB1Db.HasValue ? I($"{tr.MinMarginToB1Db.Value:+0.0;-0.0;0.0} dB (S{tr.WorstMarginStageIdx})") : "—", false, "right"),
+                new TableCellSpec(I($"{tr.MaxSmallSignalCompressionDb:F2} dB"), false, "right")
+            }).ToList();
+            sb.Append(BuildTable(IsEnglish ? new[] { "Blocker", "Frequency", "Input Power", "Preselector Rej.", "Peak Level", "Min B1dB Margin", "Max Comp." } : new[] { "干扰源", "干扰频率", "输入功率", "预选总抑制", "链内峰值", "最小 B1dB 裕量", "最大压缩量" }, blkRows));
+        }
+
         // 8. Monte Carlo & Sensitivity
         var mc = snap.MonteCarlo!;
         bool mcTx = sum.Direction == ChainDirection.Transmit;
@@ -574,7 +622,7 @@ public static partial class WordReportExporter
         double? mcIp3Tgt = mcTx ? project.Config.TargetMinOip3Dbm : project.Config.TargetMinIip3Dbm;
         double mcIp3Yield = mcTx ? mc.Oip3YieldPct : mc.Iip3YieldPct;
 
-        var mcParts = new List<string>(4);
+        var mcParts = new List<string>(5);
         if (project.Config.TargetMinGainDb.HasValue) mcParts.Add(I($"Gain {mc.GainYieldPct:F1}%"));
         if (project.Config.TargetMaxNfDb.HasValue) mcParts.Add(I($"NF {mc.NfYieldPct:F1}%"));
         if (mcIp3Tgt.HasValue)
@@ -584,7 +632,8 @@ public static partial class WordReportExporter
             else if (snap.IsConfirmedLinearPassive) mcParts.Add(I($"{mcIp3Name} {mcIp3Yield:F1}% ({Pick("无源线性", "passive linear")})"));
             else mcParts.Add(Pick($"{mcIp3Name} 不适用 (空链路)", $"{mcIp3Name} N/A (empty chain)"));
         }
-        if (project.Config.TargetMinPoutDbm.HasValue) mcParts.Add(I($"Pout {mc.PoutYieldPct:F1}%"));
+        if (mcTx && project.Config.TargetMinPoutDbm.HasValue) mcParts.Add(I($"Pout {mc.PoutYieldPct:F1}%"));
+        if (project.Config.TargetMinOp1dbDbm.HasValue) mcParts.Add(I($"OP1dB {mc.Op1dbYieldPct:F1}%"));
         string mcBreakTxt = mcParts.Count > 0 ? string.Join(" · ", mcParts) : Pick("未配置单项门限", "No per-spec limits configured");
         sb.Append(Para(IsEnglish ? I($"{sec++}. Monte Carlo Tolerance, Yield & Key Sensitivities ({mc.Iterations} runs · Joint Yield {mc.YieldPct:F1}% | {mcBreakTxt})") : I($"{sec++}. 蒙特卡洛统计容差、良率与关键敏感器件（{mc.Iterations} 次仿真 · 联合良率 {mc.YieldPct:F1}% ｜ {mcBreakTxt}）"), "Heading1"));
         var mcStatRows = new List<TableCellSpec[]>

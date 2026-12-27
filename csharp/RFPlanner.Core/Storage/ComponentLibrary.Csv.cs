@@ -330,7 +330,8 @@ public sealed partial class ComponentLibrary
         if (t.Contains("滤波组") || t.Equals("SFB", StringComparison.OrdinalIgnoreCase)) return StageKind.SwitchFilterBank;
         if (t.Contains("滤波") || t.Equals("FLT", StringComparison.OrdinalIgnoreCase)) return StageKind.Filter;
         if (t.Contains("混频") || t.Equals("MIX", StringComparison.OrdinalIgnoreCase)) return StageKind.Mixer;
-        if (t.Contains("衰减") || t.Equals("ATT", StringComparison.OrdinalIgnoreCase) || t.Contains("DSA", StringComparison.OrdinalIgnoreCase)) return StageKind.Attenuator;
+        if (t.Contains("衰减") || t.Equals("ATT", StringComparison.OrdinalIgnoreCase)
+            || t.Contains("DSA", StringComparison.OrdinalIgnoreCase) || t.Contains("VVA", StringComparison.OrdinalIgnoreCase)) return StageKind.Attenuator;
         if (t.Contains("均衡") || t.Equals("EQ", StringComparison.OrdinalIgnoreCase)) return StageKind.Equalizer;
         if (t.Contains("开关") || t.Equals("SW", StringComparison.OrdinalIgnoreCase)) return StageKind.Switch;
         if (t.Contains("功分") || t.Equals("DIV", StringComparison.OrdinalIgnoreCase)) return StageKind.Splitter;

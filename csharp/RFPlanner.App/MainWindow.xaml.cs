@@ -211,6 +211,8 @@ public partial class MainWindow : Window
         MiThemeToggle.Header = ThemeManager.IsDark
             ? Loc.Get("Menu.Theme.SwitchToLight")
             : Loc.Get("Menu.Theme.SwitchToDark");
+        if (TopThemeIcon != null)
+            TopThemeIcon.Icon = ThemeManager.IsDark ? LucideIconKind.Sun : LucideIconKind.Moon;
     }
 
     private void ThemeToggle_Click(object sender, RoutedEventArgs e) => ThemeManager.Toggle();
@@ -382,6 +384,24 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        if (!ctrl && !alt && !shift && key == Key.F1)
+        {
+            Shortcuts_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && !alt && !shift && key == Key.L)
+        {
+            ToggleGlobalLibDrawer_Click(this, new RoutedEventArgs());
+            e.Handled = true;
+            return;
+        }
+        if (ctrl && !alt && shift && key == Key.N)
+        {
+            OpenTemplateGallery();
+            e.Handled = true;
+            return;
+        }
         if (ctrl && !alt && !shift && key == Key.N)
         {
             LoadPresetWithGuard(AppController.RequirementsPreset);
@@ -466,8 +486,7 @@ public partial class MainWindow : Window
         {
             if (_app.SelectedStageIndex >= 0 && _app.SelectedStageIndex < _app.Project.Stages.Count)
             {
-                var dlg = new StageEditorDialog(_app, _app.SelectedStageIndex) { Owner = this };
-                dlg.ShowDialog();
+                StageEditorDialog.ShowSteppable(_app, _app.SelectedStageIndex, this);
                 e.Handled = true;
             }
         }
@@ -628,6 +647,21 @@ public partial class MainWindow : Window
     {
         if (!ConfirmDiscardChanges()) return;
         _app.LoadPreset(idx);
+    }
+
+    private void Shortcuts_Click(object s, RoutedEventArgs e)
+    {
+        var dlg = new ShortcutsDialog { Owner = this };
+        dlg.ShowDialog();
+    }
+
+    private void TemplateGallery_Click(object s, RoutedEventArgs e) => OpenTemplateGallery();
+
+    private void OpenTemplateGallery()
+    {
+        var dlg = new TemplateGalleryDialog(_app.ActivePresetIndex) { Owner = this };
+        if (dlg.ShowDialog() == true && dlg.ChosenPresetIndex.HasValue)
+            LoadPresetWithGuard(dlg.ChosenPresetIndex.Value);
     }
 
     private void PresetRx2_Click(object s, RoutedEventArgs e) => LoadPresetWithGuard(0);

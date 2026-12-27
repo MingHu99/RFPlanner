@@ -212,27 +212,26 @@ public static class DiagramExporter
         switch (kind)
         {
             case StageKind.Amplifier:
-                body.Append("<path d=\"M2 12H5.5M19.5 12H22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
-                body.Append("<path d=\"M5.5 4.8L19.5 12L5.5 19.2Z\" fill=\"#006FE6\" fill-opacity=\"0.14\" stroke=\"#006FE6\" stroke-width=\"1.9\"/>");
-                body.Append("<path d=\"M5.5 4.8V19.2\" stroke=\"#006FE6\" stroke-width=\"2.35\"/>");
+                body.Append("<path d=\"M4.2 4.2L20.4 12L4.2 19.8Z\" fill=\"#006FE6\" fill-opacity=\"0.14\" stroke=\"#006FE6\" stroke-width=\"1.9\"/>");
+                body.Append("<path d=\"M4.2 4.2V19.8\" stroke=\"#006FE6\" stroke-width=\"2.35\"/>");
                 break;
             case StageKind.Filter:
                 string fFill = filterType switch
                 {
-                    FilterType.LowPass => "M3 7H10C13.5 7 13 18.5 16.5 18.5H3Z",
-                    FilterType.HighPass => "M21 7H14C10.5 7 11 18.5 7.5 18.5H21Z",
-                    FilterType.BandStop => "M3 7H6.5C9.5 7 9.5 18.5 12 18.5C14.5 18.5 14.5 7 17.5 7H21V18.5H3Z",
+                    FilterType.LowPass => "M3.5 7H10C13.5 7 13 18.5 16.5 18.5H3.5Z",
+                    FilterType.HighPass => "M20.5 7H14C10.5 7 11 18.5 7.5 18.5H20.5Z",
+                    FilterType.BandStop => "M3.5 7H6.8C9.6 7 9.6 18.5 12 18.5C14.4 18.5 14.4 7 17.2 7H20.5V18.5H3.5Z",
                     _ => "M5.5 18.5C8.5 18.5 8 7 10.5 7H13.5C16 7 15.5 18.5 18.5 18.5Z"
                 };
                 string fTrace = filterType switch
                 {
-                    FilterType.LowPass => "M3 7H10C13.5 7 13 18.5 16.5 18.5H21",
-                    FilterType.HighPass => "M21 7H14C10.5 7 11 18.5 7.5 18.5H3",
-                    FilterType.BandStop => "M3 7H6.5C9.5 7 9.5 18.5 12 18.5C14.5 18.5 14.5 7 17.5 7H21",
-                    _ => "M3 18.5H5.5C8.5 18.5 8 7 10.5 7H13.5C16 7 15.5 18.5 18.5 18.5H21"
+                    FilterType.LowPass => "M3.5 7H10C13.5 7 13 18.5 16.5 18.5H20.5",
+                    FilterType.HighPass => "M20.5 7H14C10.5 7 11 18.5 7.5 18.5H3.5",
+                    FilterType.BandStop => "M3.5 7H6.8C9.6 7 9.6 18.5 12 18.5C14.4 18.5 14.4 7 17.2 7H20.5",
+                    _ => "M3.5 18.5H5.5C8.5 18.5 8 7 10.5 7H13.5C16 7 15.5 18.5 18.5 18.5H20.5"
                 };
                 body.Append($"<path d=\"{fFill}\" fill=\"#00867B\" fill-opacity=\"0.14\" stroke=\"none\"/>");
-                body.Append("<path d=\"M3 18.5H21\" stroke=\"#94A3B8\" stroke-width=\"1.3\"/>");
+                body.Append("<path d=\"M3.5 18.5H20.5\" stroke=\"#94A3B8\" stroke-width=\"1.3\"/>");
                 body.Append($"<path d=\"{fTrace}\" stroke=\"#00867B\" stroke-width=\"1.95\"/>");
                 break;
             case StageKind.SwitchFilterBank:
@@ -259,71 +258,65 @@ public static class DiagramExporter
                 string actSw = n >= 4 ? "1.6" : "1.85";
                 string dimSw = n >= 4 ? "1.15" : "1.35";
 
-                body.Append("<path d=\"M2 12H4.2M19.8 12H22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
                 for (int b = 0; b < n; b++)
                 {
                     if (b == actSlot) continue;
                     body.AppendFormat(Inv,
-                        "<rect x=\"8.2\" y=\"{0:0.##}\" width=\"7.6\" height=\"{1:0.##}\" rx=\"{2:0.##}\" stroke=\"#94A3B8\" stroke-width=\"{3}\"/>",
+                        "<rect x=\"7.8\" y=\"{0:0.##}\" width=\"8.4\" height=\"{1:0.##}\" rx=\"{2:0.##}\" stroke=\"#94A3B8\" stroke-width=\"{3}\"/>",
                         ys[b] - rx, pillH, rx, dimSw);
                 }
                 if (actSlot >= 0)
                 {
                     double ay = ys[actSlot];
                     body.AppendFormat(Inv,
-                        "<path d=\"M4.2 12L8.2 {0:0.##}M15.8 {0:0.##}L19.8 12\" stroke=\"#00867B\" stroke-width=\"{1}\"/>",
+                        "<path d=\"M3.6 12L7.8 {0:0.##}M16.2 {0:0.##}L20.4 12\" stroke=\"#00867B\" stroke-width=\"{1}\"/>",
                         ay, actSw);
                     body.AppendFormat(Inv,
-                        "<rect x=\"8.2\" y=\"{0:0.##}\" width=\"7.6\" height=\"{1:0.##}\" rx=\"{2:0.##}\" fill=\"#00867B\" fill-opacity=\"0.14\" stroke=\"#00867B\" stroke-width=\"{3}\"/>",
+                        "<rect x=\"7.8\" y=\"{0:0.##}\" width=\"8.4\" height=\"{1:0.##}\" rx=\"{2:0.##}\" fill=\"#00867B\" fill-opacity=\"0.14\" stroke=\"#00867B\" stroke-width=\"{3}\"/>",
                         ay - rx, pillH, rx, actSw);
                 }
                 string poleCol = allOff ? "#D6332A" : "#243242";
                 string poleR = allOff ? "1.8" : "1.65";
-                body.Append($"<circle cx=\"4.2\" cy=\"12\" r=\"{poleR}\" fill=\"{poleCol}\" stroke=\"none\"/>");
-                body.Append($"<circle cx=\"19.8\" cy=\"12\" r=\"{poleR}\" fill=\"{poleCol}\" stroke=\"none\"/>");
+                body.Append($"<circle cx=\"3.6\" cy=\"12\" r=\"{poleR}\" fill=\"{poleCol}\" stroke=\"none\"/>");
+                body.Append($"<circle cx=\"20.4\" cy=\"12\" r=\"{poleR}\" fill=\"{poleCol}\" stroke=\"none\"/>");
                 break;
             case StageKind.Mixer:
-                body.Append("<circle cx=\"12\" cy=\"12\" r=\"6.5\" fill=\"#8B3FD8\" fill-opacity=\"0.12\" stroke=\"#243242\" stroke-width=\"1.55\"/>");
-                body.Append("<path d=\"M2 12H5.5M18.5 12H22M12 18.5V22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
-                body.Append("<path d=\"M9.3 9.3L14.7 14.7M14.7 9.3L9.3 14.7\" stroke=\"#8B3FD8\" stroke-width=\"2\"/>");
+                body.Append("<circle cx=\"12\" cy=\"12\" r=\"7.8\" fill=\"#8B3FD8\" fill-opacity=\"0.12\" stroke=\"#8B3FD8\" stroke-width=\"1.85\"/>");
+                body.Append("<path d=\"M8.4 8.4L15.6 15.6M15.6 8.4L8.4 15.6\" stroke=\"#8B3FD8\" stroke-width=\"2\"/>");
                 break;
             case StageKind.Attenuator:
                 if (attenuatorType.IsTunable())
                 {
-                    body.Append("<path d=\"M2 15.5H5M19 15.5H22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
-                    body.Append("<path d=\"M5 15.5L6.8 11.5L10.3 19.5L13.7 11.5L17.2 19.5L19 15.5\" stroke=\"#C06B00\" stroke-width=\"1.9\"/>");
-                    body.Append("<path data-dsa-arrow=\"1\" d=\"M9.5 8.5L16.5 2.5M12.2 2.5H16.5V6.8\" stroke=\"#C06B00\" stroke-width=\"1.75\"/>");
+                    body.Append("<path d=\"M4 15.2L6.1 11L10 19.4L14 11L17.9 19.4L20 15.2\" stroke=\"#C06B00\" stroke-width=\"1.9\"/>");
+                    body.Append("<path data-dsa-arrow=\"1\" d=\"M9.2 8.4L16.8 2.4M12.4 2.4H16.8V6.8\" stroke=\"#C06B00\" stroke-width=\"1.75\"/>");
                 }
                 else
                 {
-                    body.Append("<path d=\"M2 12H5M19 12H22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
-                    body.Append("<path d=\"M5 12L6.8 7.2L10.3 16.8L13.7 7.2L17.2 16.8L19 12\" stroke=\"#C06B00\" stroke-width=\"1.95\"/>");
+                    body.Append("<path d=\"M4 12L6.1 7.2L10 16.8L14 7.2L17.9 16.8L20 12\" stroke=\"#C06B00\" stroke-width=\"1.95\"/>");
                 }
                 break;
             case StageKind.Equalizer:
-                body.Append("<path d=\"M3 15.5H5.5L18.5 8H21V18.5H3Z\" fill=\"#00867B\" fill-opacity=\"0.14\" stroke=\"none\"/>");
-                body.Append("<path d=\"M3 18.5H21\" stroke=\"#94A3B8\" stroke-width=\"1.3\"/>");
-                body.Append("<path d=\"M3 15.5H5.5L18.5 8H21\" stroke=\"#00867B\" stroke-width=\"2\"/>");
+                body.Append("<path d=\"M3.5 15.5H6L18 8H20.5V18.5H3.5Z\" fill=\"#00867B\" fill-opacity=\"0.14\" stroke=\"none\"/>");
+                body.Append("<path d=\"M3.5 18.5H20.5\" stroke=\"#94A3B8\" stroke-width=\"1.3\"/>");
+                body.Append("<path d=\"M3.5 15.5H6L18 8H20.5\" stroke=\"#00867B\" stroke-width=\"2\"/>");
                 break;
             case StageKind.Switch:
-                body.Append("<path d=\"M2 12H6\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
                 if (switchType == SwitchType.Spst)
                 {
-                    body.Append("<path d=\"M18.5 12H22\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
-                    body.Append("<path d=\"M6 12L16.2 6.8\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>");
-                    body.Append("<circle cx=\"6\" cy=\"12\" r=\"1.9\" fill=\"#243242\" stroke=\"none\"/><circle cx=\"18.5\" cy=\"12\" r=\"1.75\" fill=\"#243242\" stroke=\"none\"/>");
+                    body.Append("<path d=\"M4.8 12L16.6 6.8\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>");
+                    body.Append("<circle cx=\"4.8\" cy=\"12\" r=\"1.95\" fill=\"#243242\" stroke=\"none\"/><circle cx=\"19.2\" cy=\"12\" r=\"1.85\" fill=\"#243242\" stroke=\"none\"/>");
                 }
                 else
                 {
                     (double X, double Y)[] contacts = switchType switch
                     {
-                        SwitchType.Sp4t => [(15.8, 4.2), (18.3, 9.2), (18.3, 14.8), (15.8, 19.8)],
-                        SwitchType.Sp6t => [(15.2, 3.6), (17.3, 6.6), (18.4, 10.2), (18.4, 13.8), (17.3, 17.4), (15.2, 20.4)],
-                        _ => [(17.4, 6.5), (17.4, 17.5)]
+                        SwitchType.Sp4t => [(16.6, 4.2), (19.0, 9.2), (19.0, 14.8), (16.6, 19.8)],
+                        SwitchType.Sp6t => [(16.0, 3.6), (18.0, 6.6), (19.2, 10.2), (19.2, 13.8), (18.0, 17.4), (16.0, 20.4)],
+                        _ => [(18.6, 6.5), (18.6, 17.5)]
                     };
-                    double cr = switchType == SwitchType.Sp6t ? 1.2 : switchType == SwitchType.Sp4t ? 1.45 : 1.75;
-                    body.AppendFormat(Inv, "<path d=\"M6 12L{0:0.0} {1:0.0}\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>", contacts[0].X, contacts[0].Y);
-                    body.Append("<circle cx=\"6\" cy=\"12\" r=\"1.9\" fill=\"#243242\" stroke=\"none\"/>");
+                    double cr = switchType == SwitchType.Sp6t ? 1.25 : switchType == SwitchType.Sp4t ? 1.5 : 1.85;
+                    body.AppendFormat(Inv, "<path d=\"M4.8 12L{0:0.0} {1:0.0}\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>", contacts[0].X, contacts[0].Y);
+                    body.Append("<circle cx=\"4.8\" cy=\"12\" r=\"1.95\" fill=\"#243242\" stroke=\"none\"/>");
                     for (int i = 0; i < contacts.Length; i++)
                         body.AppendFormat(Inv, "<circle cx=\"{0:0.0}\" cy=\"{1:0.0}\" r=\"{2:0.##}\" fill=\"{3}\" stroke=\"none\"/>",
                             contacts[i].X, contacts[i].Y, cr, i == 0 ? "#243242" : "#CBD5E1");
@@ -333,30 +326,28 @@ public static class DiagramExporter
                 string swWidth = splitterType == SplitterType.Way8 ? "1.55" : splitterType == SplitterType.Way4 ? "1.75" : "1.95";
                 string spPath = splitterType switch
                 {
-                    SplitterType.Way3 => "M8.5 12H21.5M8.5 12C12.5 12 12.5 5.5 16.5 5.5H21.5M8.5 12C12.5 12 12.5 18.5 16.5 18.5H21.5",
-                    SplitterType.Way4 => "M8.5 12C12.5 12 12.5 4.5 16.5 4.5H21.5M8.5 12C12.5 12 12.5 9.5 16.5 9.5H21.5M8.5 12C12.5 12 12.5 14.5 16.5 14.5H21.5M8.5 12C12.5 12 12.5 19.5 16.5 19.5H21.5",
-                    SplitterType.Way8 => "M8.5 12H21.5M8.5 12C12.5 12 12.5 4 16.5 4H21.5M8.5 12C12.5 12 12.5 8 16.5 8H21.5M8.5 12C12.5 12 12.5 16 16.5 16H21.5M8.5 12C12.5 12 12.5 20 16.5 20H21.5",
-                    _ => "M8.5 12C12.5 12 12.5 6.5 16.5 6.5H21.5M8.5 12C12.5 12 12.5 17.5 16.5 17.5H21.5"
+                    SplitterType.Way3 => "M5 12H20.5M5 12C10 12 10.5 5.5 15.5 5.5H20.5M5 12C10 12 10.5 18.5 15.5 18.5H20.5",
+                    SplitterType.Way4 => "M5 12C10 12 10.5 4.5 15.5 4.5H20.5M5 12C10 12 10.5 9.5 15.5 9.5H20.5M5 12C10 12 10.5 14.5 15.5 14.5H20.5M5 12C10 12 10.5 19.5 15.5 19.5H20.5",
+                    SplitterType.Way8 => "M5 12H20.5M5 12C10 12 10.5 4 15.5 4H20.5M5 12C10 12 10.5 8 15.5 8H20.5M5 12C10 12 10.5 16 15.5 16H20.5M5 12C10 12 10.5 20 15.5 20H20.5",
+                    _ => "M5 12C10 12 10.5 6.5 15.5 6.5H20.5M5 12C10 12 10.5 17.5 15.5 17.5H20.5"
                 };
-                body.Append("<path d=\"M2 12H8.5\" stroke=\"#243242\" stroke-width=\"1.5\"/>");
                 body.Append($"<path d=\"{spPath}\" stroke=\"#0284C7\" stroke-width=\"{swWidth}\"/>");
-                body.Append("<circle cx=\"8.5\" cy=\"12\" r=\"1.95\" fill=\"#0284C7\" stroke=\"none\"/>");
+                body.Append("<circle cx=\"5\" cy=\"12\" r=\"2\" fill=\"#0284C7\" stroke=\"none\"/>");
                 break;
             case StageKind.Coupler:
-                body.Append("<path d=\"M2 7.5H22\" stroke=\"#243242\" stroke-width=\"1.65\"/>");
+                body.Append("<path d=\"M3.5 7.5H20.5\" stroke=\"#243242\" stroke-width=\"1.65\"/>");
                 body.Append("<path d=\"M17.5 14V16.8M15 16.8H20M16.3 19.2H18.7\" stroke=\"#243242\" stroke-width=\"1.45\"/>");
-                body.Append("<path d=\"M4.2 18.5L7.6 14H17.5\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>");
-                body.Append("<circle cx=\"4.2\" cy=\"18.5\" r=\"1.85\" fill=\"#0284C7\" stroke=\"none\"/>");
+                body.Append("<path d=\"M4.6 18.5L8 14H17.5\" stroke=\"#0284C7\" stroke-width=\"1.95\"/>");
+                body.Append("<circle cx=\"4.6\" cy=\"18.5\" r=\"1.85\" fill=\"#0284C7\" stroke=\"none\"/>");
                 break;
             case StageKind.Limiter:
-                body.Append("<path d=\"M3 7H21M3 17H21\" stroke=\"#94A3B8\" stroke-width=\"1.4\" stroke-dasharray=\"1.2 3\"/>");
-                body.Append("<path d=\"M3 12Q4.5 7 6.5 7H9C11 7 13 17 15 17H17.5Q19.5 17 21 12\" stroke=\"#D6332A\" stroke-width=\"2\"/>");
+                body.Append("<path d=\"M3.5 7H20.5M3.5 17H20.5\" stroke=\"#94A3B8\" stroke-width=\"1.4\" stroke-dasharray=\"1.2 3\"/>");
+                body.Append("<path d=\"M3.5 12Q5 7 7 7H9.2C11.1 7 12.9 17 14.8 17H17Q19 17 20.5 12\" stroke=\"#D6332A\" stroke-width=\"2\"/>");
                 break;
             case StageKind.Cable:
-                body.Append("<path d=\"M7.5 6.8H16.5C18.2 6.8 19.2 9.1 19.2 12C19.2 14.9 18.2 17.2 16.5 17.2H7.5\" fill=\"#0284C7\" fill-opacity=\"0.08\" stroke=\"#243242\" stroke-width=\"1.55\"/>");
-                body.Append("<ellipse cx=\"7.5\" cy=\"12\" rx=\"2.6\" ry=\"5.2\" fill=\"#FFFFFF\" stroke=\"#243242\" stroke-width=\"1.55\"/>");
-                body.Append("<path d=\"M2 12H7.5M19.2 12H22\" stroke=\"#0284C7\" stroke-width=\"2\"/>");
-                body.Append("<circle cx=\"7.5\" cy=\"12\" r=\"1.45\" fill=\"#0284C7\" stroke=\"none\"/>");
+                body.Append("<path d=\"M6.4 6.8H17.2C19 6.8 20 9.1 20 12C20 14.9 19 17.2 17.2 17.2H6.4\" fill=\"#0284C7\" fill-opacity=\"0.08\" stroke=\"#243242\" stroke-width=\"1.6\"/>");
+                body.Append("<ellipse cx=\"6.4\" cy=\"12\" rx=\"2.7\" ry=\"5.2\" fill=\"#FFFFFF\" stroke=\"#243242\" stroke-width=\"1.6\"/>");
+                body.Append("<circle cx=\"6.4\" cy=\"12\" r=\"1.6\" fill=\"#0284C7\" stroke=\"none\"/>");
                 break;
         }
         return string.Format(Inv,
@@ -366,20 +357,43 @@ public static class DiagramExporter
 
     private static string SvgRfSymbol(StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, AttenuatorType attenuatorType, int sfbBranches, int sfbActive, double cx, double cy, string? loLabel, string? sfbLabel, string arrowId = "arrow")
     {
-        string glyph = BuildPrecisionTraceGlyph24Svg(kind, filterType, splitterType, switchType, attenuatorType, sfbBranches, sfbActive, cx, cy, 44.0);
-        if (kind == StageKind.Mixer && loLabel != null)
+        if (kind == StageKind.Amplifier)
         {
-            glyph += string.Format(Inv,
-                "\n<line x1=\"{0:0.0}\" y1=\"{1:0.0}\" x2=\"{0:0.0}\" y2=\"{2:0.0}\" stroke=\"#8B3FD8\" stroke-width=\"1.6\" marker-end=\"url(#{5})\"/>\n" +
-                "<text x=\"{0:0.0}\" y=\"{3:0.0}\" text-anchor=\"middle\" font-family=\"Microsoft YaHei, Segoe UI, sans-serif\" font-size=\"10\" font-weight=\"600\" fill=\"#8B3FD8\">LO {4}</text>",
-                cx, cy + 44.0, cy + 21.0, cy + 56.0, XmlEscape(loLabel), arrowId);
+            return string.Format(Inv,
+                "<polygon points=\"{0:0.0},{1:0.0} {2:0.0},{3:0.0} {0:0.0},{4:0.0}\" fill=\"#EFF6FF\" stroke=\"#006FE6\" stroke-width=\"2\" stroke-linejoin=\"round\"/>\n" +
+                "<line x1=\"{0:0.0}\" y1=\"{1:0.0}\" x2=\"{0:0.0}\" y2=\"{4:0.0}\" stroke=\"#006FE6\" stroke-width=\"2.6\" stroke-linecap=\"round\"/>",
+                cx - 22.0, cy - 18.5, cx + 23.0, cy, cy + 18.5);
         }
-        else if (kind == StageKind.SwitchFilterBank && !string.IsNullOrEmpty(sfbLabel))
+        if (kind == StageKind.Mixer)
+        {
+            const double r = 19.0, d = 9.5;
+            string mixSvg = string.Format(Inv,
+                "<circle cx=\"{0:0.0}\" cy=\"{1:0.0}\" r=\"{2:0.0}\" fill=\"#F5F3FF\" stroke=\"#8B3FD8\" stroke-width=\"2\"/>\n" +
+                "<line x1=\"{3:0.0}\" y1=\"{4:0.0}\" x2=\"{5:0.0}\" y2=\"{6:0.0}\" stroke=\"#8B3FD8\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n" +
+                "<line x1=\"{3:0.0}\" y1=\"{6:0.0}\" x2=\"{5:0.0}\" y2=\"{4:0.0}\" stroke=\"#8B3FD8\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
+                cx, cy, r, cx - d, cy - d, cx + d, cy + d);
+            if (loLabel != null)
+            {
+                mixSvg += string.Format(Inv,
+                    "\n<line x1=\"{0:0.0}\" y1=\"{1:0.0}\" x2=\"{0:0.0}\" y2=\"{2:0.0}\" stroke=\"#8B3FD8\" stroke-width=\"1.6\" marker-end=\"url(#{5})\"/>\n" +
+                    "<text x=\"{0:0.0}\" y=\"{3:0.0}\" text-anchor=\"middle\" font-family=\"Microsoft YaHei, Segoe UI, sans-serif\" font-size=\"10\" font-weight=\"600\" fill=\"#8B3FD8\">LO {4}</text>",
+                    cx, cy + r + 25.0, cy + r + 1.0, cy + r + 37.0, XmlEscape(loLabel), arrowId);
+            }
+            return mixSvg;
+        }
+
+        string frameFill = kind == StageKind.Limiter ? "#FEF2F2" : "#FFFFFF";
+        string frameStroke = kind == StageKind.Limiter ? "#D6332A" : "#64748B";
+        string frameSvg = string.Format(Inv,
+            "<rect x=\"{0:0.0}\" y=\"{1:0.0}\" width=\"52\" height=\"38\" rx=\"7\" fill=\"{2}\" stroke=\"{3}\" stroke-width=\"1.5\"/>\n",
+            cx - 26.0, cy - 19.0, frameFill, frameStroke);
+        string glyph = frameSvg + BuildPrecisionTraceGlyph24Svg(kind, filterType, splitterType, switchType, attenuatorType, sfbBranches, sfbActive, cx, cy, 30.0);
+        if (kind == StageKind.SwitchFilterBank && !string.IsNullOrEmpty(sfbLabel))
         {
             bool allOff = sfbBranches <= 0 || sfbActive < 0;
             glyph += string.Format(Inv,
                 "\n<text x=\"{0:0.0}\" y=\"{1:0.0}\" text-anchor=\"middle\" font-family=\"Microsoft YaHei, Segoe UI, sans-serif\" font-size=\"9.5\" font-weight=\"600\" fill=\"{2}\">{3}</text>",
-                cx, cy + 31.0, allOff ? "#D6332A" : "#00867B", XmlEscape(sfbLabel));
+                cx, cy + 30.0, allOff ? "#D6332A" : "#00867B", XmlEscape(sfbLabel));
         }
         return glyph;
     }
@@ -504,8 +518,18 @@ public static class DiagramExporter
             {
                 var s = eval.Stages[i];
                 double cx = startX + localI * colW + 64.0;
-                double leftPin = cx - 26.0;
-                double rightPin = cx + 26.0;
+                double leftPin = s.Kind switch
+                {
+                    StageKind.Amplifier => cx - 22.0,
+                    StageKind.Mixer => cx - 19.0,
+                    _ => cx - 26.0
+                };
+                double rightPin = s.Kind switch
+                {
+                    StageKind.Amplifier => cx + 23.0,
+                    StageKind.Mixer => cx + 19.0,
+                    _ => cx + 26.0
+                };
 
                 string titleShort = Truncate($"S{s.Index} {s.Name}", IsEnglish ? 20 : 14);
                 string pnShort = Truncate(s.Bypassed ? $"{s.PartNumber} [BYP]" : s.PartNumber, 18);

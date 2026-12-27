@@ -175,6 +175,11 @@ public partial class CascadeView
     private void RefreshSelectedStageColumn(EvaluationResult eval, ulong combinedRev)
     {
         int selIdx = eval.Stages.Count == 0 ? -1 : Math.Clamp(_app.SelectedStageIndex, 0, eval.Stages.Count - 1);
+        if (selIdx >= 0 && selIdx < eval.Stages.Count && IsInspectorVvaDraggingFor(eval.Stages[selIdx].Id))
+        {
+            UpdateInspectorVvaReadoutsInPlace(eval.Stages[selIdx]);
+            return;
+        }
         if (_lastSelectedColRev == combinedRev && _lastSelectedColIdx == selIdx && SummaryCol3.Children.Count > 0)
             return;
         ulong startProjRev = _app.ProjectRev;
@@ -383,28 +388,7 @@ public partial class CascadeView
             attLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             attRow.Children.Add(attLbl);
             SummaryCol3.Children.Add(attRow);
-
-            if (sr.EffectiveAttenuatorType == AttenuatorType.Vva && sr.VvaControlVoltageV.HasValue)
-            {
-                var vRow = new DockPanel { Margin = new Thickness(0, 1, 0, 2) };
-                var vVal = new TextBlock
-                {
-                    Text = sr.VvaOutOfCurveRange
-                        ? Pick($"{sr.VvaControlVoltageV.Value:0.##} V (超曲线)", $"{sr.VvaControlVoltageV.Value:0.##} V (clamped)")
-                        : $"{sr.VvaControlVoltageV.Value:0.##} V",
-                    FontSize = 11,
-                    FontWeight = FontWeights.SemiBold,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                Typography.SetNumeralAlignment(vVal, FontNumeralAlignment.Tabular);
-                vVal.SetResourceReference(TextBlock.ForegroundProperty, sr.VvaOutOfCurveRange ? "WarningTextBrush" : "AccentTextBrush");
-                DockPanel.SetDock(vVal, Dock.Right);
-                vRow.Children.Add(vVal);
-                var vLbl = new TextBlock { Text = Pick("控制电压 Vctrl", "Control Vctrl"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
-                vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-                vRow.Children.Add(vLbl);
-                SummaryCol3.Children.Add(vRow);
-            }
+            AppendInspectorVvaControls(SummaryCol3, sr, st, valLbl);
         }
 
         // Compact quick actions at bottom of vertical column (fixed 2-char toggle prevents wrap/jitter)

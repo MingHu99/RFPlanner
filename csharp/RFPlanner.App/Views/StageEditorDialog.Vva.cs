@@ -12,6 +12,16 @@ public partial class StageEditorDialog
 {
     private VvaCurveSpec? _vvaCurveDraft;
     private bool _vvaSyncing;
+    private bool _vvaDraggingCurve;
+
+    private void SyncVvaSliderBoundsAndValue(VvaCurveSpec curve, double voltageV)
+    {
+        if (VvaCtrlSlider == null) return;
+        var (minV, maxV, _, _) = curve.Bounds();
+        VvaCtrlSlider.Minimum = minV;
+        VvaCtrlSlider.Maximum = Math.Max(maxV, minV + 0.01);
+        VvaCtrlSlider.Value = Math.Clamp(voltageV, VvaCtrlSlider.Minimum, VvaCtrlSlider.Maximum);
+    }
 
     private void LoadVvaCurveFromStage(Stage src)
     {
@@ -25,6 +35,7 @@ public partial class StageEditorDialog
         {
             VvaPointsBox.Text = _vvaCurveDraft.FormatPointsText();
             VvaCtrlVoltageBox.Text = _vvaCurveDraft.ControlVoltageV.ToString("0.###", CultureInfo.InvariantCulture);
+            SyncVvaSliderBoundsAndValue(_vvaCurveDraft, _vvaCurveDraft.ControlVoltageV);
             VvaPointsBox.Tag = null;
             VvaCtrlVoltageBox.Tag = null;
         }
@@ -47,6 +58,7 @@ public partial class StageEditorDialog
         {
             VvaPointsBox.Text = _vvaCurveDraft.FormatPointsText();
             VvaCtrlVoltageBox.Text = _vvaCurveDraft.ControlVoltageV.ToString("0.###", CultureInfo.InvariantCulture);
+            SyncVvaSliderBoundsAndValue(_vvaCurveDraft, _vvaCurveDraft.ControlVoltageV);
             if (!inRange)
             {
                 double clampedAtten = _vvaCurveDraft.EvaluateAttenDb(_vvaCurveDraft.ControlVoltageV);
@@ -81,6 +93,7 @@ public partial class StageEditorDialog
         _vvaSyncing = true;
         try
         {
+            SyncVvaSliderBoundsAndValue(curve, v);
             GainBox.Text = (-attenDb).ToString("0.##", CultureInfo.InvariantCulture);
             NfBox.Text = FormatPassiveEffectiveNf(attenDb);
         }
@@ -90,6 +103,67 @@ public partial class StageEditorDialog
         }
         UpdateVvaHintAndPlot();
         RefreshValidationAndImpact();
+    }
+
+    private void VvaCtrlSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_ready || _vvaSyncing || _draftKind != StageKind.Attenuator || _attenuatorType != AttenuatorType.Vva) return;
+        ApplyVvaControlVoltageInteractive(e.NewValue);
+    }
+
+    private void ApplyVvaControlVoltageInteractive(double rawVoltage)
+    {
+        var curve = _vvaCurveDraft ?? VvaCurveSpec.DefaultPositive5V();
+        var (minV, maxV, _, _) = curve.Bounds();
+        double v = Math.Round(Math.Clamp(rawVoltage, minV, maxV), 3);
+        curve.ControlVoltageV = v;
+        double attenDb = Math.Round(curve.EvaluateAttenDb(v), 2);
+        _vvaSyncing = true;
+        try
+        {
+            VvaCtrlVoltageBox.Text = v.ToString("0.###", CultureInfo.InvariantCulture);
+            SyncVvaSliderBoundsAndValue(curve, v);
+            GainBox.Text = (-attenDb).ToString("0.##", CultureInfo.InvariantCulture);
+            NfBox.Text = FormatPassiveEffectiveNf(attenDb);
+        }
+        finally
+        {
+            _vvaSyncing = false;
+        }
+        UpdateVvaHintAndPlot();
+        RefreshValidationAndImpact();
+    }
+
+    private void ScrubVvaCurveAtPoint(Point pt)
+    {
+        double w = VvaCurveCanvas.ActualWidth > 40 ? VvaCurveCanvas.ActualWidth : 220;
+        const double padL = 32, padR = 10;
+        double plotW = Math.Max(w - padL - padR, 20);
+        double frac = Math.Clamp((pt.X - padL) / plotW, 0.0, 1.0);
+        var curve = _vvaCurveDraft ?? VvaCurveSpec.DefaultPositive5V();
+        var (minV, maxV, _, _) = curve.Bounds();
+        ApplyVvaControlVoltageInteractive(minV + frac * (maxV - minV));
+    }
+
+    private void VvaCurveCanvas_MouseDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_ready || _draftKind != StageKind.Attenuator || _attenuatorType != AttenuatorType.Vva) return;
+        _vvaDraggingCurve = true;
+        VvaCurveCanvas.CaptureMouse();
+        ScrubVvaCurveAtPoint(e.GetPosition(VvaCurveCanvas));
+    }
+
+    private void VvaCurveCanvas_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        if (!_vvaDraggingCurve) return;
+        ScrubVvaCurveAtPoint(e.GetPosition(VvaCurveCanvas));
+    }
+
+    private void VvaCurveCanvas_MouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        if (!_vvaDraggingCurve) return;
+        _vvaDraggingCurve = false;
+        VvaCurveCanvas.ReleaseMouseCapture();
     }
 
     private void SyncVvaControlVoltageFromGainBox()
@@ -104,6 +178,7 @@ public partial class StageEditorDialog
         try
         {
             VvaCtrlVoltageBox.Text = curve.ControlVoltageV.ToString("0.###", CultureInfo.InvariantCulture);
+            SyncVvaSliderBoundsAndValue(curve, curve.ControlVoltageV);
         }
         finally
         {
@@ -191,7 +266,7 @@ public partial class StageEditorDialog
                 StrokeThickness = i == 0 ? 1.0 : 0.7,
                 StrokeDashArray = i == 0 ? null : new DoubleCollection { 2, 2 }
             };
-            hLine.SetResourceReference(Shape.StrokeProperty, "BorderSubtleBrush");
+            hLine.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
             VvaCurveCanvas.Children.Add(hLine);
 
             var lbl = new TextBlock { Text = $"{aVal:0.#}", FontSize = 10.0 };
@@ -203,7 +278,7 @@ public partial class StageEditorDialog
 
         // Y-axis line & X-axis endpoint labels
         var yAxis = new Line { X1 = padL, X2 = padL, Y1 = padT, Y2 = padT + plotH, StrokeThickness = 1.0 };
-        yAxis.SetResourceReference(Shape.StrokeProperty, "BorderSubtleBrush");
+        yAxis.SetResourceReference(Shape.StrokeProperty, "HairlineBrush");
         VvaCurveCanvas.Children.Add(yAxis);
 
         var minVLbl = new TextBlock { Text = $"{minV:0.#}V", FontSize = 10.0 };
@@ -253,7 +328,7 @@ public partial class StageEditorDialog
 
         var ring = new Ellipse { Width = 8.5, Height = 8.5, StrokeThickness = 1.8 };
         ring.SetResourceReference(Shape.StrokeProperty, opBrushKey);
-        ring.SetResourceReference(Shape.FillProperty, "SurfaceCardBrush");
+        ring.SetResourceReference(Shape.FillProperty, "GlassCardBrush");
         Canvas.SetLeft(ring, ox - 4.25);
         Canvas.SetTop(ring, oy - 4.25);
         VvaCurveCanvas.Children.Add(ring);

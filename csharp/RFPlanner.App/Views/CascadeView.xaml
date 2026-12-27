@@ -256,20 +256,34 @@
 
                     <!-- View C (Multi-State Comparison Table) -->
                     <Border x:Name="StateCompareContainer" Grid.Column="0" Visibility="Collapsed">
-                        <DataGrid x:Name="StateCompareGrid" IsReadOnly="True" CanUserSortColumns="True" RowHeight="29" FontSize="12">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.StateName}" Binding="{Binding Name}" Width="128" FontWeight="Bold" />
-                                <DataGridTextColumn Header="Pin (dBm)" Binding="{Binding Pin}" SortMemberPath="SortPin" Width="72" />
-                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.Freq}" Binding="{Binding Freq}" SortMemberPath="SortFreq" Width="78" />
-                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.Temp}" Binding="{Binding Temp}" SortMemberPath="SortTemp" Width="54" />
-                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.TotalGain}" Binding="{Binding Gain}" SortMemberPath="SortGain" Width="76" FontWeight="Bold" />
-                                <DataGridTextColumn Header="{loc:Tr Cascade.Col.CascadeNf}" Binding="{Binding Nf}" SortMemberPath="SortNf" Width="76" FontWeight="Bold" />
-                                <DataGridTextColumn x:Name="ColStateIp3" Header="IIP3" Binding="{Binding Iip3}" SortMemberPath="SortIip3" Width="72" />
-                                <DataGridTextColumn Header="OP1dB" Binding="{Binding Op1}" SortMemberPath="SortOp1" Width="76" />
-                                <DataGridTextColumn Header="Pout" Binding="{Binding Pout}" SortMemberPath="SortPout" Width="72" />
-                                <DataGridTextColumn x:Name="ColStateSensOrPae" Header="{loc:Tr Cascade.Col.Sensitivity}" Binding="{Binding Sens}" SortMemberPath="SortSens" Width="*" MinWidth="86" />
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="8,5,8,4">
+                                <Button x:Name="StateDeltaToggleBtn" DockPanel.Dock="Right" Content="{loc:Tr Cascade.StateDeltaBtn}"
+                                        Style="{StaticResource CompactPillButton}" Click="ToggleStateDeltaBtn_Click" />
+                                <TextBlock Text="{loc:Tr Cascade.StateCompareHint}" FontSize="11.5"
+                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DataGrid x:Name="StateCompareGrid" Grid.Row="1" IsReadOnly="True" CanUserSortColumns="True"
+                                      RowHeight="29" FontSize="12" Cursor="Hand"
+                                      SelectionChanged="StateCompareGrid_SelectionChanged">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="{loc:Tr Cascade.Col.StateName}" Binding="{Binding Name}" Width="140" FontWeight="Bold" />
+                                    <DataGridTextColumn Header="Pin (dBm)" Binding="{Binding Pin}" SortMemberPath="SortPin" Width="72" />
+                                    <DataGridTextColumn Header="{loc:Tr Cascade.Col.Freq}" Binding="{Binding Freq}" SortMemberPath="SortFreq" Width="78" />
+                                    <DataGridTextColumn Header="{loc:Tr Cascade.Col.Temp}" Binding="{Binding Temp}" SortMemberPath="SortTemp" Width="54" />
+                                    <DataGridTextColumn Header="{loc:Tr Cascade.Col.TotalGain}" Binding="{Binding Gain}" SortMemberPath="SortGain" Width="82" FontWeight="Bold" />
+                                    <DataGridTextColumn Header="{loc:Tr Cascade.Col.CascadeNf}" Binding="{Binding Nf}" SortMemberPath="SortNf" Width="82" FontWeight="Bold" />
+                                    <DataGridTextColumn x:Name="ColStateIp3" Header="IIP3" Binding="{Binding Iip3}" SortMemberPath="SortIip3" Width="80" />
+                                    <DataGridTextColumn Header="OP1dB" Binding="{Binding Op1}" SortMemberPath="SortOp1" Width="80" />
+                                    <DataGridTextColumn Header="Pout" Binding="{Binding Pout}" SortMemberPath="SortPout" Width="78" />
+                                    <DataGridTextColumn x:Name="ColStateSensOrPae" Header="{loc:Tr Cascade.Col.Sensitivity}" Binding="{Binding Sens}" SortMemberPath="SortSens" Width="*" MinWidth="86" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
                     </Border>
 
                     <!-- Collapsible Persistent Right Selected-Stage Inline Inspector -->

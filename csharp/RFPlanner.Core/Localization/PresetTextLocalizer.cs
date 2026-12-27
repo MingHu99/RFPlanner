@@ -78,6 +78,14 @@ public static class PresetTextLocalizer
                 PairProject(Presets.DualConversionTx);
                 PairProject(Presets.LimiterLnaFrontEnd);
 
+                // Legacy preset titles (v1.0–v1.2.1) so older saved projects & examples still live-translate cleanly
+                AddPair("2-18 GHz 宽带超外差接收机", "2–18 GHz Wideband Superhet Receiver");
+                AddPair("2-18 GHz 射频前端 / 开关矩阵", "2–18 GHz RF Front-End & Switch Matrix");
+                AddPair("2-18 GHz 双变频宽带接收机 (19级)", "2–18 GHz Dual-Conversion Wideband Receiver (19 Stages)");
+                AddPair("2-18 GHz 宽带发射链路 (TX)", "2–18 GHz Wideband Transmit Chain (TX)");
+                AddPair("2-18 GHz 二次上变频宽带发射机 (12级)", "2–18 GHz Dual-Upconversion Wideband Transmitter (12 Stages)");
+                AddPair("限幅低噪放接收前端 (6级)", "Limiter + LNA Receiver Front-End (6 Stages)");
+
                 foreach (StageKind kind in Enum.GetValues<StageKind>())
                 {
                     AppLanguage.SetPreference(AppLanguagePreference.ZhHans, notify: false);

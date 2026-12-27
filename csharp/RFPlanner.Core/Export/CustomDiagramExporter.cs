@@ -309,9 +309,7 @@ public static class CustomDiagramExporter
             case DiagramSymbolKind.Vga:
                 string fill = sym == DiagramSymbolKind.Pa ? "#FEF2F2" : "#EFF6FF";
                 string stroke = sym == DiagramSymbolKind.Pa ? "#DC2626" : "#006FE6";
-                sb.AppendLine($"  <line x1=\"{F(cx - 18)}\" y1=\"{F(cy)}\" x2=\"{F(cx - 13)}\" y2=\"{F(cy)}\" stroke=\"#243242\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx + 13)}\" y1=\"{F(cy)}\" x2=\"{F(cx + 18)}\" y2=\"{F(cy)}\" stroke=\"#243242\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>");
-                sb.AppendLine($"  <polygon points=\"{F(cx - 13)},{F(cy - 11.5)} {F(cx + 13)},{F(cy)} {F(cx - 13)},{F(cy + 11.5)}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/>");
+                sb.AppendLine($"  <polygon points=\"{F(cx - 14)},{F(cy - 12)} {F(cx + 14)},{F(cy)} {F(cx - 14)},{F(cy + 12)}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/>");
                 if (sym == DiagramSymbolKind.Pa)
                 {
                     if (applyFlip)

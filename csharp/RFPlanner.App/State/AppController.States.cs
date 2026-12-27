@@ -31,6 +31,9 @@ public sealed partial class AppController
             1 => Presets.DualConversionTx(),
             2 => Presets.LimiterLnaFrontEnd(),
             RequirementsPreset => Presets.BlankChain(includeAmplifier: false),
+            5 => Presets.Broadband2To18GHzRx(),
+            6 => Presets.RfFrontendMatrix(),
+            7 => Presets.Broadband2To18GHzTx(),
             _ => Presets.BlankChain()
         };
         if (idx is 3 or RequirementsPreset) ActivePresetIndex = null;

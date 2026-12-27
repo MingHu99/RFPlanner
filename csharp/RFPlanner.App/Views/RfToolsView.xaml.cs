@@ -108,4 +108,69 @@ public partial class RfToolsView : UserControl
     private void TabTLine_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.TLine);
     private void TabCalc_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.Calculators);
     private void TabMatch_Click(object s, RoutedEventArgs e) => SelectToolsTab(ToolsTab.Matching);
+
+    internal void SyncFromActiveChain()
+    {
+        var eval = _app.GetCachedEval();
+        var sum = eval.Summary;
+        double fMhz = Math.Max(sum.Direction == RFPlanner.Core.Models.ChainDirection.Transmit ? sum.FinalFreqMhz : sum.EffectiveFreqMhz, 1.0);
+        double fGhz = Math.Round(fMhz / 1000.0, 4);
+        double z0 = _app.Project.Config.PlotImpedanceOhm();
+
+        // 1. Transmission line & Matching frequency / Z0
+        TlFreqBox.Text = fGhz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        MatchUnit.SelectedIndex = fMhz >= 1000.0 ? 1 : 0;
+        MatchFrequency.Text = (fMhz >= 1000.0 ? fGhz : Math.Round(fMhz, 3)).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        MatchZ0.Text = z0.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+        // 2. Calculators: Pout, FSPL freq, Noise (BW, Temp, NF, SNR), Wavelength freq, Atten Z0
+        CalcDbmBox.Text = sum.OutputPowerDbm.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        CalcFreqGhzBox.Text = fGhz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        CalcWaveFreqBox.Text = fGhz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        CalcBwBox.Text = sum.EffectiveBandwidthMhz.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        CalcTempKBox.Text = sum.EffectiveTempK.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        CalcNfBox.Text = sum.TotalNfDb.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        CalcSnrBox.Text = _app.Project.Config.RequiredSnrDb.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        CalcAttZ0Box.Text = z0.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        CalcImPoutBox.Text = sum.OutputPowerDbm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        if (sum.TotalOip3Dbm.HasValue)
+            CalcImOip3Box.Text = sum.TotalOip3Dbm.Value.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+
+        RecomputeTLine();
+        RecomputeMatching();
+        _app.StatusMessage = AppLanguage.Pick(
+            $"已从当前链路同步：{RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fMhz)} · Z₀ {z0:0.#} Ω · BW {sum.EffectiveBandwidthMhz:0.##} MHz · NF {sum.TotalNfDb:F2} dB",
+            $"Synced from active chain: {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fMhz)} · Z₀ {z0:0.#} Ω · BW {sum.EffectiveBandwidthMhz:0.##} MHz · NF {sum.TotalNfDb:F2} dB");
+    }
+
+    internal string BuildActiveToolSummaryText() => _tab switch
+    {
+        ToolsTab.TLine => $"Z0: {KpiZVal.Text} ({KpiZSub.Text}) | er_eff: {KpiErVal.Text} | lambda_g: {KpiWaveVal.Text} | ElecLen: {KpiElecVal.Text} | Loss: {KpiLossVal.Text} | Skin/Weff: {KpiSkinVal.Text}",
+        ToolsTab.Matching => string.IsNullOrWhiteSpace(MatchReadout.Text) ? MatchStatus.Text : MatchReadout.Text,
+        _ => string.Join(Environment.NewLine, new[]
+        {
+            $"Power: {CalcPowerResult.Text}",
+            $"VSWR: {CalcVswrResult.Text}",
+            $"FSPL: {CalcFsplResult.Text}",
+            $"Noise/MDS: {CalcNoiseResult.Text}",
+            $"Attenuator: {CalcAttResult.Text}",
+            $"IMD3/SFDR: {CalcIm3Result.Text}",
+            $"Friis: {CalcFriisResult.Text}",
+            $"Wave/Skin: {CalcWaveSkinResult.Text}"
+        }.Where(s => !string.IsNullOrWhiteSpace(s)))
+    };
+
+    private void SyncFromChain_Click(object s, RoutedEventArgs e) => SyncFromActiveChain();
+
+    private void CopyToolsResult_Click(object s, RoutedEventArgs e)
+    {
+        string text = BuildActiveToolSummaryText();
+        if (string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            Clipboard.SetText(text);
+            _app.StatusMessage = AppLanguage.Pick("已复制射频工具计算结果到剪贴板", "Copied RF tool results to clipboard");
+        }
+        catch { }
+    }
 }

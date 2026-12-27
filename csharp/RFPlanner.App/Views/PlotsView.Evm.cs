@@ -287,15 +287,19 @@ public partial class PlotsView
         _ => Pick("输入源本底", "Source Floor")
     };
 
-    private static Color EvmSourceColor(string key) => key switch
+    private static Color EvmSourceColor(string key)
     {
-        "thermal" => Color.FromRgb(0x02, 0x84, 0xC7),
-        "nonlinear" => Color.FromRgb(0xD9, 0x77, 0x06),
-        "phasenoise" => Color.FromRgb(0x7C, 0x3A, 0xED),
-        "spur" => Color.FromRgb(0xDC, 0x26, 0x26),
-        "ripple" => Color.FromRgb(0x0D, 0x94, 0x88),
-        _ => Color.FromRgb(0x64, 0x74, 0x8B)
-    };
+        bool dark = Helpers.ThemeManager.IsDark;
+        return key switch
+        {
+            "thermal" => dark ? Color.FromRgb(0x38, 0xBD, 0xF8) : Color.FromRgb(0x02, 0x84, 0xC7),
+            "nonlinear" => dark ? Color.FromRgb(0xFB, 0xBF, 0x24) : Color.FromRgb(0xD9, 0x77, 0x06),
+            "phasenoise" => dark ? Color.FromRgb(0xC0, 0x84, 0xFC) : Color.FromRgb(0x7C, 0x3A, 0xED),
+            "spur" => dark ? Color.FromRgb(0xF8, 0x71, 0x71) : Color.FromRgb(0xDC, 0x26, 0x26),
+            "ripple" => dark ? Color.FromRgb(0x2D, 0xD4, 0xBF) : Color.FromRgb(0x0D, 0x94, 0x88),
+            _ => dark ? Color.FromRgb(0x94, 0xA3, 0xB8) : Color.FromRgb(0x64, 0x74, 0x8B)
+        };
+    }
 
     private void RenderModulationEvm(
         EvaluationResult eval,
