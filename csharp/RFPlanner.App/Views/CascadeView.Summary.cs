@@ -374,10 +374,37 @@ public partial class CascadeView
             btns.Children.Add(plusBtn);
             DockPanel.SetDock(btns, Dock.Right);
             attRow.Children.Add(btns);
-            var attLbl = new TextBlock { Text = Pick("衰减调节", "Atten Step"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            var attLbl = new TextBlock
+            {
+                Text = sr.EffectiveAttenuatorType == AttenuatorType.Vva ? Pick("压控衰减", "VVA Atten") : Pick("衰减调节", "Atten Step"),
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             attLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             attRow.Children.Add(attLbl);
             SummaryCol3.Children.Add(attRow);
+
+            if (sr.EffectiveAttenuatorType == AttenuatorType.Vva && sr.VvaControlVoltageV.HasValue)
+            {
+                var vRow = new DockPanel { Margin = new Thickness(0, 1, 0, 2) };
+                var vVal = new TextBlock
+                {
+                    Text = sr.VvaOutOfCurveRange
+                        ? Pick($"{sr.VvaControlVoltageV.Value:0.##} V (超曲线)", $"{sr.VvaControlVoltageV.Value:0.##} V (clamped)")
+                        : $"{sr.VvaControlVoltageV.Value:0.##} V",
+                    FontSize = 11,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                Typography.SetNumeralAlignment(vVal, FontNumeralAlignment.Tabular);
+                vVal.SetResourceReference(TextBlock.ForegroundProperty, sr.VvaOutOfCurveRange ? "WarningTextBrush" : "AccentTextBrush");
+                DockPanel.SetDock(vVal, Dock.Right);
+                vRow.Children.Add(vVal);
+                var vLbl = new TextBlock { Text = Pick("控制电压 Vctrl", "Control Vctrl"), FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+                vLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+                vRow.Children.Add(vLbl);
+                SummaryCol3.Children.Add(vRow);
+            }
         }
 
         // Compact quick actions at bottom of vertical column (fixed 2-char toggle prevents wrap/jitter)

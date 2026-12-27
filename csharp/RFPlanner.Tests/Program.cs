@@ -88,6 +88,9 @@ LoInjectionAdvisorTests.RunAll();
 V110TxAndPhysicsTests.RunAll();
 TransmissionLineTests.RunAll();
 V120BlockerAndLibraryTests.RunAll();
+V121MathAuditTests.RunAll();
+V121EngineeringAndSecurityTests.RunAll();
+V121ChartsAndEvmAuditTests.RunAll();
 ImpedanceMatchTests.RunAll();
 LocalizationTests.RunAll();
 

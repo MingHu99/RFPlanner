@@ -78,12 +78,8 @@ public sealed partial class CustomDiagramCanvas
         return ms.ToArray();
     }
 
-    public static void SaveAsPng(string path, CustomDiagramDocument doc, double scale = 2.0)
-    {
-        string? dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-        File.WriteAllBytes(path, RenderToPngBytes(doc, scale));
-    }
+    public static void SaveAsPng(string path, CustomDiagramDocument doc, double scale = 2.0) =>
+        RFPlanner.Core.Storage.WorkspacePaths.WriteAllBytesAtomic(path, RenderToPngBytes(doc, scale));
 
     public static void CopyToClipboard(CustomDiagramDocument doc, double scale = 2.0) =>
         Clipboard.SetImage(RenderToBitmap(doc, scale));

@@ -138,13 +138,12 @@ public sealed partial class RfChartCanvas
 
     public void SaveAsPng(string path, double? widthOverride = null, double? heightOverride = null, double scale = 2.0)
     {
-        string? dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var bmp = RenderToBitmap(widthOverride, heightOverride, scale);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(bmp));
-        using var fs = File.Create(path);
-        enc.Save(fs);
+        using var ms = new MemoryStream();
+        enc.Save(ms);
+        RFPlanner.Core.Storage.WorkspacePaths.WriteAllBytesAtomic(path, ms.ToArray());
     }
 
     public void ExportCsv(string path)
@@ -204,9 +203,17 @@ public sealed partial class RfChartCanvas
                     sb.AppendLine($"{CsvCell(sp.Formula)},{CsvCell(sp.Category)},{sp.SpurMinMhz.ToString("F2", inv)},{sp.SpurMaxMhz.ToString("F2", inv)},{sp.LevelDbc.ToString("F2", inv)},{sp.LevelDbm.ToString("F2", inv)},{(sp.InIfBand ? Pick("是", "Yes") : Pick("否", "No"))}");
                 break;
             case Mode.WhatIf when _whatIf != null:
-                sb.AppendLine(_whatIf.Mode.IsUpConversion() ? Pick("候选RF(MHz),所需LO(MHz),最差带内杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateRF(MHz),RequiredLO(MHz),WorstInBandSpur(dBc),WorstFormula,InBandCount,SpurFree") : Pick("候选IF(MHz),所需LO(MHz),最差带内杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateIF(MHz),RequiredLO(MHz),WorstInBandSpur(dBc),WorstFormula,InBandCount,SpurFree"));
+                sb.AppendLine(_whatIf.Mode.IsUpConversion()
+                    ? Pick("候选RF(MHz),所需LO(MHz),状态,区间最差杂散(dBc),中心点最差杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateRF(MHz),RequiredLO(MHz),Status,BinWorstSpur(dBc),CenterWorstSpur(dBc),WorstFormula,InBandCount,SpurFree")
+                    : Pick("候选IF(MHz),所需LO(MHz),状态,区间最差杂散(dBc),中心点最差杂散(dBc),主杂散公式,带内杂散数,是否洁净", "CandidateIF(MHz),RequiredLO(MHz),Status,BinWorstSpur(dBc),CenterWorstSpur(dBc),WorstFormula,InBandCount,SpurFree"));
                 foreach (var b in _whatIf.Bins)
-                    sb.AppendLine($"{b.IfCenterMhz.ToString("F2", inv)},{(b.RequiredLoMhz?.ToString("F2", inv) ?? "")},{b.WorstSpurDbc.ToString("F2", inv)},{CsvCell(b.WorstFormula)},{b.InBandSpurCount},{(b.IsSpurFree ? Pick("是", "Yes") : Pick("否", "No"))}");
+                {
+                    string st = !b.IsAchievable ? Pick("不可实现", "Infeasible")
+                        : (b.InBandSpurCount == 0 ? Pick("无检出", "Clean") : (b.IsSpurFree ? Pick("达标", "Pass") : Pick("超标", "Fail")));
+                    string binWorstStr = (b.IsAchievable && b.InBandSpurCount > 0) ? b.WorstSpurDbc.ToString("F2", inv) : "";
+                    string centerWorstStr = (b.IsAchievable && b.CenterWorstSpurDbc.HasValue) ? b.CenterWorstSpurDbc.Value.ToString("F2", inv) : "";
+                    sb.AppendLine($"{b.IfCenterMhz.ToString("G9", inv)},{(b.RequiredLoMhz?.ToString("G9", inv) ?? "")},{CsvCell(st)},{binWorstStr},{centerWorstStr},{CsvCell(b.WorstFormula)},{b.InBandSpurCount},{(b.IsSpurFree ? Pick("是", "Yes") : Pick("否", "No"))}");
+                }
                 break;
             case Mode.Smith: AppendSmithCsv(sb); break;
             case Mode.LogPhaseNoise: AppendLogPnCsv(sb); break;
@@ -214,7 +221,7 @@ public sealed partial class RfChartCanvas
         }
         if (sb.Length == 0)
             throw new InvalidOperationException(Pick("当前视图无可导出的有效曲线数据", "No exportable curve data in current view"));
-        File.WriteAllText(path, sb.ToString(), new UTF8Encoding(true));
+        RFPlanner.Core.Storage.WorkspacePaths.WriteAllTextAtomic(path, sb.ToString(), new UTF8Encoding(true));
     }
 
     private static string CsvCell(string? raw)

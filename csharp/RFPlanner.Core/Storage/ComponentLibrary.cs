@@ -273,6 +273,12 @@ public sealed partial class ComponentLibrary
             cur.Stage.AttenStepDb = b.Stage.AttenStepDb;
             changed = true;
         }
+        if (cur.Stage.Kind == StageKind.Attenuator && cur.Stage.EffectiveAttenuatorType() == AttenuatorType.Vva
+            && cur.Stage.VvaCurve == null && b.Stage.VvaCurve != null)
+        {
+            cur.Stage.VvaCurve = b.Stage.VvaCurve.Clone();
+            changed = true;
+        }
         if (cur.Stage.Kind == StageKind.Amplifier && cur.Stage.Oip2Dbm.HasValue && Math.Abs(cur.Stage.Oip2Dbm.Value - 48.0) < 1e-3
             && b.Stage.Oip2Dbm.HasValue && Math.Abs(b.Stage.Oip2Dbm.Value - 48.0) > 1e-3)
         {

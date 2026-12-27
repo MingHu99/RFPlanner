@@ -485,7 +485,13 @@ public sealed class Touchstone2Port
         Complex m21 = -r2 * s.S21;
         Complex m22 = Complex.One - r2 * s.S22;
         Complex det = m11 * m22 - m12 * m21;
-        if (det.Magnitude < 1e-12) return s;
+        double scale = Math.Max(1.0, m11.Magnitude * m22.Magnitude + m12.Magnitude * m21.Magnitude);
+        if (!double.IsFinite(det.Magnitude) || det.Magnitude < 1e-12 * scale)
+        {
+            // Singular active pole: return explicit NaN rather than silently leaking un-renormalized Z0 S-parameters
+            var nan = new Complex(double.NaN, double.NaN);
+            return new S2pPoint(s.FreqMhz, nan, nan, nan, nan);
+        }
 
         Complex inv11 = m22 / det;
         Complex inv12 = -m12 / det;
@@ -694,6 +700,7 @@ public sealed class SweepPoint
     public double VswrIn { get; init; }
     public double VswrOut { get; init; }
     public double GroupDelayNs { get; init; }
+    public bool GroupDelayDefined { get; init; } = true;
     public double PhaseDeg { get; init; }
     public double StabilityMu { get; init; }
 }

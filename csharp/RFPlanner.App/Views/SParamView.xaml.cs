@@ -36,7 +36,12 @@ public partial class SParamView : UserControl
         _app = app;
         InitializeComponent();
         _sweepDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        _sweepDebounceTimer.Tick += (_, _) => { _sweepDebounceTimer.Stop(); Refresh(); };
+        _sweepDebounceTimer.Tick += (_, _) =>
+        {
+            _sweepDebounceTimer.Stop();
+            if (IsLoaded) Refresh();
+        };
+        Unloaded += (_, _) => _sweepDebounceTimer.Stop();
         SParamCurveSelector.SelectionChanged += () => Refresh();
         _app.RegisterChartCalloutSync("sparam", () => SParamChart.ExportPinnedCallouts("sparam"), SParamChart.ImportPinnedCallouts);
         SParamChart.PinnedCalloutsChanged += _app.NotifyChartCalloutsMutated;
@@ -385,7 +390,8 @@ public partial class SParamView : UserControl
                         StrokeWidth = opt.StrokeWidth,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        Values = res.Points.Select(p => (double?)RfUnits.FromGroupDelayNs(p.GroupDelayNs, opt.GdUnit)).ToList()
+                        NullTooltipText = Pick("通道切换边界，群时延未定义", "Group delay undefined across SFB channel switch"),
+                        Values = res.Points.Select(p => p.GroupDelayDefined ? (double?)RfUnits.FromGroupDelayNs(p.GroupDelayNs, opt.GdUnit) : null).ToList()
                     });
                     break;
 
@@ -464,7 +470,8 @@ public partial class SParamView : UserControl
                 {
                     Name = Pick("群时延 GD", "Group Delay"), Unit = "ns",
                     Color = Color.FromRgb(0x7C, 0x3A, 0xED), StrokeWidth = 2.2, FillArea = true, AdaptivePrecision = true,
-                    Values = res.Points.Select(p => (double?)p.GroupDelayNs).ToList()
+                    NullTooltipText = Pick("通道切换边界，群时延未定义", "Group delay undefined across SFB channel switch"),
+                    Values = res.Points.Select(p => p.GroupDelayDefined ? (double?)p.GroupDelayNs : null).ToList()
                 }
             };
             SParamChart.SetLineChart(

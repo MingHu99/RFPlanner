@@ -164,7 +164,7 @@ public sealed partial class RfChartCanvas
         sb.AppendLine("Freq(MHz),S11_Re,S11_Im,S11_dB,VSWR_In,S22_Re,S22_Im,S22_dB,VSWR_Out");
         foreach (var p in _smithSweep.Points)
         {
-            sb.AppendLine($"{p.FreqMhz.ToString("F3", inv)},{p.S11Re.ToString("F5", inv)},{p.S11Im.ToString("F5", inv)},{p.S11Db.ToString("F3", inv)},{p.VswrIn.ToString("F3", inv)},{p.S22Re.ToString("F5", inv)},{p.S22Im.ToString("F5", inv)},{p.S22Db.ToString("F3", inv)},{p.VswrOut.ToString("F3", inv)}");
+            sb.AppendLine($"{p.FreqMhz.ToString("G9", inv)},{p.S11Re.ToString("F6", inv)},{p.S11Im.ToString("F6", inv)},{p.S11Db.ToString("F3", inv)},{p.VswrIn.ToString("F3", inv)},{p.S22Re.ToString("F6", inv)},{p.S22Im.ToString("F6", inv)},{p.S22Db.ToString("F3", inv)},{p.VswrOut.ToString("F3", inv)}");
         }
     }
 
@@ -353,6 +353,30 @@ public sealed partial class RfChartCanvas
         var z0Ft = MakeText(Pick("Z₀ = 50 Ω  ·  ● 起点  ■ 终点", "Z₀ = 50 Ω  ·  ● Start  ■ Stop"), 10, InkMutedBrush);
         dc.DrawText(z0Ft, new Point(12, h - 18));
 
+        // B-P1-12: Track out-of-unit-circle active reflection points (|Gamma| > 1, negative resistance) so they are never silently hidden
+        int outOfUnitCount = 0;
+        if (pts != null && pts.Count > 0)
+        {
+            foreach (var p in pts)
+            {
+                if (_smithShowS11 && double.IsFinite(p.S11Re) && double.IsFinite(p.S11Im)
+                    && (p.S11Re * p.S11Re + p.S11Im * p.S11Im) > 1.0002)
+                    outOfUnitCount++;
+                else if (_smithShowS22 && double.IsFinite(p.S22Re) && double.IsFinite(p.S22Im)
+                    && (p.S22Re * p.S22Re + p.S22Im * p.S22Im) > 1.0002)
+                    outOfUnitCount++;
+            }
+            if (outOfUnitCount > 0)
+            {
+                Color warnCol = ThemeSeriesColor(Color.FromRgb(0xDC, 0x26, 0x26));
+                var oobFt = MakeText(Pick($"⚠ {outOfUnitCount} 点 |Γ|>1 (有源负阻区)", $"⚠ {outOfUnitCount} pt(s) |Γ|>1 (active R<0)"), 10.0, GetBrush(warnCol), bold: true);
+                double ox = Math.Max(8.0, cx - oobFt.Width * 0.5);
+                double oy = Math.Min(h - oobFt.Height - 4.0, cy + rad + 6.0);
+                dc.DrawRoundedRectangle(MarkerPillBgBrush, GetPen(warnCol, 1.0), new Rect(ox - 4, oy - 1, oobFt.Width + 8, oobFt.Height + 2), 3, 3);
+                dc.DrawText(oobFt, new Point(ox, oy));
+            }
+        }
+
         // Interactive hover nearest frequency point readout
         if (_hoverPt is Point hp && pts != null && pts.Count > 0)
         {
@@ -366,13 +390,17 @@ public sealed partial class RfChartCanvas
                 {
                     if (_smithShowS11)
                     {
-                        var p = GToPt(pts[i].S11Re, pts[i].S11Im);
+                        double r1 = pts[i].S11Re, i1 = pts[i].S11Im;
+                        double m1 = Math.Sqrt(r1 * r1 + i1 * i1);
+                        var p = m1 > 1.0 && double.IsFinite(m1) ? GToPt(r1 / m1, i1 / m1) : GToPt(r1, i1);
                         double d2 = (p.X - hp.X) * (p.X - hp.X) + (p.Y - hp.Y) * (p.Y - hp.Y);
                         if (d2 < bestD2) { bestD2 = d2; bestIdx = i; bestIsS22 = false; }
                     }
                     if (_smithShowS22)
                     {
-                        var p = GToPt(pts[i].S22Re, pts[i].S22Im);
+                        double r2 = pts[i].S22Re, i2 = pts[i].S22Im;
+                        double m2 = Math.Sqrt(r2 * r2 + i2 * i2);
+                        var p = m2 > 1.0 && double.IsFinite(m2) ? GToPt(r2 / m2, i2 / m2) : GToPt(r2, i2);
                         double d2 = (p.X - hp.X) * (p.X - hp.X) + (p.Y - hp.Y) * (p.Y - hp.Y);
                         if (d2 < bestD2) { bestD2 = d2; bestIdx = i; bestIsS22 = true; }
                     }
@@ -380,27 +408,43 @@ public sealed partial class RfChartCanvas
                 if (bestIdx >= 0 && bestD2 <= 42.0 * 42.0)
                 {
                     var pt = pts[bestIdx];
-                    double aRe = bestIsS22 ? pt.S22Re : pt.S11Re;
-                    double aIm = bestIsS22 ? pt.S22Im : pt.S11Im;
-                    double aMag = Math.Sqrt(aRe * aRe + aIm * aIm);
-                    if (aMag > 1.0 && double.IsFinite(aMag)) { aRe /= aMag; aIm /= aMag; }
+                    double rawRe = bestIsS22 ? pt.S22Re : pt.S11Re;
+                    double rawIm = bestIsS22 ? pt.S22Im : pt.S11Im;
+                    double rawMag = Math.Sqrt(rawRe * rawRe + rawIm * rawIm);
+                    bool isOutside = rawMag > 1.0001 && double.IsFinite(rawMag);
+                    double aRe = isOutside ? rawRe / rawMag : rawRe;
+                    double aIm = isOutside ? rawIm / rawMag : rawIm;
                     var anchor = GToPt(aRe, aIm);
-                    Color hitCol = bestIsS22 ? s22Col : s11Col;
+                    Color hitCol = isOutside ? ThemeSeriesColor(Color.FromRgb(0xDC, 0x26, 0x26)) : (bestIsS22 ? s22Col : s11Col);
                     dc.DrawEllipse(GetBrush(hitCol), WhiteDotRingPen, anchor, 5.5, 5.5);
+                    if (isOutside)
+                    {
+                        // Draw outward directional tick showing the true reflection point lies outside the unit circle
+                        var tip = GToPt(aRe * 1.09, aIm * 1.09);
+                        dc.DrawLine(GetPen(hitCol, 2.0), anchor, tip);
+                    }
+
+                    static string FormatOhm(double ohm)
+                    {
+                        double abs = Math.Abs(ohm);
+                        if (abs >= 1e6) return $"{ohm / 1e6:F2}M";
+                        if (abs >= 1e4) return $"{ohm / 1e3:F2}k";
+                        return $"{ohm:F1}";
+                    }
 
                     static string FormatZ(double re, double im)
                     {
                         if (!double.IsFinite(re) || !double.IsFinite(im)) return "—";
-                        // Z = 50 * (1 + Gamma) / (1 - Gamma)
+                        // Z = 50 * (1 + Gamma) / (1 - Gamma) — no artificial ±9999 Ohm clamp
                         double dr = 1.0 - re;
                         double di = -im;
                         double denRaw = dr * dr + di * di;
-                        if (denRaw < 1e-8) return Pick("∞ Ω (开路)", "∞ Ω (Open)");
+                        if (denRaw < 1e-10) return Pick("∞ Ω (开路)", "∞ Ω (Open)");
                         double rNorm = ((1.0 + re) * dr + im * di) / denRaw;
                         double xNorm = (im * dr - (1.0 + re) * di) / denRaw;
-                        double rOhm = Math.Clamp(rNorm * 50.0, -9999.0, 9999.0);
-                        double xOhm = Math.Clamp(xNorm * 50.0, -9999.0, 9999.0);
-                        return $"{rOhm:F1} {(xOhm >= 0 ? "+" : "−")} j{Math.Abs(xOhm):F1} Ω";
+                        double rOhm = rNorm * 50.0;
+                        double xOhm = xNorm * 50.0;
+                        return $"{FormatOhm(rOhm)} {(xOhm >= 0 ? "+" : "−")} j{FormatOhm(Math.Abs(xOhm))} Ω";
                     }
 
                     bool ok11 = double.IsFinite(pt.S11Re) && double.IsFinite(pt.S11Im);
@@ -416,13 +460,17 @@ public sealed partial class RfChartCanvas
                     };
                     if (_smithShowS11 && ok11)
                     {
-                        lines.Add(($"S11: {pt.S11Db:F1} dB  |Γ|={mag11:F3} ∠{ang11:F0}°  VSWR {pt.VswrIn:F2}", s11Col));
-                        lines.Add(($"Z_in = {FormatZ(pt.S11Re, pt.S11Im)}", s11Col));
+                        string oob11 = mag11 > 1.0001 ? Pick(" ⚠圆外负阻", " ⚠|Γ|>1") : "";
+                        string v11 = double.IsInfinity(pt.VswrIn) || mag11 >= 1.0 ? "∞" : $"{pt.VswrIn:F2}";
+                        lines.Add(($"S11: {pt.S11Db:F1} dB  |Γ|={mag11:F3} ∠{ang11:F0}°  VSWR {v11}{oob11}", mag11 > 1.0001 ? hitCol : s11Col));
+                        lines.Add(($"Z_in = {FormatZ(pt.S11Re, pt.S11Im)}", mag11 > 1.0001 ? hitCol : s11Col));
                     }
                     if (_smithShowS22 && ok22)
                     {
-                        lines.Add(($"S22: {pt.S22Db:F1} dB  |Γ|={mag22:F3} ∠{ang22:F0}°  VSWR {pt.VswrOut:F2}", s22Col));
-                        lines.Add(($"Z_out = {FormatZ(pt.S22Re, pt.S22Im)}", s22Col));
+                        string oob22 = mag22 > 1.0001 ? Pick(" ⚠圆外负阻", " ⚠|Γ|>1") : "";
+                        string v22 = double.IsInfinity(pt.VswrOut) || mag22 >= 1.0 ? "∞" : $"{pt.VswrOut:F2}";
+                        lines.Add(($"S22: {pt.S22Db:F1} dB  |Γ|={mag22:F3} ∠{ang22:F0}°  VSWR {v22}{oob22}", mag22 > 1.0001 ? hitCol : s22Col));
+                        lines.Add(($"Z_out = {FormatZ(pt.S22Re, pt.S22Im)}", mag22 > 1.0001 ? hitCol : s22Col));
                     }
                     DrawGlassTooltip(dc, w, h, anchor.X, anchor.Y, lines);
                 }

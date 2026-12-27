@@ -39,6 +39,8 @@ public sealed partial class RfChartCanvas : FrameworkElement
     private string _barBLabel = "";
     private Color _barAColor = Color.FromRgb(0x02, 0x84, 0xC7);
     private Color _barBColor = Color.FromRgb(0xD9, 0x77, 0x06);
+    private double? _hbarBaselineMin, _hbarAxisMax;
+    private string? _hbarTooltipLabel;
     private HistogramData? _hist;
     private SpurAnalysisResult? _spur;
     private string? _selectedSpurFormula;
@@ -612,13 +614,23 @@ public sealed partial class RfChartCanvas : FrameworkElement
         InvalidateVisual();
     }
 
-    public void SetHorizontalBarChart(string title, string unit, List<BarCategoryItem> items, Color barColor)
+    public void SetHorizontalBarChart(
+        string title,
+        string unit,
+        List<BarCategoryItem> items,
+        Color barColor,
+        double? baselineMin = null,
+        double? axisMax = null,
+        string? tooltipLabel = null)
     {
         SwitchChartMode(Mode.HorizontalBars);
         _title = title;
         _yUnit = unit;
         _bars = items;
         _barAColor = barColor;
+        _hbarBaselineMin = baselineMin;
+        _hbarAxisMax = axisMax;
+        _hbarTooltipLabel = tooltipLabel;
         Cursor = System.Windows.Input.Cursors.Arrow;
         InvalidateVisual();
     }

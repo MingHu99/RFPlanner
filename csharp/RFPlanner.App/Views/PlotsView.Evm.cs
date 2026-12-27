@@ -120,16 +120,25 @@ public partial class PlotsView
             return false;
         }
 
+        // A-P1-06: Preserve active modulation order & SC/OFDM waveform before switching Preset to Custom
+        void LockSchemeBeforeCustom()
+        {
+            var (curOrd, curSc) = EvmEngine.ResolveConstellationScheme(cfg);
+            cfg.ExplicitModulationOrder ??= curOrd;
+            cfg.ExplicitSingleCarrier ??= curSc;
+            cfg.Preset = ModulationPreset.Custom;
+        }
+
         if (TryRead(EvmPaprBox, 0.0, 18.0, out double papr) && Math.Abs(papr - cfg.PaprDb) > 1e-6)
         {
+            LockSchemeBeforeCustom();
             cfg.PaprDb = papr;
-            cfg.Preset = ModulationPreset.Custom;
             changed = true;
         }
         if (TryRead(EvmTargetBox, 0.05, 50.0, out double tgt) && Math.Abs(tgt - cfg.TargetEvmPct) > 1e-6)
         {
+            LockSchemeBeforeCustom();
             cfg.TargetEvmPct = tgt;
-            cfg.Preset = ModulationPreset.Custom;
             changed = true;
         }
         if (TryRead(EvmSourceBox, 0.0, 30.0, out double src) && Math.Abs(src - cfg.SourceEvmPct) > 1e-6)
@@ -144,8 +153,8 @@ public partial class PlotsView
         }
         if (TryRead(EvmPnLowBox, 0.01, 10000.0, out double pnLo) && Math.Abs(pnLo - cfg.PnLowOffsetKhz) > 1e-6)
         {
+            LockSchemeBeforeCustom();
             cfg.PnLowOffsetKhz = pnLo;
-            cfg.Preset = ModulationPreset.Custom;
             changed = true;
         }
 
@@ -197,7 +206,12 @@ public partial class PlotsView
         bool useDb = _app.EvmUseDbUnit;
         foreach (var item in res.Breakdown.OrderByDescending(b => b.PowerSharePct))
         {
-            var row = new Grid { Margin = new Thickness(0, 2, 0, 2), ToolTip = item.Detail };
+            string shareText = FormatPowerSharePct(item.PowerSharePct, item.EvmPct);
+            string rowTip = string.IsNullOrWhiteSpace(item.Detail)
+                ? Pick($"EVM² 功率占比（RSS 平方比）：{item.PowerSharePct:F2}%", $"EVM² power share (RSS): {item.PowerSharePct:F2}%")
+                : Pick($"{item.Detail}\nEVM² 功率占比（RSS 平方比）：{item.PowerSharePct:F2}%",
+                    $"{item.Detail}\nEVM² power share (RSS): {item.PowerSharePct:F2}%");
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2), ToolTip = rowTip };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "EvmVal" });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "EvmPct" });
@@ -238,12 +252,12 @@ public partial class PlotsView
 
             var shareTb = new TextBlock
             {
-                Text = $"{item.PowerSharePct:F0}%",
+                Text = shareText,
                 FontSize = 11,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
-                MinWidth = 30
+                MinWidth = 38
             };
             Typography.SetNumeralAlignment(shareTb, FontNumeralAlignment.Tabular);
             shareTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -252,6 +266,15 @@ public partial class PlotsView
 
             EvmBreakdownList.Children.Add(row);
         }
+    }
+
+    private static string FormatPowerSharePct(double sharePct, double evmPct = double.PositiveInfinity)
+    {
+        if (!double.IsFinite(sharePct) || sharePct <= 1e-4 || (double.IsFinite(evmPct) && evmPct < 0.005)) return "0%";
+        if (sharePct < 0.1) return "<0.1%";
+        if (sharePct >= 99.95 && sharePct < 99.9999) return ">99.9%";
+        if (sharePct >= 99.9999) return "100%";
+        return $"{sharePct:F1}%";
     }
 
     private static string ShortEvmSourceLabel(string key) => key switch
@@ -299,49 +322,88 @@ public partial class PlotsView
 
         bool useDb = _app.EvmUseDbUnit;
         string unit = useDb ? "dB" : "%";
-        double FmtY(double pct) => useDb ? EvmEngine.PctToDb(pct) : Math.Min(pct, 50.0);
+        // A-P1-01: NEVER truncate underlying percentage data at 50%; use viewport Y-range override instead so tooltips & CSV remain exact!
+        double FmtY(double pct) => useDb ? EvmEngine.PctToDb(pct) : pct;
+        var (schemeOrder, _) = EvmEngine.ResolveConstellationScheme(res.Config);
+        ChartCanvas.CalloutContextKey = $"ModulationEvm:sub{_app.EvmSubViewMode}:M{schemeOrder}:{(useDb ? "dB" : "pct")}";
 
         // 1. Populate top 5-column KPI strip cleanly for Modulation EVM
         PlotKpiGainLbl.Text = Pick("链路总 EVM", "Total Link EVM");
-        PlotKpiGain.Text = useDb ? $"{res.TotalEvmDb:F2} dB" : $"{res.TotalEvmPct:F2} %";
-        PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
-        PlotKpiGainSub.Text = res.Passed
-            ? Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 通过 (+{res.MarginDb:F1} dB)",
-                   $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Pass (+{res.MarginDb:F1} dB)")
-            : Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 超标 ({res.MarginDb:F1} dB)",
-                   $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Fail ({res.MarginDb:F1} dB)");
-        PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
+        if (res.ValidityStatus == EvmValidityStatus.NoSignalPath)
+        {
+            PlotKpiGain.Text = "—";
+            PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
+            PlotKpiGainSub.Text = Pick("无有效信号通路", "No active signal path");
+            PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
+        }
+        else if (res.ValidityStatus != EvmValidityStatus.Valid)
+        {
+            string valStr = useDb ? $"{res.TotalEvmDb:F2} dB" : $"{res.TotalEvmPct:F2} %";
+            PlotKpiGain.Text = res.ValidityStatus == EvmValidityStatus.Incomplete ? $"≥ {valStr}" : valStr;
+            string brushKey = res.ValidityStatus == EvmValidityStatus.Incomplete ? "WarningTextBrush" : "DangerTextBrush";
+            PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+            PlotKpiGainSub.Text = res.ValidityStatus switch
+            {
+                EvmValidityStatus.Incomplete => Pick("数据不完整 · 已知下界", "Incomplete · Lower bound"),
+                EvmValidityStatus.Overdrive => Pick("超额定输入 / 深压缩", "Overdrive / Deep Comp."),
+                _ => Pick("变频架构异常 · 需核查", "Invalid Freq Plan")
+            };
+            PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+        }
+        else
+        {
+            PlotKpiGain.Text = useDb ? $"{res.TotalEvmDb:F2} dB" : $"{res.TotalEvmPct:F2} %";
+            PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
+            PlotKpiGainSub.Text = res.Passed
+                ? Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 通过 (+{res.MarginDb:F1} dB)",
+                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Pass (+{res.MarginDb:F1} dB)")
+                : Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 超标 ({res.MarginDb:F1} dB)",
+                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Fail ({res.MarginDb:F1} dB)");
+            PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
+        }
 
-        PlotKpiNfLbl.Text = Pick("链路净恶化 ΔEVM", "Link Added ΔEVM");
-        PlotKpiNf.Text = useDb ? $"{res.LinkAddedEvmDb:F2} dB" : $"{res.LinkAddedEvmPct:F2} %";
+        PlotKpiNfLbl.Text = Pick("链路净恶化 ΔEVM", "Chain Net ΔEVM");
+        PlotKpiNf.Text = useDb ? $"{res.LinkNetAddedEvmDb:F2} dB" : $"{res.LinkNetAddedEvmPct:F2} %";
         PlotKpiNf.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-        PlotKpiNfSub.Text = Pick($"源本底 {res.SourceEvmPct:F2}% · PAPR {res.Config.PaprDb:0.#} dB",
-                                 $"Source {res.SourceEvmPct:F2}% · PAPR {res.Config.PaprDb:0.#} dB");
+        PlotKpiNfSub.Text = Pick($"源 {res.SourceEvmPct:F2}% · 输入底噪 {res.InputThermalEvmPct:F2}% · PAPR {res.Config.PaprDb:0.#} dB",
+                                 $"Src {res.SourceEvmPct:F2}% · In kTB {res.InputThermalEvmPct:F2}% · PAPR {res.Config.PaprDb:0.#} dB");
         PlotKpiNfSub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
         PlotKpiBackoffLbl.Text = Pick("最高可支持阶数", "Max Modulation");
-        PlotKpiBackoff.Text = res.HighestModulation;
+        PlotKpiBackoff.Text = res.ValidityStatus == EvmValidityStatus.Valid
+            ? res.HighestModulation
+            : (res.ValidityStatus == EvmValidityStatus.Incomplete ? $"≤ {res.HighestModulation}" : "—");
         PlotKpiBackoff.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "AccentTextBrush" : "WarningTextBrush");
-        PlotKpiBackoffSub.Text = Pick($"门限 ≤ {res.TargetEvmPct:0.##}% ({res.TargetEvmDb:F1} dB)",
-                                      $"Limit ≤ {res.TargetEvmPct:0.##}% ({res.TargetEvmDb:F1} dB)");
-        PlotKpiBackoffSub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        PlotKpiBackoffSub.Text = !string.IsNullOrEmpty(res.ValidityNote)
+            ? res.ValidityNote
+            : Pick($"门限 ≤ {res.TargetEvmPct:0.##}% ({res.TargetEvmDb:F1} dB)",
+                   $"Limit ≤ {res.TargetEvmPct:0.##}% ({res.TargetEvmDb:F1} dB)");
+        PlotKpiBackoffSub.SetResourceReference(TextBlock.ForegroundProperty,
+            !string.IsNullOrEmpty(res.ValidityNote) ? "WarningTextBrush" : "TextMutedBrush");
 
         PlotKpiIp1Lbl.Text = Pick("主导恶化源", "Dominant Source");
         PlotKpiIp1.Text = ShortEvmSourceLabel(res.DominantSourceKey);
         PlotKpiIp1.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         double domShare = res.Breakdown.FirstOrDefault(b => b.Key == res.DominantSourceKey)?.PowerSharePct ?? 0.0;
         PlotKpiOp1Sub.Text = res.DominantStageNumber > 0
-            ? Pick($"占比 {domShare:F0}% · 主导级 S{res.DominantStageNumber}", $"Share {domShare:F0}% · Top S{res.DominantStageNumber}")
-            : Pick($"占比 {domShare:F0}%", $"Share {domShare:F0}%");
+            ? Pick($"功率占比 {FormatPowerSharePct(domShare)} · 主导级 S{res.DominantStageNumber}", $"Power {FormatPowerSharePct(domShare)} · Top S{res.DominantStageNumber}")
+            : Pick($"功率占比 {FormatPowerSharePct(domShare)}", $"Power {FormatPowerSharePct(domShare)}");
         PlotKpiOp1Sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
-        PlotKpiIp3Lbl.Text = Pick("达标动态窗口", "Pass Pin Window");
+        bool isTx = eval.Summary.Direction == ChainDirection.Transmit;
+        PlotKpiIp3Lbl.Text = isTx ? Pick("达标最大输出 / 窗宽", "Max Pass Pout / Win") : Pick("达标动态窗口", "Pass Pin Window");
         if (bathtub.PassMinPinDbm.HasValue && bathtub.PassMaxPinDbm.HasValue)
         {
-            PlotKpiIp3.Text = $"{bathtub.PassWindowDb:F1} dB";
+            string truncTag = (bathtub.PassWindowTruncatedLow || bathtub.PassWindowTruncatedHigh) ? "≥ " : "";
+            PlotKpiIp3.Text = isTx && bathtub.PassMaxPoutDbm.HasValue
+                ? $"{bathtub.PassMaxPoutDbm.Value:+0.0;-0.0;0.0} dBm"
+                : $"{truncTag}{bathtub.PassWindowDb:F1} dB";
             PlotKpiIp3.SetResourceReference(TextBlock.ForegroundProperty, "SuccessTextBrush");
-            PlotKpiIp3Sub.Text = Pick($"最佳 Pin {bathtub.BestPinDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)",
-                                      $"Opt Pin {bathtub.BestPinDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)");
+            PlotKpiIp3Sub.Text = isTx
+                ? Pick($"达标窗 {truncTag}{bathtub.PassWindowDb:F1} dB · 最佳 Pout {bathtub.BestPoutDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)",
+                       $"Win {truncTag}{bathtub.PassWindowDb:F1} dB · Opt Pout {bathtub.BestPoutDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)")
+                : Pick($"最佳 Pin {bathtub.BestPinDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%){(bathtub.PassIntervals.Count > 1 ? $" · {bathtub.PassIntervals.Count}段" : "")}",
+                       $"Opt Pin {bathtub.BestPinDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%){(bathtub.PassIntervals.Count > 1 ? $" · {bathtub.PassIntervals.Count} seg" : "")}");
             PlotKpiIp3Sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
         }
         else
@@ -367,10 +429,14 @@ public partial class PlotsView
 
         if (_app.EvmSubViewMode == 0)
         {
-            // View 0: Classic EVM Bathtub Curve vs Pin (with Pout in tooltips)
+            // View 0: Classic EVM Bathtub Curve (TX uses actual compressed Pout on X-axis; RX uses Pin; both shown in tooltips)
             var pts = bathtub.Points;
-            var xLabels = pts.Select(p => $"{p.PinDbm:0.#}").ToList();
-            var xTips = pts.Select(p => $"Pin {p.PinDbm:+0.0;-0.0;0.0} dBm → Pout {p.PoutDbm:+0.0;-0.0;0.0} dBm").ToList();
+            var xLabels = isTx
+                ? pts.Select(p => $"{p.PoutDbm:0.#}").ToList()
+                : pts.Select(p => $"{p.PinDbm:0.#}").ToList();
+            var xTips = pts.Select(p => isTx
+                ? $"Pout {p.PoutDbm:+0.0;-0.0;0.0} dBm (Pin {p.PinDbm:+0.0;-0.0;0.0} dBm)"
+                : $"Pin {p.PinDbm:+0.0;-0.0;0.0} dBm → Pout {p.PoutDbm:+0.0;-0.0;0.0} dBm").ToList();
             var series = new List<ChartSeries>
             {
                 new()
@@ -415,38 +481,57 @@ public partial class PlotsView
 
             var anns = new List<ChartPointAnnotation>();
             int bestIdx = pts.FindIndex(p => Math.Abs(p.PinDbm - bathtub.BestPinDbm) < 1e-6);
+            int curIdx = bathtub.NominalPointIndex;
+            double nomPin = eval.Summary.EffectivePinDbm;
+            if (curIdx < 0 && pts.Count > 1 && nomPin >= pts[0].PinDbm - 0.5 && nomPin <= pts[^1].PinDbm + 0.5)
+                curIdx = Enumerable.Range(0, pts.Count).MinBy(i => Math.Abs(pts[i].PinDbm - nomPin));
+
             if (bestIdx >= 0)
             {
+                bool sameAsActive = curIdx == bestIdx;
+                string bestAnchorTxt = isTx
+                    ? $"{bathtub.BestPoutDbm:+0.#;-0.#;0} dBm"
+                    : $"{bathtub.BestPinDbm:+0.#;-0.#;0} dBm";
                 anns.Add(new ChartPointAnnotation
                 {
                     XIndex = bestIdx,
-                    YValue = FmtY(bathtub.MinEvmPct),
-                    Badge = Pick($"★ 最佳 {bathtub.BestPinDbm:+0.#;-0.#;0} dBm", $"★ Opt {bathtub.BestPinDbm:+0.#;-0.#;0} dBm"),
+                    YValue = FmtY(pts[bestIdx].TotalEvmPct),
+                    Badge = sameAsActive
+                        ? Pick($"★ 最佳/当前 {bestAnchorTxt}", $"★ Opt/Cur {bestAnchorTxt}")
+                        : Pick($"★ 最佳 {bestAnchorTxt}", $"★ Opt {bestAnchorTxt}"),
                     TooltipDetail = Pick(
-                        $"★ 最佳工作点：Pin = {bathtub.BestPinDbm:+0.0;-0.0;0.0} dBm (Pout = {bathtub.BestPoutDbm:+0.0;-0.0;0.0} dBm) · 最低 EVM = {bathtub.MinEvmPct:F2}% ({EvmEngine.PctToDb(bathtub.MinEvmPct):F1} dB)",
-                        $"★ Optimal Operating Point: Pin = {bathtub.BestPinDbm:+0.0;-0.0;0.0} dBm (Pout = {bathtub.BestPoutDbm:+0.0;-0.0;0.0} dBm) · Min EVM = {bathtub.MinEvmPct:F2}% ({EvmEngine.PctToDb(bathtub.MinEvmPct):F1} dB)"),
+                        $"★ {(sameAsActive ? "最佳兼当前工作点" : "最佳工作点")}：Pin = {bathtub.BestPinDbm:+0.0;-0.0;0.0} dBm · Pout = {bathtub.BestPoutDbm:+0.0;-0.0;0.0} dBm · EVM = {bathtub.MinEvmPct:F2}% ({EvmEngine.PctToDb(bathtub.MinEvmPct):F1} dB)",
+                        $"★ {(sameAsActive ? "Optimal & Active Point" : "Optimal Operating Point")}: Pin = {bathtub.BestPinDbm:+0.0;-0.0;0.0} dBm · Pout = {bathtub.BestPoutDbm:+0.0;-0.0;0.0} dBm · EVM = {bathtub.MinEvmPct:F2}% ({EvmEngine.PctToDb(bathtub.MinEvmPct):F1} dB)"),
                     Color = greenSpec,
                     ShadeColumn = true
                 });
             }
 
-            // Mark active operating point Pin if inside sweep window
-            double nomPin = eval.Summary.EffectivePinDbm;
-            if (pts.Count > 1 && nomPin >= pts[0].PinDbm - 0.5 && nomPin <= pts[^1].PinDbm + 0.5)
+            // A-P1-05: Nominal point is injected directly into the bathtub sweep grid so its marker sits strictly on the curve
+            if (curIdx >= 0 && curIdx != bestIdx && curIdx < pts.Count)
             {
-                int curIdx = Enumerable.Range(0, pts.Count).MinBy(i => Math.Abs(pts[i].PinDbm - nomPin));
-                if (curIdx != bestIdx)
+                anns.Add(new ChartPointAnnotation
                 {
-                    anns.Add(new ChartPointAnnotation
-                    {
-                        XIndex = curIdx,
-                        YValue = FmtY(res.TotalEvmPct),
-                        Badge = Pick("当前 Pin", "Active Pin"),
-                        TooltipDetail = Pick(
-                            $"当前工况 Pin = {nomPin:+0.0;-0.0;0.0} dBm · 总 EVM = {res.TotalEvmPct:F2}% ({res.TotalEvmDb:F1} dB)",
-                            $"Active Pin = {nomPin:+0.0;-0.0;0.0} dBm · Total EVM = {res.TotalEvmPct:F2}% ({res.TotalEvmDb:F1} dB)"),
-                        Color = Color.FromRgb(0x02, 0x84, 0xC7)
-                    });
+                    XIndex = curIdx,
+                    YValue = FmtY(pts[curIdx].TotalEvmPct),
+                    Badge = isTx ? Pick("当前 Pout", "Active Pout") : Pick("当前 Pin", "Active Pin"),
+                    TooltipDetail = Pick(
+                        $"当前工况 Pin = {nomPin:+0.0;-0.0;0.0} dBm (Pout = {res.EffectivePoutDbm:+0.0;-0.0;0.0} dBm) · 总 EVM = {res.TotalEvmPct:F2}% ({res.TotalEvmDb:F1} dB)",
+                        $"Active Pin = {nomPin:+0.0;-0.0;0.0} dBm (Pout = {res.EffectivePoutDbm:+0.0;-0.0;0.0} dBm) · Total EVM = {res.TotalEvmPct:F2}% ({res.TotalEvmDb:F1} dB)"),
+                    Color = Color.FromRgb(0x02, 0x84, 0xC7)
+                });
+            }
+
+            // A-P1-01: Viewport-only Y cap in % mode when extreme SNR/overdrive ends spike above 50%, keeping raw values intact
+            double? yMinOv = null, yMaxOv = null;
+            if (!useDb && pts.Count > 0)
+            {
+                double maxTot = pts.Max(p => p.TotalEvmPct);
+                double minTot = pts.Min(p => p.TotalEvmPct);
+                if (maxTot > 50.0 && minTot < 40.0)
+                {
+                    yMinOv = 0.0;
+                    yMaxOv = Math.Max(50.0, Math.Ceiling(Math.Max(res.TargetEvmPct * 2.5, minTot * 2.0) / 10.0) * 10.0);
                 }
             }
 
@@ -454,8 +539,10 @@ public partial class PlotsView
                 Pick($"调制 EVM 浴盆曲线 — {EvmEngine.PresetDisplayName(res.Config.Preset)}", $"Modulation EVM Bathtub — {EvmEngine.PresetDisplayName(res.Config.Preset)}"),
                 unit, xLabels, series, refLines, anns,
                 showPointValues: showVals,
-                xAxisTitle: Pick("输入功率 Pin (dBm)", "Input Power Pin (dBm)"),
-                xTooltipLabels: xTips);
+                xAxisTitle: isTx ? Pick("实际输出功率 Pout (dBm)", "Actual Output Power Pout (dBm)") : Pick("输入功率 Pin (dBm)", "Input Power Pin (dBm)"),
+                xTooltipLabels: xTips,
+                yMinOverride: yMinOv,
+                yMaxOverride: yMaxOv);
         }
         else if (_app.EvmSubViewMode == 1)
         {
@@ -511,32 +598,67 @@ public partial class PlotsView
                 });
             }
 
+            double? yMinStg = null, yMaxStg = null;
+            if (!useDb && prog.Count > 0)
+            {
+                double maxStg = prog.Max(p => p.CumTotalEvmPct);
+                double minStg = prog.Min(p => p.CumTotalEvmPct);
+                if (maxStg > 50.0 && minStg < 40.0)
+                {
+                    yMinStg = 0.0;
+                    yMaxStg = Math.Max(50.0, Math.Ceiling(res.TargetEvmPct * 2.5 / 10.0) * 10.0);
+                }
+            }
+
             ChartCanvas.SetLineChart(
                 Pick($"逐级累计 EVM 恶化轨迹 — {EvmEngine.PresetDisplayName(res.Config.Preset)}", $"Cumulative Stage EVM Progression — {EvmEngine.PresetDisplayName(res.Config.Preset)}"),
                 unit, stageLabels, series, refLines, anns,
                 showPointValues: showVals,
-                stageAxisItems: buildStageAxisItems(null, null));
+                stageAxisItems: buildStageAxisItems(null, null),
+                yMinOverride: yMinStg,
+                yMaxOverride: yMaxStg);
         }
         else if (_app.EvmSubViewMode == 2)
         {
-            // View 2: 6-Source EVM Error Contribution Breakdown (Grouped Bar Chart)
+            // A-P1-02: Separate power-share (%) vs component EVM (dB, floor -80 dB upward toward 0 dB) cleanly;
+            // never mix 0-100% power share with 0-5% component EVM on one Y-axis or zero out negative dB bars.
             var ordered = res.Breakdown.OrderByDescending(b => b.PowerSharePct).ToList();
-            var items = ordered.Select(b => new BarCategoryItem
+            if (useDb)
             {
-                Label = ShortEvmSourceLabel(b.Key),
-                SubLabel = b.Detail,
-                ValueA = b.PowerSharePct,
-                ValueB = b.EvmPct
-            }).ToList();
-
-            ChartCanvas.SetGroupedBarChart(
-                Pick($"当前工作点 EVM 误差来源分解（总 EVM {res.TotalEvmPct:F2}% / {res.TotalEvmDb:F1} dB）",
-                     $"Operating Point EVM Breakdown (Total {res.TotalEvmPct:F2}% / {res.TotalEvmDb:F1} dB)"),
-                "%",
-                items,
-                Pick("误差功率占比 (%)", "Power Share (%)"), Color.FromRgb(0x02, 0x84, 0xC7),
-                Pick("单项 EVM (%)", "Component EVM (%)"), warnAmber,
-                showPointValues: showVals);
+                var itemsDb = ordered.Select(b => new BarCategoryItem
+                {
+                    Label = ShortEvmSourceLabel(b.Key),
+                    SubLabel = $"{FormatPowerSharePct(b.PowerSharePct, b.EvmPct)} · {b.Detail}",
+                    ValueA = Math.Max(b.EvmDb, -80.0)
+                }).ToList();
+                ChartCanvas.SetHorizontalBarChart(
+                    Pick($"单项 EVM 分解 (dB，基准 −80 dB 向上 · 总 EVM {res.TotalEvmDb:F1} dB)",
+                         $"Component EVM Breakdown (dB from −80 dB floor · Total {res.TotalEvmDb:F1} dB)"),
+                    "dB",
+                    itemsDb,
+                    warnAmber,
+                    baselineMin: -80.0,
+                    axisMax: 0.0,
+                    tooltipLabel: Pick("单项 EVM", "Component EVM"));
+            }
+            else
+            {
+                var itemsPct = ordered.Select(b => new BarCategoryItem
+                {
+                    Label = $"{ShortEvmSourceLabel(b.Key)} ({b.EvmPct:F2}%)",
+                    SubLabel = b.Detail,
+                    ValueA = b.PowerSharePct
+                }).ToList();
+                ChartCanvas.SetHorizontalBarChart(
+                    Pick($"当前工作点 EVM 误差功率占比（总 EVM {res.TotalEvmPct:F2}% / {res.TotalEvmDb:F1} dB）",
+                         $"Operating Point EVM Power Share (Total {res.TotalEvmPct:F2}% / {res.TotalEvmDb:F1} dB)"),
+                    "%",
+                    itemsPct,
+                    Color.FromRgb(0x02, 0x84, 0xC7),
+                    baselineMin: 0.0,
+                    axisMax: 100.0,
+                    tooltipLabel: Pick("误差功率占比", "Error Power Share"));
+            }
         }
         else
         {

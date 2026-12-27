@@ -194,6 +194,9 @@ public partial class PlotsView
 
         if (res.StageSummaries.Any(ss => ss.B1dbDbm.HasValue))
         {
+            string nullOp1Tip = eval.Summary.HasIncompleteOp1dbData
+                ? Pick("无源线性级 / 或该有源级未填写 OP1dB", "Linear passive or active stage missing OP1dB")
+                : Pick("无源线性级", "Linear passive");
             series.Add(new ChartSeries
             {
                 Name = Pick("阻塞压敏点 B1dB (OP1dB−3)", "Blocking B1dB (OP1dB−3)"),
@@ -203,7 +206,7 @@ public partial class PlotsView
                 Marker = ChartMarkerShape.TriangleDown,
                 ShowValues = false,
                 StrokeWidth = 1.8,
-                NullTooltipText = Pick("无源线性级", "Linear passive"),
+                NullTooltipText = nullOp1Tip,
                 Values = res.StageSummaries.Select(ss => ss.B1dbDbm).ToList()
             });
             series.Add(new ChartSeries
@@ -215,7 +218,7 @@ public partial class PlotsView
                 Marker = ChartMarkerShape.None,
                 ShowValues = false,
                 StrokeWidth = 1.6,
-                NullTooltipText = Pick("无源线性级", "Linear passive"),
+                NullTooltipText = nullOp1Tip,
                 Values = res.StageSummaries.Select(ss => ss.Op1dbDbm).ToList()
             });
         }
@@ -454,6 +457,16 @@ public partial class PlotsView
             sp.Children.Add(t2);
             b.Child = sp;
             BlockerDiagPanel.Children.Add(b);
+        }
+
+        if (res.HasDirectInBandBlocker)
+        {
+            string inRef = res.TotalDirectInBandInDbm.HasValue ? $"{res.TotalDirectInBandInDbm.Value:F1} dBm" : "—";
+            AddDiagRow(
+                Pick("⚠ 带内直接 / 镜像穿透干扰", "⚠ Direct In-Band / Image Interference"),
+                Pick($"等效输入干扰 {inRef} · 灵敏度恶化 +{res.DirectInBandDesenseDb:F2} dB（已落入最终通带）",
+                     $"Input-ref {inRef} · Desense +{res.DirectInBandDesenseDb:F2} dB (lands in final passband)"),
+                res.DirectInBandDesenseDb >= 1.0 ? "DangerTextBrush" : "WarningTextBrush");
         }
 
         if (res.Im3Products.Count > 0)

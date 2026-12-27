@@ -67,6 +67,21 @@ public static class ImpedanceMatchEngine
     public static double MinimumQ(double rs, double rl) =>
         Math.Sqrt(Math.Max(rs, rl) / Math.Min(rs, rl) - 1);
 
+    /// <summary>
+    /// Computes the exact minimum design Loaded Q (larger L-section Q) for complex terminations:
+    /// Pi networks match parallel resistances Rp = |Z|^2 / Re(Z); T networks match series resistances Re(Z).
+    /// </summary>
+    public static double MinimumQ(Complex source, Complex load, MatchTopology topology)
+    {
+        if (topology == MatchTopology.Pi)
+        {
+            double rps = ParallelResistance(source);
+            double rpl = ParallelResistance(load);
+            return MinimumQ(rps, rpl);
+        }
+        return MinimumQ(source.Real, load.Real);
+    }
+
     public static IReadOnlyList<ImpedanceMatchSolution> Synthesize(ImpedanceMatchInput input)
     {
         Complex source = input.SourceOhm, load = input.LoadOhm;
@@ -78,8 +93,11 @@ public static class ImpedanceMatchEngine
             throw new ArgumentOutOfRangeException(nameof(input));
 
         double q = input.LoadedQ;
-        bool validQ = double.IsFinite(q) && q > MinimumQ(rs, rl);
-        if (!validQ && input.Topology is MatchTopology.Pi or MatchTopology.T)
+        double rps = ParallelResistance(source);
+        double rpl = ParallelResistance(load);
+        bool validPiQ = double.IsFinite(q) && q > MinimumQ(rps, rpl);
+        bool validTQ = double.IsFinite(q) && q > MinimumQ(rs, rl);
+        if ((input.Topology == MatchTopology.Pi && !validPiQ) || (input.Topology == MatchTopology.T && !validTQ))
             throw new ArgumentOutOfRangeException(nameof(input.LoadedQ));
 
         double omega = 2 * Math.PI * input.FrequencyMhz * 1e6;
@@ -145,10 +163,12 @@ public static class ImpedanceMatchEngine
             }
         }
 
-        if (validQ && input.Topology is MatchTopology.Auto or MatchTopology.Pi)
-            Combine(MatchTopology.Pi, Math.Min(rs, rl) / (1 + q * q), shuntFirst: true);
-        if (validQ && input.Topology is MatchTopology.Auto or MatchTopology.T)
-            Combine(MatchTopology.T, Math.Max(rs, rl) * (1 + q * q), shuntFirst: false);
+        // Standard Bowick / ADI Loaded Q convention (Q = max(Q1, Q2) of the two back-to-back L-sections):
+        // Pi: Rv = max(RpS, RpL) / (1 + Q^2) < min(RpS, RpL); T: Rv = min(Rs, Rl) * (1 + Q^2) > max(Rs, Rl).
+        if (validPiQ && input.Topology is MatchTopology.Auto or MatchTopology.Pi)
+            Combine(MatchTopology.Pi, Math.Max(rps, rpl) / (1 + q * q), shuntFirst: true);
+        if (validTQ && input.Topology is MatchTopology.Auto or MatchTopology.T)
+            Combine(MatchTopology.T, Math.Min(rs, rl) * (1 + q * q), shuntFirst: false);
         return solutions;
 
         void Combine(MatchTopology topology, double rv, bool shuntFirst)

@@ -75,7 +75,10 @@ public sealed partial class AppController
         _ = GetPhaseNoiseProfile(0);
         SyncSpurFromActiveMixer();
         SyncSParamSegmentDefaults(0);
-        double fc = Project.EffectiveConfig(Project.ActiveState).CenterFreqMhz;
+        var initEval = GetCachedEval();
+        double fc = (Project.Config.Direction == ChainDirection.Transmit && FreqSweepTxOutputBand && initEval.Summary.FinalFreqMhz > 0.0)
+            ? initEval.Summary.FinalFreqMhz
+            : initEval.Summary.EffectiveFreqMhz;
         if (fc >= 2000.0 && fc <= 18000.0)
         {
             FreqSweepStartMhz = 2000.0;
@@ -323,7 +326,7 @@ public sealed partial class AppController
         IsDirty = false;
         Preferences.RecordRecentFile(path);
         Preferences.Save();
-        ProjectSaved?.Invoke();
+        RaiseProjectSaved();
         StatusMessage = Loc.Format("Ctrl.SaveOk", Path.GetFileName(path));
         Notify();
     }

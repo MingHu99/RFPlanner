@@ -541,8 +541,9 @@ public static class TransmissionLineEngine
     {
         if (er <= 1.0001 || erEffStatic <= 1.0 + 1e-6) return (z0Static, erEffStatic);
         double fn = freqGhz * hMm; // GHz * mm
+        // Kirschning-Jansen (1982) permittivity dispersion: 0.0157 for fn in GHz*mm (0.157 was GHz*cm)
         double p1 = 0.27488
-            + (0.6315 + 0.525 / Math.Pow(1.0 + 0.157 * fn, 20.0)) * ur
+            + (0.6315 + 0.525 / Math.Pow(1.0 + 0.0157 * fn, 20.0)) * ur
             - 0.065683 * Math.Exp(-8.7513 * ur);
         double p2 = 0.33622 * (1.0 - Math.Exp(-0.03442 * er));
         double p3 = 0.0363 * Math.Exp(-4.6 * ur) * (1.0 - Math.Exp(-Math.Pow(fn / 38.7, 4.97)));
@@ -550,7 +551,37 @@ public static class TransmissionLineEngine
         double p = Math.Max(p1 * p2 * Math.Pow((0.1844 + p3 * p4) * fn, 1.5763), 0.0);
 
         double erEffF = er - (er - erEffStatic) / (1.0 + p);
-        double z0f = z0Static * ((erEffF - 1.0) / Math.Max(erEffStatic - 1.0, 1e-9)) * Math.Sqrt(erEffStatic / erEffF);
+
+        // Full Jansen-Kirschning (1983) characteristic impedance dispersion (R1..R17)
+        double r1 = 0.03891 * Math.Pow(er, 1.4);
+        double r2 = 0.267 * Math.Pow(Math.Min(ur, 10.0), 7.0);
+        double r3 = 4.766 * Math.Exp(-3.228 * Math.Pow(ur, 0.641));
+        double r4 = 0.016 + Math.Pow(0.0514 * er, 4.524);
+        double fn28 = fn / 28.843;
+        double r5Frac = fn28 <= 1.0
+            ? Math.Pow(fn28, 12.0) / (1.0 + 1.2992 * Math.Pow(fn28, 12.0))
+            : 1.0 / (1.2992 + Math.Pow(1.0 / fn28, 12.0));
+        double r6 = 22.20 * Math.Pow(Math.Min(ur, 20.0), 1.92);
+        double r7 = 1.206 - 0.3144 * Math.Exp(-r1) * (1.0 - Math.Exp(-Math.Min(r2, 100.0)));
+        double r8 = 1.0 + 1.275 * (1.0 - Math.Exp(-0.004625 * r3 * Math.Pow(er, 1.674) * Math.Pow(fn / 18.365, 2.745)));
+        double erM1Pow6 = Math.Pow(er - 1.0, 6.0);
+        double erTerm = double.IsFinite(erM1Pow6) ? erM1Pow6 / (1.0 + 10.0 * erM1Pow6) : 0.1;
+        double r9 = 5.086 * r4 * (1.0 / (0.3838 + 0.386 * r4)) * Math.Exp(-Math.Min(r6, 100.0)) * r5Frac * erTerm;
+        double r10 = 0.00044 * Math.Pow(er, 2.136) + 0.0184;
+        double fn19 = fn / 19.47;
+        double r11 = fn19 <= 1.0
+            ? Math.Pow(fn19, 6.0) / (1.0 + 0.0962 * Math.Pow(fn19, 6.0))
+            : 1.0 / (0.0962 + Math.Pow(1.0 / fn19, 6.0));
+        double r12 = 1.0 / (1.0 + 0.00245 * ur * ur);
+        double r13 = 0.9408 * Math.Pow(erEffF, r8) - 0.9603;
+        double r14 = (0.9408 - r9) * Math.Pow(erEffStatic, r8) - 0.9603;
+        double r15 = 0.707 * r10 * Math.Pow(fn / 12.3, 1.097);
+        double r16 = 1.0 + 0.0503 * er * er * r11 * (1.0 - Math.Exp(-Math.Pow(Math.Min(ur / 15.0, 10.0), 6.0)));
+        double r17 = r7 * (1.0 - 1.1241 * (r12 / r16) * Math.Exp(-0.026 * Math.Pow(fn, 1.15656) - r15));
+
+        double z0f = (r13 > 1e-9 && r14 > 1e-9)
+            ? z0Static * Math.Pow(r13 / r14, r17)
+            : z0Static;
         return (z0f, erEffF);
     }
 
@@ -600,7 +631,7 @@ public static class TransmissionLineEngine
         double q7 = (10.0 + 190.0 * g * g) / (1.0 + 82.3 * g * g * g);
         double gRatio5 = g > 20.0 ? 1e6 : Math.Pow(g / 0.15, 5.0);
         double q8 = Math.Exp(-6.5 - 0.95 * Math.Log(g) - gRatio5);
-        double q9 = Math.Log(Math.Max(q7, 1.0 + 1e-9)) * (q8 + 1.0 / 16.5);
+        double q9 = Math.Log(Math.Max(q7, 1e-12)) * (q8 + 1.0 / 16.5);
         double q10 = Math.Min((q2 * q4 - q5 * Math.Exp(Math.Log(u) * q6 * Math.Pow(u, -q9))) / q2, q4);
 
         double sqrtEe0 = Math.Sqrt(ee0);
@@ -684,23 +715,37 @@ public static class TransmissionLineEngine
         EvalCpwgStatic(wMm, gMm, hMm, tMm, 1.0).Z01;
 
     // =========================================================================
-    // 4. Symmetric Stripline (Wheeler 1978 / Wadell Finite-t Closed Form)
+    // 4. Symmetric Stripline (Exact Elliptic Zero-t Limit + Wheeler Finite-t Factor)
     // =========================================================================
+    private static double EvalStriplineExactZeroThicknessAirZ01(double wMm, double bMm)
+    {
+        double arg = (Math.PI * wMm) / (2.0 * bMm);
+        double kOverKp = arg > 8.0
+            ? (2.0 / Math.PI) * (Math.Log(2.0) + arg)
+            : EllipticRatioKOverKp(Math.Tanh(arg));
+        return (0.25 * Eta0) / Math.Max(kOverKp, 1e-12);
+    }
+
     private static (double Z0, double WEffMm, double Z01) EvalStriplineStatic(
         double wMm, double bMm, double tMm, double er)
     {
+        double z01Exact0 = EvalStriplineExactZeroThicknessAirZ01(wMm, bMm);
+        if (tMm <= 1e-9)
+            return (z01Exact0 / Math.Sqrt(er), wMm, z01Exact0);
+
         double bEff = Math.Max(bMm - tMm, 1e-5);
-        double wEff = wMm;
-        if (tMm > 1e-9)
-        {
-            double m = 2.0 / (1.0 + (2.0 * tMm) / (3.0 * bEff));
-            double term1 = Math.Pow(tMm / Math.Max(2.0 * bMm - tMm, 1e-5), 2.0);
-            double term2 = Math.Pow((0.0796 * tMm) / Math.Max(wMm + 1.1 * tMm, 1e-5), m);
-            double dw = (tMm / Math.PI) * (1.0 - 0.5 * Math.Log(Math.Max(term1 + term2, 1e-24)));
-            wEff = Math.Max(wMm + dw, 1e-5);
-        }
-        double x = (8.0 * bEff) / (Math.PI * wEff);
-        double z01 = (Eta0 / (4.0 * Math.PI)) * Math.Log(1.0 + 0.5 * x * (x + Math.Sqrt(x * x + 6.27)));
+        double m = 2.0 / (1.0 + (2.0 * tMm) / (3.0 * bEff));
+        double term1 = Math.Pow(tMm / Math.Max(2.0 * bMm - tMm, 1e-5), 2.0);
+        double term2 = Math.Pow((0.0796 * tMm) / Math.Max(wMm + 1.1 * tMm, 1e-5), m);
+        double dw = (tMm / Math.PI) * (1.0 - 0.5 * Math.Log(Math.Max(term1 + term2, 1e-24)));
+        double wEff = Math.Max(wMm + dw, 1e-5);
+
+        // Anchor Wheeler finite-t ratio smoothly onto the 15-digit exact t=0 elliptic integral limit
+        double xT = (8.0 * bEff) / (Math.PI * wEff);
+        double z01WheelerT = (Eta0 / (4.0 * Math.PI)) * Math.Log(1.0 + 0.5 * xT * (xT + Math.Sqrt(xT * xT + 6.27)));
+        double x0 = (8.0 * bMm) / (Math.PI * wMm);
+        double z01Wheeler0 = (Eta0 / (4.0 * Math.PI)) * Math.Log(1.0 + 0.5 * x0 * (x0 + Math.Sqrt(x0 * x0 + 6.27)));
+        double z01 = z01Exact0 * (z01WheelerT / Math.Max(z01Wheeler0, 1e-12));
         double z0 = z01 / Math.Sqrt(er);
         return (z0, wEff, z01);
     }

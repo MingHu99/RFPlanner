@@ -81,8 +81,8 @@ public partial class CascadeView
             {
                 Kind = entry.Kind,
                 FilterType = entry.Filter ?? FilterType.BandPass,
-                Width = 34,
-                Height = 22,
+                Width = 26,
+                Height = 24,
                 HorizontalAlignment = HorizontalAlignment.Center
             };
             sp.Children.Add(symIcon);
@@ -516,8 +516,8 @@ public partial class CascadeView
                 SfbBranchCount = s.Kind == StageKind.SwitchFilterBank ? s.SfbEnabledChannels : 3,
                 SfbActiveBranch = s.Kind == StageKind.SwitchFilterBank ? sfbVisActive : 1,
                 Bypassed = s.Bypassed,
-                Width = 32,
-                Height = 18,
+                Width = detailed ? 24 : 20,
+                Height = detailed ? 20 : 18,
                 HorizontalAlignment = HorizontalAlignment.Center,
                 Margin = new Thickness(0, 1, 0, 1)
             };

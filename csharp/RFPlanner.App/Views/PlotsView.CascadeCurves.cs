@@ -72,6 +72,7 @@ public partial class PlotsView
         double firstCompressedStageDb = 0.0;
         double maxCumCompDb = 0.0;
 
+        var maxPinStages = new HashSet<int>();
         for (int i = 0; i < eval.Stages.Count; i++)
         {
             var st = eval.Stages[i];
@@ -86,12 +87,15 @@ public partial class PlotsView
             cumCompList.Add(cumComp);
             if (!st.Bypassed && cumComp > maxCumCompDb) maxCumCompDb = cumComp;
 
+            // B-P1-01: Keep input-rating overdrive (Pin > MaxPin) strictly distinct from nonlinear gain compression;
+            // never infer physical states by matching localized StatusReason text.
             bool isOverOp1 = !st.Bypassed && st.BackoffToP1db.HasValue && st.BackoffToP1db.Value <= 0.0;
-            bool isMaxPin = !st.Bypassed && st.Status == LevelStatus.Overloaded && (st.StatusReason?.Contains("Pin") == true || st.StatusReason?.Contains("OP1dB") == true);
-            bool isComp = !st.Bypassed && (st.LimiterClamped || stageComp >= 0.25 || isOverOp1 || isMaxPin);
-            // Strictly power-compression onset only: NEVER treat filter/SFB frequency out-of-band warnings as "临近压缩"!
+            bool isMaxPin = !st.Bypassed && i < _app.Project.Stages.Count
+                && _app.Project.Stages[i].MaxPinDbm is double mp && st.PinDbm > mp + 1e-6;
+            bool isComp = !st.Bypassed && (st.LimiterClamped || stageComp >= 0.25 || isOverOp1);
             bool isNear = !st.Bypassed && !isComp && !st.SfbAllDisabled
                 && ((st.BackoffToP1db is double bo && bo <= CascadeEngine.NearCompressionMarginDb) || stageComp >= 0.10);
+            if (isMaxPin) maxPinStages.Add(i);
             if (isComp || cumComp >= 0.20) anyCompressed = true;
 
             if (isComp)
@@ -138,7 +142,12 @@ public partial class PlotsView
                     var pu = opt.PowerUnit;
                     series.Add(new ChartSeries
                     {
-                        Name = anyCompressed ? Pick("压缩输出 Pout", "Compressed Pout") : Pick("输出电平 Pout", "Output Pout"),
+                        // B-P1-02: Distinguish live compressed Pout vs compression-prediction overlay when propagation toggle is off
+                        Name = anyCompressed
+                            ? (cfg.EnableCompressionPropagation
+                                ? Pick("压缩输出 Pout", "Compressed Pout")
+                                : Pick("压缩预测 Pout", "Comp. Predicted Pout"))
+                            : Pick("输出电平 Pout", "Output Pout"),
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -155,7 +164,9 @@ public partial class PlotsView
                     {
                         series.Add(new ChartSeries
                         {
-                            Name = Pick("理想线性输出", "Ideal Linear Pout"),
+                            Name = cfg.EnableCompressionPropagation
+                                ? Pick("理想线性输出", "Ideal Linear Pout")
+                                : Pick("当前线性输出 (未开压缩传播)", "Current Linear Pout (Comp. Off)"),
                             Unit = unitLbl,
                             Color = Color.FromRgb(0x94, 0xA3, 0xB8),
                             LineStyle = ChartLineStyle.Dot,
@@ -170,9 +181,11 @@ public partial class PlotsView
                     for (int i = 0; i < eval.Stages.Count; i++)
                     {
                         var st = eval.Stages[i];
+                        bool overMaxPin = maxPinStages.Contains(i);
                         if (compressedStages.Contains(i))
                         {
                             string boStr = st.BackoffToP1db.HasValue ? Pick($" · 距OP1dB {st.BackoffToP1db.Value:+0.0;-0.0;0.0} dB", $" · OP1dB Margin {st.BackoffToP1db.Value:+0.0;-0.0;0.0} dB") : "";
+                            string mpStr = overMaxPin ? Pick(" · ⚠ 超最大输入额定值", " · ⚠ Exceeds Max Pin") : "";
                             annotations.Add(new ChartPointAnnotation
                             {
                                 XIndex = i,
@@ -180,10 +193,28 @@ public partial class PlotsView
                                 SecondaryYValue = RfUnits.FromDbm(idealLinearDbm[i], pu, z0),
                                 Badge = "",
                                 TooltipDetail = Pick(
-                                    $"◆ {(st.LimiterClamped ? "限幅器钳位" : "非线性压缩")}：本级 -{stageCompList[i]:F2} dB · 累计 -{cumCompList[i]:F2} dB{boStr}",
-                                    $"◆ {(st.LimiterClamped ? "Limiter Clamped" : "Compression")}: Stage -{stageCompList[i]:F2} dB · Cum -{cumCompList[i]:F2} dB{boStr}"),
+                                    $"◆ {(st.LimiterClamped ? "限幅器钳位" : "非线性压缩")}：本级 -{stageCompList[i]:F2} dB · 累计 -{cumCompList[i]:F2} dB{boStr}{mpStr}",
+                                    $"◆ {(st.LimiterClamped ? "Limiter Clamped" : "Compression")}: Stage -{stageCompList[i]:F2} dB · Cum -{cumCompList[i]:F2} dB{boStr}{mpStr}"),
                                 Color = redSpec,
                                 Icon = ChartAnnotationIcon.CompressionDiamond,
+                                ShadeColumn = true,
+                                UseRightAxis = useRight
+                            });
+                        }
+                        else if (overMaxPin)
+                        {
+                            double mpLim = _app.Project.Stages[i].MaxPinDbm!.Value;
+                            double excess = st.PinDbm - mpLim;
+                            annotations.Add(new ChartPointAnnotation
+                            {
+                                XIndex = i,
+                                YValue = RfUnits.FromDbm(anyCompressed ? actualPoutDbm[i] : st.PoutDbm, pu, z0),
+                                Badge = "",
+                                TooltipDetail = Pick(
+                                    $"▲ 超最大输入额定值：Pin {st.PinDbm:+0.0;-0.0;0.0} dBm > MaxPin {mpLim:+0.0;-0.0;0.0} dBm (+{excess:F1} dB，无增益压缩)",
+                                    $"▲ Input Rating Exceeded: Pin {st.PinDbm:+0.0;-0.0;0.0} dBm > MaxPin {mpLim:+0.0;-0.0;0.0} dBm (+{excess:F1} dB, no gain compression)"),
+                                Color = redSpec,
+                                Icon = ChartAnnotationIcon.WarningTriangle,
                                 ShadeColumn = true,
                                 UseRightAxis = useRight
                             });
@@ -207,7 +238,8 @@ public partial class PlotsView
                             });
                         }
                     }
-                    if (cfg.TargetMinPoutDbm.HasValue)
+                    // B-P1-07: Only plot TX Pout spec reference line in Transmit direction
+                    if (s.Direction == ChainDirection.Transmit && cfg.TargetMinPoutDbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, pu, z0);
                         refLines.Add(new ChartReferenceLine
@@ -223,7 +255,9 @@ public partial class PlotsView
                 case "cum_op1":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = eval.Summary.HasIncompleteOp1dbData
+                            ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})"
+                            : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -232,7 +266,10 @@ public partial class PlotsView
                         StrokeWidth = opt.StrokeWidth,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("尚未引入非线性器件", "No nonlinear stage yet"),
+                        NullTooltipText = eval.Summary.HasIncompleteOp1dbData
+                            ? Pick($"有源器件缺少 OP1dB（{string.Join("、", eval.Stages.Where(st => eval.Summary.MissingOp1dbStageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                                   $"Active stage(s) missing OP1dB ({string.Join(", ", eval.Stages.Where(st => eval.Summary.MissingOp1dbStageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("尚未引入非线性器件", "No nonlinear stage yet"),
                         Values = eval.Stages.Select(st => RfUnits.FromDbm(st.CumOp1dbDbm, opt.PowerUnit, z0)).ToList()
                     });
                     break;
@@ -280,7 +317,8 @@ public partial class PlotsView
                         AdaptivePrecision = adaptive,
                         Values = eval.Stages.Select(st => (double?)RfUnits.FromNfDb(st.CumNfDb, opt.NfUnit)).ToList()
                     });
-                    if (cfg.TargetMaxNfDb.HasValue)
+                    // B-P1-07: Only plot RX NF spec line in Receive direction
+                    if (s.Direction == ChainDirection.Receive && cfg.TargetMaxNfDb.HasValue)
                     {
                         double tgt = RfUnits.FromNfDb(cfg.TargetMaxNfDb.Value, opt.NfUnit);
                         refLines.Add(new ChartReferenceLine
@@ -296,7 +334,9 @@ public partial class PlotsView
                 case "cum_oip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = eval.Summary.HasIncompleteOip3Data
+                            ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})"
+                            : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -305,10 +345,14 @@ public partial class PlotsView
                         StrokeWidth = opt.StrokeWidth,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("前级均为线性无源", "All prior stages linear passive"),
+                        NullTooltipText = eval.Summary.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", eval.Stages.Where(st => eval.Summary.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", eval.Stages.Where(st => eval.Summary.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("前级均为线性无源", "All prior stages linear passive"),
                         Values = eval.Stages.Select(st => RfUnits.FromDbm(st.CumOip3Dbm, opt.PowerUnit, z0)).ToList()
                     });
-                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    // B-P1-07: Only plot TX OIP3 spec line in Transmit direction
+                    if (s.Direction == ChainDirection.Transmit && cfg.TargetMinOip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -324,7 +368,9 @@ public partial class PlotsView
                 case "cum_iip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = eval.Summary.HasIncompleteOip3Data
+                            ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})"
+                            : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -333,10 +379,14 @@ public partial class PlotsView
                         StrokeWidth = opt.StrokeWidth,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("前级均为线性无源", "All prior stages linear passive"),
+                        NullTooltipText = eval.Summary.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", eval.Stages.Where(st => eval.Summary.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", eval.Stages.Where(st => eval.Summary.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("前级均为线性无源", "All prior stages linear passive"),
                         Values = eval.Stages.Select(st => RfUnits.FromDbm(st.CumIip3Dbm, opt.PowerUnit, z0)).ToList()
                     });
-                    if (cfg.TargetMinIip3Dbm.HasValue)
+                    // B-P1-07: Only plot RX IIP3 spec line in Receive direction
+                    if (s.Direction == ChainDirection.Receive && cfg.TargetMinIip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinIip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -396,9 +446,21 @@ public partial class PlotsView
         if (firstCompressedStage != null)
         {
             double endPoutComp = compEval.Summary.OutputPowerDbm;
+            string compModeNote = cfg.EnableCompressionPropagation
+                ? ""
+                : Pick("（压缩预测参考，顶部 KPI 为线性模型）", " (predicted; top KPI is linear)");
             InsightText.Text = Pick(
-                $"压缩告警：首压缩级 S{firstCompressedStage.Index} {firstCompressedStage.Name} (-{firstCompressedStageDb:F1} dB) · 末端累计压缩 -{maxCumCompDb:F1} dB ({s.EffectivePinDbm + s.TotalGainDb:+0.0;-0.0;0.0} → {endPoutComp:+0.0;-0.0;0.0} dBm)",
-                $"Compression Alert: First S{firstCompressedStage.Index} {firstCompressedStage.Name} (-{firstCompressedStageDb:F1} dB) · Total -{maxCumCompDb:F1} dB ({s.EffectivePinDbm + s.TotalGainDb:+0.0;-0.0;0.0} → {endPoutComp:+0.0;-0.0;0.0} dBm)");
+                $"压缩告警：首压缩级 S{firstCompressedStage.Index} {firstCompressedStage.Name} (-{firstCompressedStageDb:F1} dB) · 末端累计压缩 -{maxCumCompDb:F1} dB ({s.EffectivePinDbm + s.TotalGainDb:+0.0;-0.0;0.0} → {endPoutComp:+0.0;-0.0;0.0} dBm){compModeNote}",
+                $"Compression Alert: First S{firstCompressedStage.Index} {firstCompressedStage.Name} (-{firstCompressedStageDb:F1} dB) · Total -{maxCumCompDb:F1} dB ({s.EffectivePinDbm + s.TotalGainDb:+0.0;-0.0;0.0} → {endPoutComp:+0.0;-0.0;0.0} dBm){compModeNote}");
+            InsightBannerBorder.Visibility = Visibility.Visible;
+        }
+        else if (maxPinStages.Count > 0)
+        {
+            int mpIdx = maxPinStages.Min();
+            var mpSt = eval.Stages[mpIdx];
+            InsightText.Text = Pick(
+                $"输入额定告警：S{mpSt.Index} {mpSt.Name} 输入 {mpSt.PinDbm:+0.0;-0.0;0.0} dBm 超过 MaxPin 额定值（未触发增益压缩）",
+                $"Input Rating Alert: S{mpSt.Index} {mpSt.Name} Pin {mpSt.PinDbm:+0.0;-0.0;0.0} dBm exceeds MaxPin rating (no gain compression)");
             InsightBannerBorder.Visibility = Visibility.Visible;
         }
         else

@@ -42,8 +42,9 @@ public sealed partial class RfChartCanvas
         _logPnSeries = series;
         double rawLo = Math.Min(intStartHz, intStopHz);
         double rawHi = Math.Max(intStartHz, intStopHz);
+        // B-P1-09: Preserve exact integration bounds returned by engine (never expand narrowband [1.00, 1.01] MHz to 1.1x)
         _logPnIntStartHz = Math.Max(rawLo, 10.0);
-        _logPnIntStopHz = Math.Max(rawHi, _logPnIntStartHz * 1.1);
+        _logPnIntStopHz = Math.Max(rawHi, _logPnIntStartHz);
         _logPnBlockerHz = blockerOffsetHz;
         _logPnOffsetLabelPrefix = offsetMarkerPrefix;
         _logPnBlockerValDbcHz = blockerValDbcHz;
@@ -164,19 +165,21 @@ public sealed partial class RfChartCanvas
         SetFramePlotBounds(new Rect(leftPad, topPad, plotW, plotH), hasDataBounds: true, xMin: logMin, xMax: logMax, yMin: yMin, yMax: yMax);
         double YToPx(double v) => topPad + (1.0 - Math.Clamp((v - yMin) / (yMax - yMin), 0.0, 1.0)) * plotH;
 
-        // Shaded integration band [IntStartHz, IntStopHz]
+        // Shaded integration band [IntStartHz, IntStopHz] — draw true span (with >=2px minimum visual hairline on narrow bands)
         double intX1 = LogX(_logPnIntStartHz);
         double intX2 = LogX(_logPnIntStopHz);
-        if (intX2 > intX1 + 2.0)
+        if (_logPnIntStopHz > _logPnIntStartHz)
         {
+            double drawW = Math.Max(intX2 - intX1, 2.0);
             var shade = GetBrush(dark ? Color.FromArgb(34, 0x38, 0xBD, 0xF8) : Color.FromArgb(26, 0x02, 0x84, 0xC7));
             var edgePen = GetPen(dark ? Color.FromArgb(130, 0x38, 0xBD, 0xF8) : Color.FromArgb(120, 0x02, 0x84, 0xC7), 1.1, dashKind: 3);
-            dc.DrawRectangle(shade, null, new Rect(intX1, topPad, intX2 - intX1, plotH));
+            dc.DrawRectangle(shade, null, new Rect(intX1, topPad, drawW, plotH));
             dc.DrawLine(edgePen, new Point(intX1, topPad), new Point(intX1, topPad + plotH));
-            dc.DrawLine(edgePen, new Point(intX2, topPad), new Point(intX2, topPad + plotH));
+            if (intX2 - intX1 >= 2.0)
+                dc.DrawLine(edgePen, new Point(intX2, topPad), new Point(intX2, topPad + plotH));
             var bandLbl = MakeText(Pick($"积分带 {FormatLogOffset(_logPnIntStartHz)} ~ {FormatLogOffset(_logPnIntStopHz)}", $"Integration {FormatLogOffset(_logPnIntStartHz)} ~ {FormatLogOffset(_logPnIntStopHz)}"),
                 10.0, GetBrush(dark ? Color.FromRgb(0x7D, 0xD3, 0xFC) : Color.FromRgb(0x03, 0x69, 0xA1)), bold: true);
-            double blx = Math.Clamp(0.5 * (intX1 + intX2) - bandLbl.Width * 0.5, leftPad + 4, Math.Max(leftPad + 4, leftPad + plotW - bandLbl.Width - 4));
+            double blx = Math.Clamp(0.5 * (intX1 + intX1 + drawW) - bandLbl.Width * 0.5, leftPad + 4, Math.Max(leftPad + 4, leftPad + plotW - bandLbl.Width - 4));
             dc.DrawText(bandLbl, new Point(blx, topPad + 4));
         }
 

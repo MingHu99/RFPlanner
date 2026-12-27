@@ -297,6 +297,12 @@ public sealed class WhatIfBin
     public int InBandSpurCount { get; init; }
     public bool IsAchievable { get; init; }
     public bool IsSpurFree { get; init; }
+    /// <summary>Exact spur level at the bin center frequency (null when center has no in-band spur).</summary>
+    public double? CenterWorstSpurDbc { get; init; }
+    public int CenterInBandSpurCount { get; init; }
+    public bool CenterIsSpurFree { get; init; } = true;
+    /// <summary>True when WorstSpurDbc was elevated by a narrowband spur inside the bin interval away from the exact center.</summary>
+    public bool HasBinEnvelopeSpur { get; init; }
 }
 
 public sealed class WhatIfScanResult

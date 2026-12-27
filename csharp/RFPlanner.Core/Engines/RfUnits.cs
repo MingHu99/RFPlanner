@@ -186,7 +186,8 @@ public static class RfUnits
         if (!double.IsFinite(val)) return "—";
         if (!adaptive) return val.ToString("0.0", CultureInfo.InvariantCulture);
         double a = Math.Abs(val);
-        if (a < 1e-12) return "0";
+        // B-P2-06: Preserve true scientific notation down to 1e-30 (e.g. -130 dBm = 1e-13 mW must never round to "0")
+        if (a < 1e-30) return "0";
         if (a >= 1e4 || a < 1e-3) return val.ToString("0.##e+0", CultureInfo.InvariantCulture);
         if (a >= 100.0) return val.ToString("0.#", CultureInfo.InvariantCulture);
         if (a >= 10.0) return val.ToString("0.#", CultureInfo.InvariantCulture);
@@ -201,7 +202,7 @@ public static class RfUnits
         if (!double.IsFinite(val)) return "—";
         if (!adaptive) return val.ToString("F2", CultureInfo.InvariantCulture);
         double a = Math.Abs(val);
-        if (a < 1e-12) return "0";
+        if (a < 1e-30) return "0";
         if (a >= 1e5 || a < 1e-3) return val.ToString("0.###e+0", CultureInfo.InvariantCulture);
         if (a >= 100.0) return val.ToString("0.##", CultureInfo.InvariantCulture);
         if (a >= 1.0) return val.ToString("0.###", CultureInfo.InvariantCulture);

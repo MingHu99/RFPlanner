@@ -242,9 +242,22 @@ public partial class FreqWorkbenchView
                 string? specFormula = (inSp ?? specSp)?.Formula;
                 string? chartFormula = chartLn?.Formula;
 
+                // B-P2-02: Compute true folded midpoint frequency |m*f_mid +/- n*f_LO| instead of 0.5*(start+stop)
+                // which fails on V-shaped zero-crossing spur lines (e.g. |2*f_RF - 2000| over 900..1100 MHz -> 0 MHz, not 200 MHz).
+                double EvalLineMidIf(SpurChartLine ln)
+                {
+                    double sign = ln.N < 0 ? -1.0 : 1.0;
+                    int absN = Math.Abs(ln.N);
+                    if (ln.Formula.Contains('−') || ln.Formula.Contains('-'))
+                        return Math.Abs(ln.M * rfMid - absN * cfg.LoFreqMhz);
+                    if (ln.Formula.Contains('+'))
+                        return Math.Abs(ln.M * rfMid + absN * cfg.LoFreqMhz);
+                    return Math.Abs(ln.M * rfMid + sign * absN * cfg.LoFreqMhz);
+                }
+
                 if (activeChartMode == SpurChartMode.SpurLines && chartLn != null)
                 {
-                    double midIf = 0.5 * (chartLn.FIfAtRfStart + chartLn.FIfAtRfStop);
+                    double midIf = EvalLineMidIf(chartLn);
                     map[key] = new SpurCellLinkInfo(inIf, visSpec, true, true, midIf, chartLn.Formula, chartLn.LevelDbc, specFormula, chartFormula);
                     continue;
                 }
@@ -256,7 +269,7 @@ public partial class FreqWorkbenchView
                 }
                 if (chartLn != null)
                 {
-                    double midIf = 0.5 * (chartLn.FIfAtRfStart + chartLn.FIfAtRfStop);
+                    double midIf = EvalLineMidIf(chartLn);
                     map[key] = new SpurCellLinkInfo(false, false, true, visActive, midIf, chartLn.Formula, chartLn.LevelDbc, null, chartFormula);
                     continue;
                 }

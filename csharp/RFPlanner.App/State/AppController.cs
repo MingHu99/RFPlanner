@@ -25,6 +25,28 @@ public sealed partial class AppController
     public event Action? StateChanged;
     public event Action? ShellMetaChanged;
     public event Action? ProjectSaved;
+    private readonly List<(WeakReference<object> Owner, Action<object> Handler)> _weakProjectSaved = new();
+
+    public void RegisterWeakProjectSavedHandler<TOwner>(TOwner owner, Action<TOwner> handler) where TOwner : class
+    {
+        _weakProjectSaved.RemoveAll(x => !x.Owner.TryGetTarget(out var t) || ReferenceEquals(t, owner));
+        _weakProjectSaved.Add((new WeakReference<object>(owner), obj => handler((TOwner)obj)));
+    }
+
+    public void UnregisterWeakProjectSavedHandler(object owner) =>
+        _weakProjectSaved.RemoveAll(x => !x.Owner.TryGetTarget(out var t) || ReferenceEquals(t, owner));
+
+    internal void RaiseProjectSaved()
+    {
+        ProjectSaved?.Invoke();
+        for (int i = _weakProjectSaved.Count - 1; i >= 0; i--)
+        {
+            if (_weakProjectSaved[i].Owner.TryGetTarget(out var target))
+                _weakProjectSaved[i].Handler(target);
+            else
+                _weakProjectSaved.RemoveAt(i);
+        }
+    }
 
     public void NotifyShellMeta() => ShellMetaChanged?.Invoke();
 
@@ -398,7 +420,10 @@ public sealed partial class AppController
         _ = GetPhaseNoiseProfile(0);
         SyncSpurFromActiveMixer();
         SyncSParamSegmentDefaults(0);
-        double fc = Project.EffectiveConfig(Project.ActiveState).CenterFreqMhz;
+        var initEval = GetCachedEval();
+        double fc = (Project.Config.Direction == ChainDirection.Transmit && FreqSweepTxOutputBand && initEval.Summary.FinalFreqMhz > 0.0)
+            ? initEval.Summary.FinalFreqMhz
+            : initEval.Summary.EffectiveFreqMhz;
         if (fc >= 2000.0 && fc <= 18000.0)
         {
             FreqSweepStartMhz = 2000.0;
@@ -495,7 +520,7 @@ public sealed partial class AppController
     {
         var key = (ProjectRev, S2pRev, SParamSegmentIdx, SweepStartMhz, SweepStopMhz);
         if (_sparamCache is { } c && c.Key == key) return c.Res;
-        var res = SParamEngine.SweepSParameters(Project, GetCachedEval(), S2pMap, activeSeg, SweepStartMhz, SweepStopMhz, 121);
+        var res = SParamEngine.SweepSParameters(Project, GetCachedEval(), S2pMap, activeSeg, SweepStartMhz, SweepStopMhz, 121, mergeMeasuredExtrema: true);
         _sparamCache = (key, res);
         return res;
     }
@@ -580,42 +605,112 @@ public sealed partial class AppController
         MarkAnalysisSettingsChanged();
     }
 
+    private ((ulong PRev, ulong SRev, UiLanguage Lang, string Sig) Key, BlockerAnalysisResult Res)? _blockerCache;
+    private ((ulong PRev, ulong SRev, int SpurOrd, UiLanguage Lang, string Sig) Key, LinkEvmResult Res)? _evmCache;
+    private ((ulong PRev, ulong SRev, int SpurOrd, double StartPin, double StopPin, UiLanguage Lang, string Sig) Key, EvmBathtubResult Res)? _evmBathtubCache;
+    private ((ulong PRev, ulong SRev, int SpurOrd, UiLanguage Lang, string Sig) Key, ConstellationResult Res)? _constellationCache;
+
+    private string BuildPhaseNoiseSignature()
+    {
+        var list = Project.PhaseNoiseProfiles;
+        return list == null || list.Count == 0
+            ? ""
+            : System.Text.Json.JsonSerializer.Serialize(list, ProjectStorage.JsonOptions);
+    }
+
+    private string BuildBlockerSignature() =>
+        System.Text.Json.JsonSerializer.Serialize(Blockers, ProjectStorage.JsonOptions) + "|" + BuildPhaseNoiseSignature();
+
+    private string BuildEvmSignature() =>
+        System.Text.Json.JsonSerializer.Serialize(EvmConfig, ProjectStorage.JsonOptions)
+        + "|" + BuildPhaseNoiseSignature()
+        + (EvmConfig.IncludeBlockerDesense ? "|" + System.Text.Json.JsonSerializer.Serialize(Blockers, ProjectStorage.JsonOptions) : "");
+
     public BlockerAnalysisResult AnalyzeBlockers(EvaluationResult? eval = null)
     {
         EnsureBlockersInitialized();
-        var ev = eval ?? GetCachedEval();
+        var cachedEval = GetCachedEval();
+        bool useCache = eval == null || ReferenceEquals(eval, cachedEval);
+        var ev = eval ?? cachedEval;
+        if (useCache)
+        {
+            var key = (ProjectRev, S2pRev, AppLanguage.Current, BuildBlockerSignature());
+            if (_blockerCache is { } c && c.Key == key) return c.Res;
+            var res = BlockerEngine.Analyze(Project, Blockers, S2pMap, Project.PhaseNoiseProfiles, ev);
+            _blockerCache = (key, res);
+            return res;
+        }
         return BlockerEngine.Analyze(Project, Blockers, S2pMap, Project.PhaseNoiseProfiles, ev);
     }
 
     public LinkEvmResult AnalyzeModulationEvm(EvaluationResult? eval = null)
     {
-        var ev = eval ?? GetCachedEval();
-        BlockerAnalysisResult? blk = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
-        return EvmEngine.EvaluateLink(Project, ev, EvmConfig, S2pMap, Project.PhaseNoiseProfiles, blk, SpurMaxOrder);
+        var cachedEval = GetCachedEval();
+        bool useCache = eval == null || ReferenceEquals(eval, cachedEval);
+        var ev = eval ?? cachedEval;
+        if (useCache)
+        {
+            if (EvmConfig.IncludeBlockerDesense) EnsureBlockersInitialized();
+            var key = (ProjectRev, S2pRev, SpurMaxOrder, AppLanguage.Current, BuildEvmSignature());
+            if (_evmCache is { } c && c.Key == key) return c.Res;
+            BlockerAnalysisResult? blk = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
+            var res = EvmEngine.EvaluateLink(Project, ev, EvmConfig, S2pMap, Project.PhaseNoiseProfiles, blk, SpurMaxOrder);
+            _evmCache = (key, res);
+            return res;
+        }
+        BlockerAnalysisResult? blkUncached = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
+        return EvmEngine.EvaluateLink(Project, ev, EvmConfig, S2pMap, Project.PhaseNoiseProfiles, blkUncached, SpurMaxOrder);
     }
 
     public ConstellationResult AnalyzeModulationConstellation(EvaluationResult? eval = null, LinkEvmResult? evmResult = null)
     {
-        var ev = eval ?? GetCachedEval();
+        var cachedEval = GetCachedEval();
+        bool useDefaultEval = eval == null || ReferenceEquals(eval, cachedEval);
+        var ev = eval ?? cachedEval;
         var res = evmResult ?? AnalyzeModulationEvm(ev);
+        if (useDefaultEval && (evmResult == null || ReferenceEquals(evmResult, _evmCache?.Res)))
+        {
+            if (EvmConfig.IncludeBlockerDesense) EnsureBlockersInitialized();
+            var key = (ProjectRev, S2pRev, SpurMaxOrder, AppLanguage.Current, BuildEvmSignature());
+            if (_constellationCache is { } c && c.Key == key) return c.Res;
+            var cons = EvmEngine.SynthesizeConstellation(Project, ev, res);
+            _constellationCache = (key, cons);
+            return cons;
+        }
         return EvmEngine.SynthesizeConstellation(Project, ev, res);
     }
 
     public EvmBathtubResult SweepModulationEvmBathtub(EvaluationResult? eval = null, double? startPin = null, double? stopPin = null)
     {
-        var ev = eval ?? GetCachedEval();
+        var cachedEval = GetCachedEval();
+        bool useCache = eval == null || ReferenceEquals(eval, cachedEval);
+        var ev = eval ?? cachedEval;
         var sum = ev.Summary;
         double nomPin = sum.EffectivePinDbm;
-        double autoLow = Math.Max(sum.MdsDbm + 10.0, nomPin - 28.0);
+        // A-P1-03: Span down to thermal-noise pass threshold (MDS + targetSNR - margin) without truncating real dynamic range
+        double targetSnrDb = Math.Max(-EvmEngine.PctToDb(EvmConfig.TargetEvmPct), 6.0);
+        double thermalPassLow = sum.MdsDbm + targetSnrDb - 8.0;
+        double autoLow = Math.Min(nomPin - 24.0, Math.Max(sum.MdsDbm + 4.0, thermalPassLow));
+        autoLow = Math.Max(autoLow, nomPin - 72.0);
         double autoHigh = sum.TotalIp1dbDbm is double ip1 && double.IsFinite(ip1)
-            ? Math.Max(nomPin + 12.0, ip1 + 2.0)
+            ? Math.Max(nomPin + 12.0, ip1 + 4.0)
             : nomPin + 20.0;
         autoLow = Math.Min(autoLow, nomPin - 10.0);
         if (autoHigh - autoLow < 20.0) { autoLow = nomPin - 15.0; autoHigh = nomPin + 15.0; }
         double sPin = startPin ?? Math.Round(autoLow);
         double ePin = stopPin ?? Math.Round(autoHigh);
-        BlockerAnalysisResult? blk = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
-        return EvmEngine.SweepEvmVsPin(Project, ev, EvmConfig, sPin, ePin, 41, S2pMap, Project.PhaseNoiseProfiles, blk, SpurMaxOrder);
+        if (useCache)
+        {
+            if (EvmConfig.IncludeBlockerDesense) EnsureBlockersInitialized();
+            var key = (ProjectRev, S2pRev, SpurMaxOrder, sPin, ePin, AppLanguage.Current, BuildEvmSignature());
+            if (_evmBathtubCache is { } c && c.Key == key) return c.Res;
+            BlockerAnalysisResult? blk = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
+            var res = EvmEngine.SweepEvmVsPin(Project, ev, EvmConfig, sPin, ePin, 41, S2pMap, Project.PhaseNoiseProfiles, blk, SpurMaxOrder, includeNominalPin: true);
+            _evmBathtubCache = (key, res);
+            return res;
+        }
+        BlockerAnalysisResult? blkUncached = EvmConfig.IncludeBlockerDesense ? AnalyzeBlockers(ev) : null;
+        return EvmEngine.SweepEvmVsPin(Project, ev, EvmConfig, sPin, ePin, 41, S2pMap, Project.PhaseNoiseProfiles, blkUncached, SpurMaxOrder, includeNominalPin: true);
     }
 
     public void PushUndo(bool affectsRfChain = true)

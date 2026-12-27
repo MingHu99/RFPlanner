@@ -902,17 +902,30 @@ public partial class MainWindow
         }
     }
 
+    private CancellationTokenSource? _startupUpdateCts;
+
+    private void CancelStartupUpdateCheck()
+    {
+        try { _startupUpdateCts?.Cancel(); } catch { }
+        try { _startupUpdateCts?.Dispose(); } catch { }
+        _startupUpdateCts = null;
+    }
+
     private async Task RunStartupUpdateCheckAsync()
     {
         if (_startupUpdateCheckStarted || DisableStartupUpdateCheckForTests || !_app.Preferences.AutoCheckUpdates)
             return;
         _startupUpdateCheckStarted = true;
+        CancelStartupUpdateCheck();
+        var cts = new CancellationTokenSource();
+        _startupUpdateCts = cts;
+        var ct = cts.Token;
         try
         {
-            await Task.Delay(1500);
-            if (!IsLoaded) return;
-            var res = await AppUpdateService.CheckForUpdateAsync();
-            if (!IsLoaded || !res.Success || res.Update == null || !res.Update.IsUpdateAvailable) return;
+            await Task.Delay(1500, ct);
+            if (!IsLoaded || ct.IsCancellationRequested) return;
+            var res = await AppUpdateService.CheckForUpdateAsync(ct: ct);
+            if (!IsLoaded || ct.IsCancellationRequested || !res.Success || res.Update == null || !res.Update.IsUpdateAvailable) return;
             if (string.Equals(res.Update.LatestVersion, _app.Preferences.SkippedUpdateVersion, StringComparison.OrdinalIgnoreCase)) return;
             ApplyPendingUpdateInfo(res.Update);
             _app.SetStatus(AppLanguage.Pick(
@@ -934,6 +947,11 @@ public partial class MainWindow
         dlg.VersionSkipped += _ => UpdatePendingBadgeUi();
         dlg.ShowDialog();
         SyncUpdateMenuChecks();
+        if (dlg.InstallingUpdateExitConfirmed)
+        {
+            _skipCloseDirtyPromptOnce = true;
+            Application.Current?.Shutdown();
+        }
     }
 
     private void AutoCheckUpdates_Click(object s, RoutedEventArgs e)

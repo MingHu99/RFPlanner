@@ -124,6 +124,66 @@ public static partial class SParamEngine
         return Math.Max(0.0, sigDelta - tgtDelta);
     }
 
+    /// <summary>
+    /// Evaluates the signed relative filter gain H(targetFreqMhz) - H(signalFreqMhz) in dB,
+    /// preserving in-band passband ripple and band-edge loss for accurate blocker &amp; IM3 propagation.
+    /// </summary>
+    public static double EvaluateRelativeFilterGainDb(
+        Stage stage,
+        double signalFreqMhz,
+        double targetFreqMhz,
+        int? stateChannelOverride = null)
+    {
+        if (stage.Kind == StageKind.SwitchFilterBank)
+        {
+            var fb = stage.FilterBank ?? FilterBankSpec.DefaultBroadband4Band();
+            var (_, ch, _, allDisabled) = fb.Resolve(signalFreqMhz, stateChannelOverride);
+            if (allDisabled || ch == null || ch.IsThru) return 0.0;
+            return ComputeChannelFilterSlope(targetFreqMhz, ch) - ComputeChannelFilterSlope(signalFreqMhz, ch);
+        }
+
+        if (stage.Kind == StageKind.Filter)
+        {
+            bool hasStart = stage.FilterPassbandStartMhz.HasValue;
+            bool hasStop = stage.FilterPassbandStopMhz.HasValue;
+            if (!hasStart && !hasStop)
+                return -EvaluatePreselectorRejectionAt(stage, signalFreqMhz, targetFreqMhz, stateChannelOverride);
+
+            var ft = stage.EffectiveFilterType();
+            if ((ft == FilterType.BandStop && (!hasStart || !hasStop))
+                || (ft == FilterType.LowPass && !hasStop)
+                || (ft == FilterType.HighPass && !hasStart))
+                return -EvaluatePreselectorRejectionAt(stage, signalFreqMhz, targetFreqMhz, stateChannelOverride);
+
+            if (ft == FilterType.BandPass)
+            {
+                if (hasStart && !hasStop) ft = FilterType.HighPass;
+                else if (!hasStart && hasStop) ft = FilterType.LowPass;
+            }
+            double startMhz = stage.FilterPassbandStartMhz ?? 0.0;
+            double stopMhz = stage.FilterPassbandStopMhz
+                ?? (ft == FilterType.HighPass
+                    ? Math.Max(startMhz * 10.0, Math.Max(signalFreqMhz + 100.0, 100.0))
+                    : Math.Max(signalFreqMhz + 100.0, 100.0));
+            var synthCh = new FilterBankChannel
+            {
+                FilterType = ft,
+                FreqStartMhz = startMhz,
+                FreqStopMhz = stopMhz,
+                RejectionDb = stage.FilterRejectionDb ?? 35.0,
+                PassbandRippleDb = Math.Max(stage.FilterPassbandRippleDb, 0.0),
+                BandEdgeLossDb = Math.Max(stage.FilterBandEdgeLossDb, 0.0),
+                FilterOrder = Math.Clamp(stage.FilterOrder, 2, 15),
+                BsfPassLowMhz = stage.FilterBsfPassLowMhz,
+                BsfPassHighMhz = stage.FilterBsfPassHighMhz,
+                StopbandBands = stage.FilterStopbandBands ?? new List<FilterStopbandSpec>()
+            };
+            return ComputeChannelFilterSlope(targetFreqMhz, synthCh) - ComputeChannelFilterSlope(signalFreqMhz, synthCh);
+        }
+
+        return 0.0;
+    }
+
     public static double EvaluatePreselectorRejectionAt(
         Stage stage,
         double signalFreqMhz,

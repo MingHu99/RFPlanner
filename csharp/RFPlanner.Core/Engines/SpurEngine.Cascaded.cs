@@ -38,7 +38,8 @@ public static partial class SpurEngine
         ChainProject project,
         EvaluationResult eval,
         int maxOrder = 7,
-        double? targetMaxSpurDbc = null)
+        double? targetMaxSpurDbc = null,
+        IReadOnlyDictionary<int, double>? mixerRfInputOverrides = null)
     {
         var hits = new List<CascadedSpurHit>();
         var activeMixers = new List<int>();
@@ -60,6 +61,8 @@ public static partial class SpurEngine
             int mxIdx = activeMixers[k];
             var scfg = SpurAnalysisConfig.FromChainMixer(project, eval, mxIdx);
             if (scfg == null) continue;
+            if (mixerRfInputOverrides != null && mixerRfInputOverrides.TryGetValue(mxIdx, out double rfOv) && double.IsFinite(rfOv))
+                scfg.RfInputDbm = rfOv;
             scfg.MaxM = ord;
             scfg.MaxN = ord;
             scfg.MinDbcThreshold = floorDbc;
@@ -141,8 +144,11 @@ public static partial class SpurEngine
                 {
                     for (int n = 0; n <= ord; n++)
                     {
-                        if ((m == 0 && n == 0) || (m == 1 && n == 1)) continue;
-                        double lvl = EvaluateSpurLevelDbc(scfg, m, n);
+                        if (m == 0 && n == 0) continue;
+                        // For 1×1, emit only the unwanted image sideband (0 dBc before interstage filtering)
+                        // and skip the desired conversion branch (sum for UpConvert, diff for Down/UpConvertDiff).
+                        bool is1x1 = m == 1 && n == 1;
+                        double lvl = is1x1 ? 0.0 : EvaluateSpurLevelDbc(scfg, m, n);
                         if (lvl < floorDbc) continue;
 
                         double mLo = m * inLo;
@@ -161,16 +167,22 @@ public static partial class SpurEngine
                         }
                         else
                         {
-                            // Sum product: m*fIn + n*fLO
-                            double sLo = mLo + nLo;
-                            double sHi = mHi + nLo;
-                            nextCarried.Add(new PropagatedSpur(mxIdx, $"{m}·{inSym} + {n}·fLO{k + 1}", sLo, sHi, lvl));
+                            // Sum product: m*fIn + n*fLO (skip when it is the desired 1×1 UpConvert path)
+                            if (!(is1x1 && scfg.Mode == MixerMode.UpConvert))
+                            {
+                                double sLo = mLo + nLo;
+                                double sHi = mHi + nLo;
+                                nextCarried.Add(new PropagatedSpur(mxIdx, $"{m}·{inSym} + {n}·fLO{k + 1}", sLo, sHi, lvl));
+                            }
 
-                            // Difference product: |m*fIn - n*fLO|
-                            double dLo = ComputeAbsDiffMin(mLo, mHi, nLo);
-                            double dHi = ComputeAbsDiffMax(mLo, mHi, nLo);
-                            if (dHi > 0.0)
-                                nextCarried.Add(new PropagatedSpur(mxIdx, $"|{m}·{inSym} - {n}·fLO{k + 1}|", dLo, dHi, lvl));
+                            // Difference product: |m*fIn - n*fLO| (skip when it is the desired 1×1 Down/UpConvertDiff path)
+                            if (!(is1x1 && scfg.Mode != MixerMode.UpConvert))
+                            {
+                                double dLo = ComputeAbsDiffMin(mLo, mHi, nLo);
+                                double dHi = ComputeAbsDiffMax(mLo, mHi, nLo);
+                                if (dHi > 0.0)
+                                    nextCarried.Add(new PropagatedSpur(mxIdx, $"|{m}·{inSym} - {n}·fLO{k + 1}|", dLo, dHi, lvl));
+                            }
                         }
                     }
                 }

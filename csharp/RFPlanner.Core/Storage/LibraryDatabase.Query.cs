@@ -15,8 +15,8 @@ public sealed partial class LibraryDatabase
         using var conn = OpenConnection();
 
         int totalAll = GetTotalCountInternal(conn);
-        var whereParts = new List<string> { "kind <> @adcKind" };
-        var baseParams = new List<(string Name, object Value)> { ("@adcKind", ProjectStorage.LegacyAdcStageKindValue) };
+        var whereParts = new List<string>();
+        var baseParams = new List<(string Name, object Value)>();
 
         if (q.Kinds != null && q.Kinds.Count > 0)
         {
@@ -24,11 +24,26 @@ public sealed partial class LibraryDatabase
             int ki = 0;
             foreach (var k in q.Kinds)
             {
+                if ((int)k == ProjectStorage.LegacyAdcStageKindValue) continue;
                 string pName = $"@k{ki++}";
                 kindNames.Add(pName);
                 baseParams.Add((pName, (int)k));
             }
-            whereParts.Add($"kind IN ({string.Join(",", kindNames)})");
+            if (kindNames.Count > 0)
+            {
+                whereParts.Add(kindNames.Count == 1
+                    ? $"kind = {kindNames[0]}"
+                    : $"kind IN ({string.Join(",", kindNames)})");
+            }
+            else
+            {
+                whereParts.Add("1 = 0");
+            }
+        }
+        else
+        {
+            whereParts.Add("kind <> @adcKind");
+            baseParams.Add(("@adcKind", ProjectStorage.LegacyAdcStageKindValue));
         }
 
         if (!string.IsNullOrWhiteSpace(q.SearchText))

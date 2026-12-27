@@ -208,6 +208,7 @@ public sealed class PhaseNoiseResult
     public double RmsPhaseDeg { get; init; }
     public double RmsPhaseRad { get; init; }
     public double RmsJitterFs { get; init; }
+    public double JitterReferenceFrequencyMhz { get; init; }
     public double EvmFloorPct { get; init; }
     public double LoPnAtBlockerDbcHz { get; init; }
     public double ReciprocalNoiseDbm { get; init; }
@@ -226,7 +227,7 @@ public sealed class PhaseNoiseResult
 public static class PhaseNoiseEngine
 {
     /// <summary>Exact analytical SSB integral of a piecewise log-linear (power-law) phase noise curve over [fLo, fHi].</summary>
-    private static double IntegrateSingleLoSsbAnalytical(PhaseNoiseConfig cfg, double fLo, double fHi)
+    internal static double IntegrateSingleLoSsbAnalytical(PhaseNoiseConfig cfg, double fLo, double fHi)
     {
         var pts = cfg.GetSanitizedSortedProfile();
         if (pts.Count == 0)
@@ -533,6 +534,7 @@ public static class PhaseNoiseEngine
             RmsPhaseDeg = rmsPhaseDeg,
             RmsPhaseRad = rmsPhaseRad,
             RmsJitterFs = rmsJitterFs,
+            JitterReferenceFrequencyMhz = rawCarrierMhz,
             EvmFloorPct = evmFloorPct,
             LoPnAtBlockerDbcHz = loPnAtBlocker,
             ReciprocalNoiseDbm = reciprocalNoiseDbm,
@@ -660,6 +662,7 @@ public static class PhaseNoiseEngine
         double txPnOobDbmHz = txPoutDbm + filteredLoPnDbcHz;
         double txTotOobDbmHz = AddDbmPowers(txThermalDbmHz, txPnOobDbmHz);
         // Combined multi-LO TX timing jitter is referred to the transmitted RF output carrier frequency (not LO1).
+        double txJitterRefMhz = configs.Count > 1 ? carrierMhz : baseRes.JitterReferenceFrequencyMhz;
         double txJitterFs = configs.Count > 1
             ? (baseRes.RmsPhaseRad / (2.0 * Math.PI * (carrierMhz * 1e6))) * 1e15
             : baseRes.RmsJitterFs;
@@ -670,6 +673,7 @@ public static class PhaseNoiseEngine
             RmsPhaseDeg = baseRes.RmsPhaseDeg,
             RmsPhaseRad = baseRes.RmsPhaseRad,
             RmsJitterFs = txJitterFs,
+            JitterReferenceFrequencyMhz = txJitterRefMhz,
             EvmFloorPct = baseRes.EvmFloorPct,
             LoPnAtBlockerDbcHz = loPnDbcHz,
             ReciprocalNoiseDbm = baseRes.ReciprocalNoiseDbm,

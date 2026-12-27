@@ -155,11 +155,18 @@ public sealed partial class RfChartCanvas
     private void RenderHorizontalBars(DrawingContext dc, double w, double h)
     {
         if (_bars.Count == 0) return;
-        static double SanHBar(double v) => double.IsFinite(v) ? Math.Max(v, 0.0) : 0.0;
-        double maxVal = Math.Max(_bars.Max(b => SanHBar(b.ValueA)), 1.0);
-        double maxValW = _bars.Max(b => MakeText($"{SanHBar(b.ValueA):F1}{_yUnit}", 10.5, InkPrimaryBrush, bold: true, mono: true).Width);
-        double padR = Math.Clamp(maxValW + 14.0, 54.0, Math.Max(54.0, w * 0.30));
-        double padL = Math.Clamp(Math.Min(132.0, w * 0.42), 72.0, 132.0);
+        bool useRange = _hbarBaselineMin.HasValue && _hbarAxisMax.HasValue && _hbarAxisMax.Value > _hbarBaselineMin.Value;
+        double lo = useRange ? _hbarBaselineMin!.Value : 0.0;
+        double SanHBar(double v) => double.IsFinite(v) ? (useRange ? v : Math.Max(v, 0.0)) : lo;
+        double hi = useRange
+            ? Math.Max(_hbarAxisMax!.Value, _bars.Max(b => SanHBar(b.ValueA)))
+            : Math.Max(_bars.Max(b => SanHBar(b.ValueA)), 1.0);
+        double span = Math.Max(hi - lo, 1e-6);
+
+        string FormatVal(double v) => useRange ? $"{v:F1} {_yUnit}".Trim() : $"{v:F1}{_yUnit}";
+        double maxValW = _bars.Max(b => MakeText(FormatVal(SanHBar(b.ValueA)), 10.5, InkPrimaryBrush, bold: true, mono: true).Width);
+        double padR = Math.Clamp(maxValW + 14.0, 58.0, Math.Max(58.0, w * 0.30));
+        double padL = Math.Clamp(Math.Min(148.0, w * 0.42), 78.0, 148.0);
         double padT = 32, padB = 14;
         double plotW = Math.Max(w - padL - padR, 28);
         double plotH = Math.Max(h - padT - padB, 20);
@@ -199,22 +206,27 @@ public sealed partial class RfChartCanvas
             dc.DrawText(lbl, new Point(12, y + (rowH - lbl.Height) * 0.5));
 
             dc.DrawRoundedRectangle(TrackBrush, null, new Rect(padL, by, plotW, bh), 3.5, 3.5);
-            double bw = plotW * Math.Clamp(valA / maxVal, 0, 1);
-            dc.DrawRoundedRectangle(i == hoveredRow ? hoverBrush : brush, null, new Rect(padL, by, Math.Max(bw, 2), bh), 3.5, 3.5);
+            double frac = Math.Clamp((valA - lo) / span, 0.0, 1.0);
+            double bw = plotW * frac;
+            // B-P2-03: Zero-contribution bars render zero fill width (never forced 2 DIP ghost bars)
+            if (bw > 0.25)
+                dc.DrawRoundedRectangle(i == hoveredRow ? hoverBrush : brush, null, new Rect(padL, by, bw, bh), 3.5, 3.5);
 
-            var valTxt = MakeText($"{valA:F1}{_yUnit}", rowH < 16.0 ? 9.5 : 10.5, i == hoveredRow ? InkPrimaryBrush : InkMutedBrush, bold: i == hoveredRow, mono: true);
+            var valTxt = MakeText(FormatVal(valA), rowH < 16.0 ? 9.5 : 10.5, i == hoveredRow ? InkPrimaryBrush : InkMutedBrush, bold: i == hoveredRow, mono: true);
             dc.DrawText(valTxt, new Point(Math.Min(padL + plotW + 6, w - valTxt.Width - 4), y + (rowH - valTxt.Height) * 0.5));
         }
 
         if (hoveredRow >= 0 && _hoverPt is Point hpTip)
         {
             var b = _bars[hoveredRow];
-            double bwTip = plotW * Math.Clamp(b.ValueA / maxVal, 0, 1);
+            double valA = SanHBar(b.ValueA);
+            double bwTip = plotW * Math.Clamp((valA - lo) / span, 0.0, 1.0);
             double anchorX = padL + Math.Max(bwTip, 6.0);
             double anchorY = padT + hoveredRow * rowH + rowH * 0.5;
             _snappedHoverAnchor = new Point(anchorX, anchorY);
             var tipLines = new List<(string Text, Color Color)> { (string.IsNullOrWhiteSpace(b.SubLabel) ? b.Label : $"{b.Label} · {b.SubLabel}", InkPrimaryColor) };
-            tipLines.Add((Pick($"方差敏感度占比: {b.ValueA:F2}{_yUnit}", $"Variance Sensitivity: {b.ValueA:F2}{_yUnit}"), barCol));
+            string metricLbl = _hbarTooltipLabel ?? Pick("单因素敏感度估算占比", "Single-Factor Sensitivity Share");
+            tipLines.Add(($"{metricLbl}: {FormatVal(valA)}", barCol));
             DrawGlassTooltip(dc, w, h, hpTip.X, anchorY, tipLines);
         }
     }
@@ -363,10 +375,11 @@ public sealed partial class RfChartCanvas
         DrawMarker(_hist.P95, Color.FromRgb(0xD9, 0x77, 0x06), "P95", 30);
         if (_hist.TargetLine is double tgt && double.IsFinite(tgt))
         {
+            string opSym = _hist.TargetIsUpperBound ? "≤" : "≥";
             if (targetOffLeft || targetOffRight)
             {
                 Color tc = ThemeSeriesColor(Color.FromRgb(0xDC, 0x26, 0x26));
-                string arrowTxt = targetOffLeft ? $"◀ Spec {tgt:F2}" : $"Spec {tgt:F2} ▶";
+                string arrowTxt = targetOffLeft ? $"◀ Spec {opSym} {tgt:F2}" : $"Spec {opSym} {tgt:F2} ▶";
                 var ft = MakeText(arrowTxt, 10.0, GetBrush(tc), bold: true);
                 double tx = targetOffLeft ? padL + 6 : Math.Max(padL + 6, padL + plotW - ft.Width - 6);
                 dc.DrawRoundedRectangle(MarkerPillBgBrush, GetPen(tc, 1.0),
@@ -375,7 +388,14 @@ public sealed partial class RfChartCanvas
             }
             else
             {
-                DrawMarker(tgt, Color.FromRgb(0xDC, 0x26, 0x26), "Spec", 44);
+                // B-P2-04: Shade the failing region beside Spec threshold so Pass/Fail side is unmistakable
+                double mx = Math.Clamp(MapX(tgt), padL, padL + plotW);
+                var failShade = GetBrush(Color.FromArgb(20, 0xDC, 0x26, 0x26));
+                if (_hist.TargetIsUpperBound && mx < padL + plotW - 1.0)
+                    dc.DrawRectangle(failShade, null, new Rect(mx, padT, padL + plotW - mx, plotH));
+                else if (!_hist.TargetIsUpperBound && mx > padL + 1.0)
+                    dc.DrawRectangle(failShade, null, new Rect(padL, padT, mx - padL, plotH));
+                DrawMarker(tgt, Color.FromRgb(0xDC, 0x26, 0x26), $"Spec {opSym}", 44);
             }
         }
 

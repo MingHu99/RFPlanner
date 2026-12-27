@@ -97,13 +97,9 @@ public partial class DiagramView : UserControl
         GroupWidthBox.LostKeyboardFocus += GroupSize_LostFocus;
         GroupHeightBox.LostKeyboardFocus += GroupSize_LostFocus;
         GroupTitleBox.LostKeyboardFocus += (_, _) => ResetGroupRenameSession();
-        _app.ProjectSaved += ResetCustomTextUndoCoalesce;
-        Loaded += (_, _) =>
-        {
-            _app.ProjectSaved -= ResetCustomTextUndoCoalesce;
-            _app.ProjectSaved += ResetCustomTextUndoCoalesce;
-        };
-        Unloaded += (_, _) => _app.ProjectSaved -= ResetCustomTextUndoCoalesce;
+        _app.RegisterWeakProjectSavedHandler(this, static v => v.ResetCustomTextUndoCoalesce());
+        Loaded += (_, _) => _app.RegisterWeakProjectSavedHandler(this, static v => v.ResetCustomTextUndoCoalesce());
+        Unloaded += (_, _) => _app.UnregisterWeakProjectSavedHandler(this);
         SizeChanged += (_, _) => ApplyResponsiveCustomPanes();
 
         if (initialRefresh) Refresh();
@@ -458,6 +454,7 @@ public partial class DiagramView : UserControl
         ResetGroupRenameSession();
         _customRedo.Add(CustomCanvas.Document.Clone());
         _customRedoSeqs.Add(_app.NextUndoTimelineSeq());
+        if (_customRedo.Count > 40) { _customRedo.RemoveAt(0); if (_customRedoSeqs.Count > 0) _customRedoSeqs.RemoveAt(0); }
         var prev = _customUndo[^1];
         _customUndo.RemoveAt(_customUndo.Count - 1);
         if (_customUndoSeqs.Count > 0) _customUndoSeqs.RemoveAt(_customUndoSeqs.Count - 1);
@@ -476,6 +473,7 @@ public partial class DiagramView : UserControl
         ResetGroupRenameSession();
         _customUndo.Add(CustomCanvas.Document.Clone());
         _customUndoSeqs.Add(_app.NextUndoTimelineSeq());
+        if (_customUndo.Count > 40) { _customUndo.RemoveAt(0); if (_customUndoSeqs.Count > 0) _customUndoSeqs.RemoveAt(0); }
         var next = _customRedo[^1];
         _customRedo.RemoveAt(_customRedo.Count - 1);
         if (_customRedoSeqs.Count > 0) _customRedoSeqs.RemoveAt(_customRedoSeqs.Count - 1);

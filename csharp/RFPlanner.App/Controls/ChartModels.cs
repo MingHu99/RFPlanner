@@ -104,5 +104,7 @@ public sealed class HistogramData
     public double P5 { get; init; }
     public double P95 { get; init; }
     public double? TargetLine { get; init; }
+    /// <summary>True when TargetLine is an upper limit (e.g., NF <= Target); false when lower limit (Gain/IIP3/OIP3 >= Target).</summary>
+    public bool TargetIsUpperBound { get; init; }
     public string Unit { get; init; } = "dB";
 }

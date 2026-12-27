@@ -43,7 +43,13 @@ public partial class StageEditorDialog
         AttDsaBtn.Style = (Style)FindResource(_attenuatorType == AttenuatorType.Dsa ? "ActivePillButton" : "MiniPillButton");
         AttVvaBtn.Style = (Style)FindResource(_attenuatorType == AttenuatorType.Vva ? "ActivePillButton" : "MiniPillButton");
         AttFixBtn.Style = (Style)FindResource(_attenuatorType == AttenuatorType.Fixed ? "ActivePillButton" : "MiniPillButton");
-        AttenStepRow.Visibility = _attenuatorType.IsTunable() ? Visibility.Visible : Visibility.Collapsed;
+        AttenStepRow.Visibility = _attenuatorType == AttenuatorType.Dsa ? Visibility.Visible : Visibility.Collapsed;
+        VvaCurvePanel.Visibility = _attenuatorType == AttenuatorType.Vva ? Visibility.Visible : Visibility.Collapsed;
+        if (_attenuatorType == AttenuatorType.Vva)
+        {
+            if (_vvaCurveDraft == null) LoadVvaCurveFromStage(_stage);
+            else UpdateVvaHintAndPlot();
+        }
         UpdateAttenStepButtons();
         UpdateDcPowerVisibility();
     }
@@ -407,7 +413,7 @@ public partial class StageEditorDialog
             }
             UpdateEqualizerSlopeButtons();
         }
-        else if (_draftKind == StageKind.Attenuator && _attenuatorType.IsTunable())
+        else if (_draftKind == StageKind.Attenuator && _attenuatorType == AttenuatorType.Dsa)
         {
             if (!TryParse(AttenStepBox, out double step))
             {
@@ -421,6 +427,11 @@ public partial class StageEditorDialog
                 notices.Add(Pick("微调步进超界将自动限幅", "Attenuation step out of range (auto-clamped)"));
             }
             UpdateAttenStepButtons();
+        }
+        else if (_draftKind == StageKind.Attenuator && _attenuatorType == AttenuatorType.Vva)
+        {
+            if (!ValidateVvaCurveInputs(errors, notices))
+                specErr = true;
         }
         else if (_draftKind == StageKind.SwitchFilterBank && _sfbDraft != null)
         {

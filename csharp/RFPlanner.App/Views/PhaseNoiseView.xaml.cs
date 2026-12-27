@@ -178,10 +178,11 @@ public partial class PhaseNoiseView : UserControl
         var res = combinedLos != null
             ? PhaseNoiseEngine.EvaluateForChain(_app.Project, eval, combinedLos)
             : PhaseNoiseEngine.EvaluateForChain(_app.Project, eval, [cfg]);
+        double jitterRefMhz = res.JitterReferenceFrequencyMhz > 0.0 ? res.JitterReferenceFrequencyMhz : cfg.CarrierFreqMhz;
         // R2-P1-18: Concise carrier & bandwidth chip (full detail in ToolTip instead of repeating LO button text)
         PnSubTitle.Text = Pick(
-            $"载波 {CascadeEngine.FormatFreq(cfg.CarrierFreqMhz)} · BW {CascadeEngine.FormatFreq(cfg.SignalBwMhz)}",
-            $"Carrier {CascadeEngine.FormatFreq(cfg.CarrierFreqMhz)} · BW {CascadeEngine.FormatFreq(cfg.SignalBwMhz)}");
+            $"载波 {CascadeEngine.FormatFreq(jitterRefMhz)} · BW {CascadeEngine.FormatFreq(cfg.SignalBwMhz)}",
+            $"Carrier {CascadeEngine.FormatFreq(jitterRefMhz)} · BW {CascadeEngine.FormatFreq(cfg.SignalBwMhz)}");
         PnSubTitle.ToolTip = desc;
 
         PnRailCol.Width = _railOpen ? new GridLength(272) : new GridLength(0);
@@ -196,15 +197,15 @@ public partial class PhaseNoiseView : UserControl
         PnPhaseVal.Text = $"{res.RmsPhaseDeg:F3}°";
         PnPhaseSub.Text = $"{res.RmsPhaseRad:F4} rad";
         PnJitterVal.Text = $"{res.RmsJitterFs:F1} fs";
-        PnJitterSub.Text = $"{CascadeEngine.FormatFreq(cfg.CarrierFreqMhz)}";
+        // B-P1-08: Display exact carrier frequency used for timing jitter conversion (RF_out on multi-LO TX)
+        PnJitterSub.Text = res.IsTransmit && combinedLos != null
+            ? $"@ RF {CascadeEngine.FormatFreq(jitterRefMhz)}"
+            : $"{CascadeEngine.FormatFreq(jitterRefMhz)}";
         PnEvmVal.Text = $"{res.EvmFloorPct:F2} %";
         double evmDb = 20.0 * Math.Log10(Math.Max(res.EvmFloorPct * 0.01, 1e-6));
-        string modSupport = res.EvmFloorPct <= 1.5 ? "256-QAM"
-            : res.EvmFloorPct <= 3.5 ? "64-QAM"
-            : res.EvmFloorPct <= 6.5 ? "16-QAM"
-            : res.EvmFloorPct <= 12.0 ? "QPSK"
-            : Pick("受限", "Limited");
-        PnEvmSub.Text = $"{evmDb:F1} dB · {modSupport}";
+        // B-P2-01: Share unified modulation threshold table with EvmEngine instead of divergent stricter thresholds
+        string modSupport = EvmEngine.HighestSupportedModulation(res.EvmFloorPct);
+        PnEvmSub.Text = Pick($"{evmDb:F1} dB · 单项≤{modSupport}", $"{evmDb:F1} dB · PN≤{modSupport}");
         if (res.IsTransmit)
         {
             PnDesenseLbl.Text = Pick($"带外相噪辐射 (@{cfg.BlockerOffsetKhz:0.#} kHz)", $"TX OOB Noise (@{cfg.BlockerOffsetKhz:0.#} kHz)");

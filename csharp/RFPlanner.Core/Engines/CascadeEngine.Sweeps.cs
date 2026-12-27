@@ -294,7 +294,8 @@ public static partial class CascadeEngine
         double pinStartDbm,
         double pinStopDbm,
         int steps,
-        IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null)
+        IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null,
+        bool includeExactIp1db = false)
     {
         var eval = EvaluateChain(project, s2pMap);
         var s = eval.Summary;
@@ -373,10 +374,21 @@ public static partial class CascadeEngine
         }
 
         bool coherentIm3 = project.Config.Iip3Method == Iip3Method.CoherentVoltage;
-        var pts = new List<PinSweepPoint>(n);
-        for (int i = 0; i < n; i++)
+        var pinGrid = new List<double>(n + 1);
+        for (int i = 0; i < n; i++) pinGrid.Add(pLo + i * dp);
+        // B-P1-04: Optionally inject exact system IP1dB into the sweep grid so the P1dB marker sits at exact 1 dB compression
+        if (includeExactIp1db && s.TotalIp1dbDbm is double exactIp1 && double.IsFinite(exactIp1)
+            && exactIp1 > pLo + 1e-6 && exactIp1 < pHi - 1e-6
+            && !pinGrid.Any(p => Math.Abs(p - exactIp1) < 1e-4))
         {
-            double pin = pLo + i * dp;
+            pinGrid.Add(exactIp1);
+            pinGrid.Sort();
+        }
+
+        var pts = new List<PinSweepPoint>(pinGrid.Count);
+        for (int i = 0; i < pinGrid.Count; i++)
+        {
+            double pin = pinGrid[i];
             double poutLin = pin + s.TotalGainDb;
             double curP = pin;
             double curIm3PowMw = 0.0;
@@ -513,18 +525,38 @@ public static partial class CascadeEngine
             if (double.IsFinite(dsaStep) && dsaStep >= 0.05)
             {
                 int count = (int)Math.Floor(hi / dsaStep + 1e-9) + 1;
-                if (count >= 2 && count <= 256)
+                if (count >= 2)
                 {
-                    for (int i = 0; i < count; i++)
+                    // B-P1-05: Never fall back to illegal fractional DSA steps when count > 256;
+                    // subsample strictly on integer hardware step indices and always include the top legal step.
+                    int stride = count <= 256 ? 1 : (int)Math.Ceiling((count - 1) / 120.0);
+                    for (int i = 0; i < count; i += stride)
                         attenGrid.Add(Math.Round(i * dsaStep, 4));
+                    double lastLegal = Math.Round((count - 1) * dsaStep, 4);
+                    if (attenGrid.Count == 0 || Math.Abs(attenGrid[^1] - lastLegal) > 1e-6)
+                        attenGrid.Add(lastLegal);
                 }
             }
         }
+        bool isVva = origStage.EffectiveAttenuatorType() == AttenuatorType.Vva;
+        VvaCurveSpec? vvaCurve = isVva ? origStage.EffectiveVvaCurve() : null;
         if (attenGrid.Count < 2)
         {
-            double step = hi / (n - 1);
+            double loAtt = 0.0;
+            double hiAtt = hi;
+            if (vvaCurve != null)
+            {
+                var (_, _, minA, maxA) = vvaCurve.Bounds();
+                if (maxA > minA + 0.25)
+                {
+                    loAtt = minA;
+                    hiAtt = Math.Min(hi, maxA);
+                    if (hiAtt <= loAtt + 0.25) hiAtt = maxA;
+                }
+            }
+            double step = (hiAtt - loAtt) / (n - 1);
             for (int i = 0; i < n; i++)
-                attenGrid.Add(i * step);
+                attenGrid.Add(Math.Round(loAtt + i * step, 4));
         }
 
         var work = project.Clone();
@@ -569,6 +601,7 @@ public static partial class CascadeEngine
             pts.Add(new AgcSweepPoint
             {
                 AttenuationDb = att,
+                ControlVoltageV = vvaCurve != null ? Math.Round(vvaCurve.SolveVoltageForAttenDb(att), 3) : null,
                 TotalGainDb = sum.TotalGainDb,
                 TotalNfDb = sum.TotalNfDb,
                 TotalIip3Dbm = sum.TotalIip3Dbm,
@@ -623,6 +656,20 @@ public static partial class CascadeEngine
                     st.EnsureFilterBank().AutoSelectByFreq = true;
                     work.States[activeIdx].StageChannelOverrides.Remove(st.Id);
                 }
+            }
+        }
+        else
+        {
+            // B-P1-03: In locked-state sweep mode, pin every active SwitchFilterBank to its nominal operating channel
+            // so AutoSelectByFreq does not silently hop bands during broadband frequency sweeps.
+            for (int si = 0; si < work.Stages.Count && si < nomEval.Stages.Count; si++)
+            {
+                var st = work.Stages[si];
+                if (st.Kind != StageKind.SwitchFilterBank || nomEval.Stages[si].Bypassed) continue;
+                var fb = st.EnsureFilterBank();
+                fb.AutoSelectByFreq = false;
+                if (!nomEval.Stages[si].SfbAllDisabled && nomEval.Stages[si].ActiveSfbChannelIndex >= 0)
+                    work.States[activeIdx].StageChannelOverrides[st.Id] = nomEval.Stages[si].ActiveSfbChannelIndex;
             }
         }
         var baseGains = work.Stages.Select(s => s.GainDb).ToArray();
@@ -757,7 +804,12 @@ public static partial class CascadeEngine
             pts.Add(new FreqSweepPoint
             {
                 ArchitectureWarningCount = txPointInfeasible ? Math.Max(sum.ArchitectureWarningCount, 1) : sum.ArchitectureWarningCount,
+                IsFeasible = !txPointInfeasible,
                 FreqMhz = f,
+                ActualFreqMhz = txPointInfeasible ? sum.FinalFreqMhz : f,
+                InfeasibleReason = txPointInfeasible
+                    ? AppLanguage.Pick("当前混频架构无法实现该输出频点（无有效 LO 解）", "Target output frequency infeasible for configured mixer mode (no valid LO)")
+                    : null,
                 TotalGainDb = sum.TotalGainDb,
                 TotalNfDb = sum.TotalNfDb,
                 TotalIip3Dbm = sum.TotalIip3Dbm,

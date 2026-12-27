@@ -133,11 +133,16 @@ public static class MonteCarloEngine
             if (dist == McDistribution.Uniform)
                 return (NextF64() * 2.0 - 1.0) * tol;
 
-            double u1 = Math.Max(NextF64(), 1e-12);
-            double u2 = NextF64();
-            double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
-            // Truncate Gaussian samples at ±3σ = ±tol so Monte Carlo draws stay strictly within the reported ±tol Worst-Case envelope
-            return Math.Clamp(z * (tol / 3.0), -tol, tol);
+            // Strict truncated Gaussian on [-3σ, +3σ] via exact rejection sampling (acceptance 99.73%, zero boundary spike)
+            for (int attempt = 0; attempt < 16; attempt++)
+            {
+                double u1 = Math.Max(NextF64(), 1e-12);
+                double u2 = NextF64();
+                double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+                if (Math.Abs(z) <= 3.0)
+                    return z * (tol / 3.0);
+            }
+            return 0.0;
         }
     }
 
@@ -611,6 +616,7 @@ public static class MonteCarloEngine
                 FilterApplyOutOfBandRejection = s.FilterApplyOutOfBandRejection,
                 EqualizerSlopeDb = s.EqualizerSlopeDb,
                 AttenStepDb = s.AttenStepDb,
+                VvaCurve = s.VvaCurve,
                 AttenuatorType = s.AttenuatorType,
                 SwitchType = s.SwitchType,
                 SplitterType = s.SplitterType,

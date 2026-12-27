@@ -236,23 +236,26 @@ public partial class MonteCarloView : UserControl
         if (_mcViewTab == 1 && stats.CdfPoints.Count >= 2)
         {
             List<(double Value, double Pct)> cdfPts = stats.CdfPoints;
-            if (Math.Abs(stats.Max - stats.Min) <= 1e-9)
+            bool zeroVariance = Math.Abs(stats.Max - stats.Min) <= 1e-9;
+            if (zeroVariance)
             {
+                // B-P2-03: Zero-variance empirical CDF is a strict vertical step at Nominal (sigma = 0), not a sloped triangle
                 double pad = Math.Max(Math.Abs(stats.Nominal) * 0.005, 0.05);
                 cdfPts =
                 [
                     (stats.Nominal - pad, 0.0),
-                    (stats.Nominal, 50.0),
+                    (stats.Nominal, 0.0),
+                    (stats.Nominal, 100.0),
                     (stats.Nominal + pad, 100.0)
                 ];
             }
             var cdfLabels = cdfPts.Select(p => p.Value.ToString("F2", CultureInfo.InvariantCulture)).ToList();
-            var cdfTips = cdfPts.Select(p => Pick($"{p.Value:F2} {unit} (累积 {p.Pct:F0}%)", $"{p.Value:F2} {unit} (CDF {p.Pct:F0}%)")).ToList();
+            var cdfTips = cdfPts.Select(p => Pick($"{p.Value:F2} {unit} (累积 {p.Pct:F0}%{(zeroVariance ? " · σ=0" : "")})", $"{p.Value:F2} {unit} (CDF {p.Pct:F0}%{(zeroVariance ? " · σ=0" : "")})")).ToList();
             var cdfSeries = new List<ChartSeries>
             {
                 new()
                 {
-                    Name = Pick($"CDF 累积概率 ({metricTitle})", $"Cumulative Probability ({metricTitle})"),
+                    Name = Pick($"CDF 累积概率 ({metricTitle}{(zeroVariance ? " · σ=0" : "")})", $"Cumulative Probability ({metricTitle}{(zeroVariance ? " · σ=0" : "")})"),
                     Unit = "%",
                     Color = Color.FromRgb(0x02, 0x84, 0xC7),
                     StrokeWidth = 2.4,
@@ -279,6 +282,7 @@ public partial class MonteCarloView : UserControl
                 P5 = stats.P5,
                 P95 = stats.P95,
                 TargetLine = tgt,
+                TargetIsUpperBound = _app.ActiveMcMetric == McMetric.Nf,
                 Unit = unit
             });
         }
@@ -297,13 +301,15 @@ public partial class MonteCarloView : UserControl
             .Select(x => new BarCategoryItem { Label = x.Label, ValueA = x.Share })
             .ToList();
 
-        if (topSens.Count == 0)
+        bool hasNonZeroSens = topSens.Any(x => x.ValueA > 1e-6);
+        string tornadoTitle = Pick($"Tornado 敏感器件 Top 8（{metricTitle} 单因素敏感度估算占比）", $"Top 8 Sensitivity Tornado ({metricTitle} Single-Factor Est.)");
+        if (topSens.Count == 0 || !hasNonZeroSens)
             TornadoChart.SetEmptyState(
-                Pick($"Tornado 关键敏感器件 Top 8（{metricTitle} 方差占比）", $"Top 8 Sensitivity Tornado ({metricTitle} Variance Share)"),
-                Pick("当前链路暂无可分解的敏感度贡献数据", "No stage sensitivity variance data available for current chain."));
+                tornadoTitle,
+                Pick("当前链路无有效容差贡献（全零容差或全部器件已旁路）", "No active tolerance contribution (zero tolerances or all stages bypassed)."));
         else
             TornadoChart.SetHorizontalBarChart(
-                Pick($"Tornado 关键敏感器件 Top 8（{metricTitle} 方差占比）", $"Top 8 Sensitivity Tornado ({metricTitle} Variance Share)"),
+                tornadoTitle,
                 "%",
                 topSens, _app.ActiveMcMetric == McMetric.Nf ? Color.FromRgb(0x05, 0x96, 0x69) : Color.FromRgb(0x02, 0x84, 0xC7));
     }
@@ -441,7 +447,7 @@ public partial class MonteCarloView : UserControl
     {
         bool isTx = _app.Project.Config.Direction == ChainDirection.Transmit;
         bool invalid = McSeedBox.Tag != null
-            || (_app.McUseTempTargets && (TgtGainBox.Tag != null || TgtNfBox.Tag != null || TgtIip3Box.Tag != null || (isTx && TgtPoutBox.Tag != null)));
+            || (_app.McUseTempTargets && (TgtGainBox.Tag != null || TgtNfBox.Tag != null || TgtIip3Box.Tag != null || TgtOp1Box.Tag != null || (isTx && TgtPoutBox.Tag != null)));
         if (invalid)
         {
             _app.SetStatus(Pick("蒙特卡洛参数存在无效输入，请先修正标红字段后再运行仿真", "Invalid Monte Carlo input; fix highlighted fields before running."), StatusSeverity.Warning);

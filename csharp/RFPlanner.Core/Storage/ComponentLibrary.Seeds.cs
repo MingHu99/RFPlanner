@@ -160,15 +160,15 @@ public sealed partial class ComponentLibrary
 
         s = Stage.DefaultForKind(StageKind.Attenuator, "att7");
         s.Group = "增益控制"; s.Name = "压控模拟衰减器 VVA"; s.PartNumber = "HMC346AMS8GE";
-        s.AttenuatorType = AttenuatorType.Vva; s.AttenStepDb = 0.5;
+        s.AttenuatorType = AttenuatorType.Vva; s.VvaCurve = VvaCurveSpec.Hmc346Negative3V();
         s.GainDb = -6.0; s.NfDb = 6.0; s.Oip3Dbm = 30.0; s.Oip2Dbm = 58.0; s.Op1dbDbm = 18.0; s.VswrIn = 1.5; s.VswrOut = 1.5;
-        Add("lib-hmc346", "ADI", "0.1–8 GHz", "连续可调 30 dB 压控模拟衰减器 (VVA)", s);
+        Add("lib-hmc346", "ADI", "0.1–8 GHz", "连续可调 30 dB 压控模拟衰减器 (VVA · 0~-3 V 曲线)", s);
 
         s = Stage.DefaultForKind(StageKind.Attenuator, "att8");
         s.Group = "增益控制"; s.Name = "宽带压控衰减器 VVA"; s.PartNumber = "HMC712ALP3CE";
-        s.AttenuatorType = AttenuatorType.Vva; s.AttenStepDb = 0.5;
+        s.AttenuatorType = AttenuatorType.Vva; s.VvaCurve = VvaCurveSpec.Hmc712Negative5V();
         s.GainDb = -8.0; s.NfDb = 8.0; s.Oip3Dbm = 32.0; s.Oip2Dbm = 60.0; s.Op1dbDbm = 20.0; s.MaxPinDbm = 30.0; s.VswrIn = 1.55; s.VswrOut = 1.55;
-        Add("lib-hmc712", "ADI", "5–26.5 GHz", "宽带连续可调 28 dB 模拟压控衰减器 (VVA)", s);
+        Add("lib-hmc712", "ADI", "5–26.5 GHz", "宽带连续可调 28 dB 模拟压控衰减器 (VVA · 0~-5 V 曲线)", s);
 
         s = Stage.DefaultForKind(StageKind.Attenuator, "att6");
         s.Group = "级间匹配"; s.Name = "固定 2dB 匹配衰减"; s.PartNumber = "GAT-2+";

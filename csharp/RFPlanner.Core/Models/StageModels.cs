@@ -497,8 +497,11 @@ public sealed class MixerSpurTable
     }
 
     /// <summary>Reference conversion gain (dB) assumed by the baseline preset table for m=0 LO-leakage decoupling.</summary>
-    public double ReferenceConversionGainDb() =>
-        Preset == MixerSpurTablePreset.ActiveGilbertCell ? 0.0 : -8.0;
+    public double ReferenceConversionGainDb()
+    {
+        var effectivePreset = Preset == MixerSpurTablePreset.Custom ? BasePreset : Preset;
+        return effectivePreset == MixerSpurTablePreset.ActiveGilbertCell ? 0.0 : -8.0;
+    }
 
     /// <summary>
     /// Computes operating spur suppression (dBc relative to 1×1 desired output) at actual (rfInputDbm, loDriveDbm)
@@ -630,6 +633,11 @@ public sealed class Stage
 
     [JsonPropertyName("atten_step_db")]
     public double AttenStepDb { get; set; } = 1.0;
+
+    [JsonPropertyName("vva_curve")]
+    public VvaCurveSpec? VvaCurve { get; set; }
+
+    public VvaCurveSpec EffectiveVvaCurve() => VvaCurve ?? VvaCurveSpec.DefaultPositive5V();
 
     public FilterType EffectiveFilterType() =>
         FilterType ?? FilterTypeExtensions.InferFromText(Name, PartNumber) ?? Models.FilterType.BandPass;
@@ -855,6 +863,7 @@ public sealed class Stage
         SwitchType = SwitchType,
         AttenuatorType = AttenuatorType,
         AttenStepDb = AttenStepDb,
+        VvaCurve = VvaCurve?.Clone(),
         GainDb = GainDb,
         NfDb = NfDb,
         Oip3Dbm = Oip3Dbm,

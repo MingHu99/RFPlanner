@@ -300,91 +300,69 @@ public static class CustomDiagramExporter
         bool applyFlip = flip && canMirrorGlyph;
         if (applyFlip) sb.AppendLine($"  <g transform=\"translate({F(cx)},{F(cy)}) scale(-1,1) translate({F(-cx)},{F(-cy)})\">");
 
-        void FilterWaves(bool slashTop, bool slashMid, bool slashBot)
-        {
-            sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F8FAFC\" stroke=\"#0F172A\" stroke-width=\"1.6\"/>");
-            double[] ys = [cy - 6.5, cy, cy + 6.5];
-            bool[] sl = [slashTop, slashMid, slashBot];
-            for (int i = 0; i < 3; i++)
-            {
-                double wy = ys[i];
-                sb.AppendLine($"  <path d=\"M{F(cx - 12)},{F(wy)} Q{F(cx - 6)},{F(wy - 4.2)} {F(cx)},{F(wy)} T{F(cx + 12)},{F(wy)}\" fill=\"none\" stroke=\"#0284C7\" stroke-width=\"1.4\"/>");
-                if (sl[i])
-                    sb.AppendLine($"  <line x1=\"{F(cx - 5)}\" y1=\"{F(wy + 3.2)}\" x2=\"{F(cx + 5)}\" y2=\"{F(wy - 3.2)}\" stroke=\"#0F172A\" stroke-width=\"1.3\"/>");
-            }
-        }
-
         switch (sym)
         {
             case DiagramSymbolKind.Lna:
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Amplifier, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
+                break;
             case DiagramSymbolKind.Pa:
             case DiagramSymbolKind.Vga:
                 string fill = sym == DiagramSymbolKind.Pa ? "#FEF2F2" : "#EFF6FF";
-                string stroke = sym == DiagramSymbolKind.Pa ? "#DC2626" : "#1D4ED8";
-                sb.AppendLine($"  <polygon points=\"{F(cx - 17)},{F(cy - 14)} {F(cx + 19)},{F(cy)} {F(cx - 17)},{F(cy + 14)}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.8\"/>");
+                string stroke = sym == DiagramSymbolKind.Pa ? "#DC2626" : "#006FE6";
+                sb.AppendLine($"  <line x1=\"{F(cx - 18)}\" y1=\"{F(cy)}\" x2=\"{F(cx - 13)}\" y2=\"{F(cy)}\" stroke=\"#243242\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>");
+                sb.AppendLine($"  <line x1=\"{F(cx + 13)}\" y1=\"{F(cy)}\" x2=\"{F(cx + 18)}\" y2=\"{F(cy)}\" stroke=\"#243242\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>");
+                sb.AppendLine($"  <polygon points=\"{F(cx - 13)},{F(cy - 11.5)} {F(cx + 13)},{F(cy)} {F(cx - 13)},{F(cy + 11.5)}\" fill=\"{fill}\" stroke=\"{stroke}\" stroke-width=\"1.9\" stroke-linejoin=\"round\"/>");
                 if (sym == DiagramSymbolKind.Pa)
                 {
                     if (applyFlip)
-                        sb.AppendLine($"  <text x=\"{F(cx - 4)}\" y=\"{F(cy + 3.5)}\" transform=\"translate({F(cx - 4)},{F(cy)}) scale(-1,1) translate({F(-(cx - 4))},{F(-cy)})\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"700\" fill=\"#DC2626\">PA</text>");
+                        sb.AppendLine($"  <text x=\"{F(cx - 4.5)}\" y=\"{F(cy + 3.2)}\" transform=\"translate({F(cx - 4.5)},{F(cy)}) scale(-1,1) translate({F(-(cx - 4.5))},{F(-cy)})\" text-anchor=\"middle\" font-size=\"8\" font-weight=\"700\" fill=\"#DC2626\">PA</text>");
                     else
-                        sb.AppendLine($"  <text x=\"{F(cx - 4)}\" y=\"{F(cy + 3.5)}\" text-anchor=\"middle\" font-size=\"8.5\" font-weight=\"700\" fill=\"#DC2626\">PA</text>");
+                        sb.AppendLine($"  <text x=\"{F(cx - 4.5)}\" y=\"{F(cy + 3.2)}\" text-anchor=\"middle\" font-size=\"8\" font-weight=\"700\" fill=\"#DC2626\">PA</text>");
                 }
                 if (sym == DiagramSymbolKind.Vga)
                 {
-                    sb.AppendLine($"  <line x1=\"{F(cx - 12)}\" y1=\"{F(cy + 13)}\" x2=\"{F(cx + 12)}\" y2=\"{F(cy - 13)}\" stroke=\"#0284C7\" stroke-width=\"1.5\"/>");
-                    sb.AppendLine($"  <polygon points=\"{F(cx + 12)},{F(cy - 13)} {F(cx + 6.5)},{F(cy - 11.2)} {F(cx + 10.6)},{F(cy - 7.3)}\" fill=\"#0284C7\"/>");
+                    sb.AppendLine($"  <line x1=\"{F(cx - 9)}\" y1=\"{F(cy + 11)}\" x2=\"{F(cx + 10)}\" y2=\"{F(cy - 11)}\" stroke=\"#0284C7\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>");
+                    sb.AppendLine($"  <polygon points=\"{F(cx + 10)},{F(cy - 11)} {F(cx + 4.8)},{F(cy - 9.2)} {F(cx + 8.6)},{F(cy - 5.6)}\" fill=\"#0284C7\"/>");
                 }
                 break;
             case DiagramSymbolKind.Mixer:
-                sb.AppendLine($"  <circle cx=\"{F(cx)}\" cy=\"{F(cy)}\" r=\"14\" fill=\"#F0F9FF\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx - 10)}\" y1=\"{F(cy - 10)}\" x2=\"{F(cx + 10)}\" y2=\"{F(cy + 10)}\" stroke=\"#0284C7\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx - 10)}\" y1=\"{F(cy + 10)}\" x2=\"{F(cx + 10)}\" y2=\"{F(cy - 10)}\" stroke=\"#0284C7\" stroke-width=\"1.6\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Mixer, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.LoSource:
                 sb.AppendLine($"  <circle cx=\"{F(cx)}\" cy=\"{F(cy)}\" r=\"14\" fill=\"#EFF6FF\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
                 sb.AppendLine($"  <path d=\"M{F(cx - 9)},{F(cy)} Q{F(cx - 4.5)},{F(cy - 8)} {F(cx)},{F(cy)} T{F(cx + 9)},{F(cy)}\" fill=\"none\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
                 break;
-            case DiagramSymbolKind.Bpf: FilterWaves(true, false, true); break;
-            case DiagramSymbolKind.Lpf: FilterWaves(true, true, false); break;
-            case DiagramSymbolKind.Hpf: FilterWaves(false, true, true); break;
+            case DiagramSymbolKind.Bpf:
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Filter, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
+                break;
+            case DiagramSymbolKind.Lpf:
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Filter, FilterType.LowPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
+                break;
+            case DiagramSymbolKind.Hpf:
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Filter, FilterType.HighPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
+                break;
             case DiagramSymbolKind.SwitchFilterBank:
-                sb.AppendLine($"  <rect x=\"{F(cx - 20)}\" y=\"{F(cy - 14)}\" width=\"40\" height=\"28\" rx=\"4\" fill=\"#F0F9FF\" stroke=\"#0284C7\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <path d=\"M{F(cx - 15)},{F(cy)} L{F(cx - 9)},{F(cy - 8)} L{F(cx + 9)},{F(cy - 8)} L{F(cx + 15)},{F(cy)} M{F(cx - 15)},{F(cy)} L{F(cx + 15)},{F(cy)} M{F(cx - 15)},{F(cy)} L{F(cx - 9)},{F(cy + 8)} L{F(cx + 9)},{F(cy + 8)} L{F(cx + 15)},{F(cy)}\" fill=\"none\" stroke=\"#0284C7\" stroke-width=\"1.4\"/>");
-                sb.AppendLine($"  <rect x=\"{F(cx - 6)}\" y=\"{F(cy - 10.5)}\" width=\"12\" height=\"5\" rx=\"1.5\" fill=\"#FFFFFF\" stroke=\"#0284C7\" stroke-width=\"1.2\"/>");
-                sb.AppendLine($"  <rect x=\"{F(cx - 6)}\" y=\"{F(cy - 2.5)}\" width=\"12\" height=\"5\" rx=\"1.5\" fill=\"#0284C7\" stroke=\"#0284C7\" stroke-width=\"1.2\"/>");
-                sb.AppendLine($"  <rect x=\"{F(cx - 6)}\" y=\"{F(cy + 5.5)}\" width=\"12\" height=\"5\" rx=\"1.5\" fill=\"#FFFFFF\" stroke=\"#0284C7\" stroke-width=\"1.2\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.SwitchFilterBank, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Attenuator:
             case DiagramSymbolKind.Dsa:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 12)}\" width=\"36\" height=\"24\" rx=\"4\" fill=\"#FFFBEB\" stroke=\"#D97706\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <polyline points=\"{F(cx - 14)},{F(cy)} {F(cx - 9)},{F(cy - 6)} {F(cx - 3)},{F(cy + 6)} {F(cx + 3)},{F(cy - 6)} {F(cx + 9)},{F(cy + 6)} {F(cx + 14)},{F(cy)}\" fill=\"none\" stroke=\"#D97706\" stroke-width=\"1.6\"/>");
-                if (sym == DiagramSymbolKind.Dsa)
-                    sb.AppendLine($"  <line x1=\"{F(cx - 11)}\" y1=\"{F(cy + 10)}\" x2=\"{F(cx + 11)}\" y2=\"{F(cy - 10)}\" stroke=\"#0284C7\" stroke-width=\"1.5\" marker-end=\"url(#arr-lo)\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Attenuator, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt,
+                    sym == DiagramSymbolKind.Dsa ? AttenuatorType.Dsa : AttenuatorType.Fixed, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Switch:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F8FAFC\" stroke=\"#334155\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <circle cx=\"{F(cx - 11)}\" cy=\"{F(cy)}\" r=\"2.4\" fill=\"#0284C7\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx - 11)}\" y1=\"{F(cy)}\" x2=\"{F(cx + 9)}\" y2=\"{F(cy - 7)}\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
-                sb.AppendLine($"  <circle cx=\"{F(cx + 10)}\" cy=\"{F(cy - 7)}\" r=\"2.2\" fill=\"#0284C7\"/>");
-                sb.AppendLine($"  <circle cx=\"{F(cx + 10)}\" cy=\"{F(cy + 7)}\" r=\"2.2\" fill=\"#64748B\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Switch, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Splitter:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F8FAFC\" stroke=\"#334155\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <path d=\"M{F(cx - 13)},{F(cy)} L{F(cx - 2)},{F(cy)} L{F(cx + 11)},{F(cy - 7)} M{F(cx - 2)},{F(cy)} L{F(cx + 11)},{F(cy + 7)}\" fill=\"none\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Splitter, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Coupler:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F8FAFC\" stroke=\"#334155\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx - 13)}\" y1=\"{F(cy - 5)}\" x2=\"{F(cx + 13)}\" y2=\"{F(cy - 5)}\" stroke=\"#0F172A\" stroke-width=\"1.8\"/>");
-                sb.AppendLine($"  <path d=\"M{F(cx - 11)},{F(cy + 6)} Q{F(cx)},{F(cy - 1)} {F(cx + 11)},{F(cy + 6)}\" fill=\"none\" stroke=\"#0284C7\" stroke-width=\"1.6\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Coupler, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Equalizer:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F8FAFC\" stroke=\"#334155\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <line x1=\"{F(cx - 12)}\" y1=\"{F(cy + 6)}\" x2=\"{F(cx + 12)}\" y2=\"{F(cy - 7)}\" stroke=\"#0284C7\" stroke-width=\"1.8\"/>");
-                sb.AppendLine($"  <text x=\"{F(cx + 7)}\" y=\"{F(cy + 9)}\" text-anchor=\"middle\" font-size=\"7.5\" font-weight=\"700\" fill=\"#475569\">EQ</text>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Equalizer, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.Limiter:
-                sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#FEF2F2\" stroke=\"#DC2626\" stroke-width=\"1.6\"/>");
-                sb.AppendLine($"  <polyline points=\"{F(cx - 12)},{F(cy + 7)} {F(cx - 5)},{F(cy + 7)} {F(cx + 5)},{F(cy - 7)} {F(cx + 12)},{F(cy - 7)}\" fill=\"none\" stroke=\"#DC2626\" stroke-width=\"1.8\"/>");
+                sb.AppendLine("  " + DiagramExporter.BuildPrecisionTraceGlyph24Svg(StageKind.Limiter, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, AttenuatorType.Dsa, 3, 0, cx, cy, 36.0));
                 break;
             case DiagramSymbolKind.PhaseShifter:
                 sb.AppendLine($"  <rect x=\"{F(cx - 18)}\" y=\"{F(cy - 13)}\" width=\"36\" height=\"26\" rx=\"4\" fill=\"#F5F3FF\" stroke=\"#7C3AED\" stroke-width=\"1.6\"/>");

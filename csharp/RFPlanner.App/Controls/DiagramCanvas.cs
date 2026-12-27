@@ -131,13 +131,12 @@ public sealed class DiagramCanvas : FrameworkElement
 
     public static void SaveAsPng(string path, ChainProject project, EvaluationResult eval, bool detailed, double scale = 2.0)
     {
-        string? dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
         var bmp = RenderToBitmap(project, eval, detailed, scale);
         var enc = new PngBitmapEncoder();
         enc.Frames.Add(BitmapFrame.Create(bmp));
-        using var fs = File.Create(path);
-        enc.Save(fs);
+        using var ms = new MemoryStream();
+        enc.Save(ms);
+        RFPlanner.Core.Storage.WorkspacePaths.WriteAllBytesAtomic(path, ms.ToArray());
     }
 
     public static void CopyToClipboard(ChainProject project, EvaluationResult eval, bool detailed, double scale = 2.0)
@@ -467,199 +466,27 @@ public sealed class DiagramCanvas : FrameworkElement
 
     private static void DrawRfSymbol(DrawingContext dc, StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, AttenuatorType attenuatorType, int sfbBranches, int sfbActive, double cx, double cy, string? loLabel, string? sfbLabel, double dpi, bool dark)
     {
-        Brush symBg = dark ? B(0x1C, 0x24, 0x33) : B(0xF8, 0xFA, 0xFC);
-        Pen symFrame = dark ? P(0x94, 0xA3, 0xB8, 1.8) : P(0x33, 0x41, 0x55, 1.8);
-        Pen symStrong = dark ? P(0xCB, 0xD5, 0xE1, 1.8) : P(0x0F, 0x17, 0x2A, 1.8);
-        Brush accBr = dark ? B(0x38, 0xBD, 0xF8) : B(0x02, 0x84, 0xC7);
-        Pen accPen = dark ? P(0x38, 0xBD, 0xF8, 1.9) : P(0x02, 0x84, 0xC7, 1.9);
-        switch (kind)
+        const double glyphBox = 44.0;
+        RfSymbolIcon.DrawGlyph24(
+            dc, kind, filterType, splitterType, switchType,
+            sfbBranches, sfbActive,
+            cx - glyphBox * 0.5, cy - glyphBox * 0.5, glyphBox,
+            attenuatorType, dark);
+
+        if (kind == StageKind.Mixer && loLabel != null)
         {
-            case StageKind.Amplifier:
-                {
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 22, cy - 20), true, true);
-                        ctx.LineTo(new Point(cx + 24, cy), true, false);
-                        ctx.LineTo(new Point(cx - 22, cy + 20), true, false);
-                    }
-                    geo.Freeze();
-                    dc.DrawGeometry(dark ? B(0x13, 0x24, 0x3D) : B(0xEF, 0xF6, 0xFF), dark ? P(0x60, 0xA5, 0xFA, 2.0) : P(0x1D, 0x4E, 0xD8, 2.0), geo);
-                    break;
-                }
-            case StageKind.Mixer:
-                {
-                    const double r = 19.0, d = 13.4;
-                    dc.DrawEllipse(dark ? B(0x13, 0x26, 0x3A) : B(0xF0, 0xF9, 0xFF), accPen, new Point(cx, cy), r, r);
-                    var xPen = dark ? P(0x38, 0xBD, 0xF8, 1.8) : P(0x02, 0x84, 0xC7, 1.8);
-                    dc.DrawLine(xPen, new Point(cx - d, cy - d), new Point(cx + d, cy + d));
-                    dc.DrawLine(xPen, new Point(cx - d, cy + d), new Point(cx + d, cy - d));
-                    if (loLabel != null)
-                    {
-                        DrawArrow(dc, new Point(cx, cy + r + 26), new Point(cx, cy + r + 1), dark ? P(0x38, 0xBD, 0xF8, 1.6) : P(0x02, 0x84, 0xC7, 1.6));
-                        DrawCentered(dc, $"LO {loLabel}", cx, cy + r + 39, 10, accBr, dpi, YaHeiBold, maxWidth: 142);
-                    }
-                    break;
-                }
-            case StageKind.Filter:
-                {
-                    dc.DrawRoundedRectangle(symBg, symStrong, new Rect(cx - 23, cy - 18, 46, 36), 5, 5);
-                    bool passTop = filterType is FilterType.HighPass or FilterType.BandStop;
-                    bool passMid = filterType is FilterType.BandPass;
-                    bool passBot = filterType is FilterType.LowPass or FilterType.BandStop;
-
-                    void Wave(double wy, bool pass)
-                    {
-                        var pen = pass ? accPen : P(0x94, 0xA3, 0xB8, 1.3);
-                        var geo = new StreamGeometry();
-                        using (var ctx = geo.Open())
-                        {
-                            ctx.BeginFigure(new Point(cx - 15, wy), false, false);
-                            ctx.QuadraticBezierTo(new Point(cx - 7.5, wy - 4.8), new Point(cx, wy), true, false);
-                            ctx.QuadraticBezierTo(new Point(cx + 7.5, wy + 4.8), new Point(cx + 15, wy), true, false);
-                        }
-                        geo.Freeze();
-                        dc.DrawGeometry(null, pen, geo);
-                        if (!pass)
-                            dc.DrawLine(P(0x64, 0x74, 0x8B, 1.4), new Point(cx - 4.5, wy + 3.2), new Point(cx + 4.5, wy - 3.2));
-                    }
-                    Wave(cy - 9, passTop);
-                    Wave(cy, passMid);
-                    Wave(cy + 9, passBot);
-                    break;
-                }
-            case StageKind.SwitchFilterBank:
-                {
-                    bool allOff = sfbBranches <= 0 || sfbActive < 0;
-                    var errPen = dark ? P(0xF8, 0x71, 0x71, 1.8) : P(0xDC, 0x26, 0x26, 1.8);
-                    var errBr = dark ? B(0xF8, 0x71, 0x71) : B(0xDC, 0x26, 0x26);
-                    dc.DrawRoundedRectangle(symBg, allOff ? errPen : symStrong, new Rect(cx - 25, cy - 19, 50, 38), 5, 5);
-                    var actPen = accPen;
-                    var dimPen = P(0x94, 0xA3, 0xB8, 1.15);
-                    var nodeBrush = allOff ? errBr : accBr;
-                    dc.DrawEllipse(nodeBrush, null, new Point(cx - 18.5, cy), 2.3, 2.3);
-                    dc.DrawEllipse(nodeBrush, null, new Point(cx + 18.5, cy), 2.3, 2.3);
-
-                    int n = Math.Clamp(sfbBranches <= 0 ? 3 : sfbBranches, 1, 5);
-                    double boxH = n switch { 1 => 11.0, 2 => 9.0, 3 => 7.0, 4 => 5.6, _ => 4.6 };
-                    double span = n == 1 ? 0.0 : (n <= 3 ? 21.0 : 25.0);
-                    double y0 = cy - span * 0.5;
-                    double step = n == 1 ? 0.0 : span / (n - 1);
-                    int actSlot = allOff ? -1 : Math.Clamp(sfbActive, 0, n - 1);
-
-                    for (int b = 0; b < n; b++)
-                    {
-                        if (b == actSlot) continue;
-                        double by = y0 + b * step;
-                        dc.DrawLine(dimPen, new Point(cx - 18.5, cy), new Point(cx - 9, by));
-                        dc.DrawLine(dimPen, new Point(cx + 9, by), new Point(cx + 18.5, cy));
-                        dc.DrawRoundedRectangle(dark ? B(0x15, 0x1B, 0x26) : Brushes.White, dimPen, new Rect(cx - 9, by - boxH * 0.5, 18, boxH), 1.6, 1.6);
-                    }
-                    if (actSlot >= 0)
-                    {
-                        double by = y0 + actSlot * step;
-                        dc.DrawLine(actPen, new Point(cx - 18.5, cy), new Point(cx - 9, by));
-                        dc.DrawLine(actPen, new Point(cx + 9, by), new Point(cx + 18.5, cy));
-                        dc.DrawRoundedRectangle(dark ? B(0x13, 0x2D, 0x45) : B(0xE0, 0xF2, 0xFE), actPen, new Rect(cx - 9, by - boxH * 0.5, 18, boxH), 1.8, 1.8);
-                    }
-                    if (!string.IsNullOrEmpty(sfbLabel))
-                        DrawCentered(dc, sfbLabel, cx, cy + 32, 10.0, allOff ? errBr : accBr, dpi, YaHeiBold, maxWidth: 142);
-                    break;
-                }
-            case StageKind.Attenuator:
-                {
-                    dc.DrawRoundedRectangle(dark ? B(0x2A, 0x20, 0x10) : B(0xFF, 0xFB, 0xEB), P(0xD9, 0x77, 0x06, 1.8), new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 16, cy), false, false);
-                        ctx.PolyLineTo([
-                            new Point(cx - 10, cy - 7), new Point(cx - 4, cy + 7),
-                            new Point(cx + 2, cy - 7), new Point(cx + 8, cy + 7), new Point(cx + 16, cy)
-                        ], true, false);
-                    }
-                    geo.Freeze();
-                    var attPen = dark ? P(0xFB, 0xBF, 0x24, 1.8) : P(0xB4, 0x53, 0x09, 1.8);
-                    dc.DrawGeometry(null, attPen, geo);
-                    if (attenuatorType.IsTunable())
-                        DrawArrow(dc, new Point(cx - 13, cy + 13), new Point(cx + 13, cy - 13), dark ? P(0xFB, 0xBF, 0x24, 1.4) : P(0xB4, 0x53, 0x09, 1.4));
-                    break;
-                }
-            case StageKind.Equalizer:
-                {
-                    dc.DrawRoundedRectangle(symBg, symFrame, new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    dc.DrawLine(accPen, new Point(cx - 14, cy + 8), new Point(cx + 14, cy - 8));
-                    DrawCentered(dc, "EQ", cx, cy + 13, 10, dark ? B(0xCB, 0xD5, 0xE1) : B(0x47, 0x55, 0x69), dpi, SegoeBold);
-                    break;
-                }
-            case StageKind.Switch:
-                {
-                    dc.DrawRoundedRectangle(symBg, symFrame, new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    dc.DrawEllipse(accBr, null, new Point(cx - 12, cy), 2.8, 2.8);
-                    if (switchType == SwitchType.Spst)
-                    {
-                        dc.DrawEllipse(accBr, null, new Point(cx + 12, cy), 2.8, 2.8);
-                        dc.DrawLine(accPen, new Point(cx - 12, cy), new Point(cx + 10.5, cy - 6));
-                    }
-                    else
-                    {
-                        double[] ys = switchType switch
-                        {
-                            SwitchType.Sp4t => [cy - 10.5, cy - 3.5, cy + 3.5, cy + 10.5],
-                            SwitchType.Sp6t => [cy - 11.0, cy - 6.6, cy - 2.2, cy + 2.2, cy + 6.6, cy + 11.0],
-                            _ => [cy - 7.0, cy + 7.0]
-                        };
-                        double r = ys.Length >= 4 ? 2.0 : 2.7;
-                        for (int i = 0; i < ys.Length; i++)
-                            dc.DrawEllipse(i == 0 ? accBr : B(0x94, 0xA3, 0xB8), null, new Point(cx + 12, ys[i]), r, r);
-                        dc.DrawLine(accPen, new Point(cx - 12, cy), new Point(cx + 12, ys[0]));
-                    }
-                    break;
-                }
-            case StageKind.Splitter:
-                {
-                    dc.DrawRoundedRectangle(symBg, symFrame, new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    dc.DrawLine(accPen, new Point(cx - 15, cy), new Point(cx - 2, cy));
-                    double[] ys = splitterType switch
-                    {
-                        SplitterType.Way3 => [cy - 9.5, cy, cy + 9.5],
-                        SplitterType.Way4 => [cy - 10.5, cy - 3.5, cy + 3.5, cy + 10.5],
-                        SplitterType.Way8 => [cy - 11.0, cy - 5.5, cy, cy + 5.5, cy + 11.0],
-                        _ => [cy - 8.5, cy + 8.5]
-                    };
-                    foreach (double y in ys)
-                        dc.DrawLine(accPen, new Point(cx - 2, cy), new Point(cx + 14, y));
-                    break;
-                }
-            case StageKind.Coupler:
-                {
-                    dc.DrawRoundedRectangle(symBg, symFrame, new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    dc.DrawLine(symStrong, new Point(cx - 15, cy - 5), new Point(cx + 15, cy - 5));
-                    dc.DrawLine(accPen, new Point(cx - 15, cy + 7), new Point(cx + 15, cy + 7));
-                    var diag = dark ? P(0x38, 0xBD, 0xF8, 1.4) : P(0x02, 0x84, 0xC7, 1.4);
-                    dc.DrawLine(diag, new Point(cx - 6, cy - 5), new Point(cx - 1, cy + 7));
-                    dc.DrawLine(diag, new Point(cx + 1, cy - 5), new Point(cx + 6, cy + 7));
-                    break;
-                }
-            case StageKind.Limiter:
-                {
-                    dc.DrawRoundedRectangle(dark ? B(0x2B, 0x16, 0x1A) : B(0xFE, 0xF2, 0xF2), P(0xDC, 0x26, 0x26, 1.8), new Rect(cx - 23, cy - 17, 46, 34), 5, 5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 15, cy + 8), false, false);
-                        ctx.PolyLineTo([new Point(cx - 6, cy + 8), new Point(cx + 6, cy - 8), new Point(cx + 15, cy - 8)], true, false);
-                    }
-                    geo.Freeze();
-                    dc.DrawGeometry(null, dark ? P(0xF8, 0x71, 0x71, 2.0) : P(0xDC, 0x26, 0x26, 2.0), geo);
-                    break;
-                }
-            case StageKind.Cable:
-                {
-                    dc.DrawRoundedRectangle(dark ? B(0x1C, 0x24, 0x33) : B(0xF1, 0xF5, 0xF9), symFrame, new Rect(cx - 23, cy - 8, 46, 16), 8, 8);
-                    dc.DrawLine(symStrong, new Point(cx - 23, cy), new Point(cx + 23, cy));
-                    break;
-                }
+            Brush loBr = dark ? B(0xC4, 0x8B, 0xFF) : B(0x8B, 0x3F, 0xD8);
+            Pen loPen = dark ? P(0xC4, 0x8B, 0xFF, 1.6) : P(0x8B, 0x3F, 0xD8, 1.6);
+            DrawArrow(dc, new Point(cx, cy + 44.0), new Point(cx, cy + 21.0), loPen);
+            DrawCentered(dc, $"LO {loLabel}", cx, cy + 56.0, 10.0, loBr, dpi, YaHeiBold, maxWidth: 142);
+        }
+        else if (kind == StageKind.SwitchFilterBank && !string.IsNullOrEmpty(sfbLabel))
+        {
+            bool allOff = sfbBranches <= 0 || sfbActive < 0;
+            Brush lblBr = allOff
+                ? (dark ? B(0xFF, 0x6E, 0x64) : B(0xD6, 0x33, 0x2A))
+                : (dark ? B(0x3C, 0xDC, 0xC6) : B(0x00, 0x86, 0x7B));
+            DrawCentered(dc, sfbLabel, cx, cy + 31.0, 10.0, lblBr, dpi, YaHeiBold, maxWidth: 142);
         }
     }
 }

@@ -244,6 +244,10 @@ public static partial class Loc
         Register("StgEd.Att.Vva", "压控衰减 VVA", "Voltage (VVA)");
         Register("StgEd.Att.Fixed", "固定衰减", "Fixed");
         Register("StgEd.Att.Step", "微调步进 (dB)", "Step Size (dB)");
+        Register("StgEd.Att.VvaCurve", "压控特性曲线 (V → dB)", "VVA Control Curve (V → dB)");
+        Register("StgEd.Att.VvaLinear", "线性 dB/V", "Linear");
+        Register("StgEd.Att.VvaCtrlV", "控制电压 Vctrl (V)", "Control Voltage Vctrl (V)");
+        Register("StgEd.Att.VvaPointsHdr", "采样点 (电压 V, 衰减 dB)", "Points (Voltage V, Atten dB)");
         Register("StgEd.Sfb.Title", "开关滤波组通道", "Switched Filter Bank Channels");
         Register("StgEd.Sfb.P4", "4段 2-18G", "4-Band 2–18G");
         Register("StgEd.Sfb.P4Tip", "套用 2-4 / 4-8 / 8-12 / 12-18 GHz 四通道预设", "Apply 2–4 / 4–8 / 8–12 / 12–18 GHz 4-band preset");

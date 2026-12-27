@@ -31,7 +31,7 @@ public static partial class Loc
         Register("Plots.Evm.PnLowLbl", "相噪下限 (kHz)", "PN Low (kHz)");
         Register("Plots.Evm.EqCheck", "数字均衡器补偿带内纹波 (EQ)", "Digital Equalizer (EQ) Ripple Comp.");
         Register("Plots.Evm.BlockerCheck", "计入当前阻塞干扰压敏恶化", "Include Blocker Desense");
-        Register("Plots.Evm.BreakdownTitle", "当前点误差来源分解", "Error Source Breakdown");
+        Register("Plots.Evm.BreakdownTitle", "当前点误差分解（EVM / 功率占比）", "Error Breakdown (EVM / Power %)");
         Register("Plots.Evm.SubBathtub", "浴盆曲线", "Bathtub");
         Register("Plots.Evm.SubStage", "逐级恶化", "By Stage");
         Register("Plots.Evm.SubBreakdown", "误差分解", "Breakdown");

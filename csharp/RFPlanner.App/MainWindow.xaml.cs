@@ -83,6 +83,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            CancelStartupUpdateCheck();
             _app.StateChanged -= RefreshShellAndActiveView;
             _app.ShellMetaChanged -= RefreshShellMetaOnly;
             RfChartCanvas.GlobalToastRequested -= ShowStatusMessage;
@@ -586,13 +587,16 @@ public partial class MainWindow : Window
         return true;
     }
 
+    private bool _skipCloseDirtyPromptOnce;
+
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
-        if (!ConfirmDiscardChanges())
+        if (!_skipCloseDirtyPromptOnce && !ConfirmDiscardChanges())
         {
             e.Cancel = true;
             return;
         }
+        _skipCloseDirtyPromptOnce = false;
         var prefs = _app.Preferences;
         _app.CapturePreferencesTo(prefs);
         prefs.WindowMaximized = WindowState == WindowState.Maximized;
@@ -805,17 +809,23 @@ public partial class MainWindow : Window
                 await Task.Run(() => WordReportExporter.ExportProposalDocx(
                     outPath, projSnap, eval, s2pSnap, mcSnap, pnSnap,
                     briefPng, detailedPng, customPng, spurMaxOrderOverride: spurOrd, precomputedMc: reusableMc));
-                _app.StatusMessage = Loc.Format("Status.ExportWordOk", Path.GetFileName(outPath));
-                _app.NotifyShellMeta();
+                if (IsLoaded)
+                {
+                    _app.StatusMessage = Loc.Format("Status.ExportWordOk", Path.GetFileName(outPath));
+                    _app.NotifyShellMeta();
+                }
             }
             catch (Exception ex)
             {
-                _app.StatusMessage = Loc.Format("Status.ExportWordFail", ex.Message);
-                _app.NotifyShellMeta();
+                if (IsLoaded)
+                {
+                    _app.StatusMessage = Loc.Format("Status.ExportWordFail", ex.Message);
+                    _app.NotifyShellMeta();
+                }
             }
             finally
             {
-                TopExportBtn.IsEnabled = true;
+                if (IsLoaded) TopExportBtn.IsEnabled = true;
             }
         }
     }
@@ -872,17 +882,23 @@ public partial class MainWindow : Window
                 await Task.Run(() => ReportExporter.ExportReviewReportHtml(
                     outPath, projSnap, eval, s2pSnap, mcSnap, pnSnap,
                     spurMaxOrderOverride: spurOrd, precomputedMc: reusableMc));
-                _app.StatusMessage = Loc.Format("Status.ExportHtmlOk", Path.GetFileName(outPath));
-                _app.NotifyShellMeta();
+                if (IsLoaded)
+                {
+                    _app.StatusMessage = Loc.Format("Status.ExportHtmlOk", Path.GetFileName(outPath));
+                    _app.NotifyShellMeta();
+                }
             }
             catch (Exception ex)
             {
-                _app.StatusMessage = Loc.Format("Status.ExportHtmlFail", ex.Message);
-                _app.NotifyShellMeta();
+                if (IsLoaded)
+                {
+                    _app.StatusMessage = Loc.Format("Status.ExportHtmlFail", ex.Message);
+                    _app.NotifyShellMeta();
+                }
             }
             finally
             {
-                TopExportBtn.IsEnabled = true;
+                if (IsLoaded) TopExportBtn.IsEnabled = true;
             }
         }
     }

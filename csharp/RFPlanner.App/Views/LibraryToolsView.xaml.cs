@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using RFPlanner.App.Controls;
 using RFPlanner.App.Helpers;
@@ -34,6 +35,7 @@ public partial class LibraryToolsView : UserControl
 
     private readonly AppController _app;
     private bool _ready;
+    private readonly DispatcherTimer _searchDebounceTimer;
 
     // Query filter state (SQLite-backed)
     private readonly LibraryQuery _query = new();
@@ -137,7 +139,14 @@ public partial class LibraryToolsView : UserControl
     public LibraryToolsView(AppController app, bool initialRefresh = true)
     {
         _app = app;
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            if (_ready) ApplyQueryAndRefresh();
+        };
         InitializeComponent();
+        Unloaded += (_, _) => _searchDebounceTimer.Stop();
         InitLibraryTable();
         InitKindFilterCheckboxes();
         SizeChanged += (_, _) => UpdateResponsiveLayout();
@@ -791,6 +800,13 @@ public partial class LibraryToolsView : UserControl
     {
         UpdateSearchPlaceholder();
         if (_suppressSearchEvent) return;
+        if (IsLoaded && LibSearchBox.IsKeyboardFocused)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+            return;
+        }
+        _searchDebounceTimer.Stop();
         ApplyQueryAndRefresh();
     }
 

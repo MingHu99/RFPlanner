@@ -24,6 +24,7 @@ public sealed partial class RfChartCanvas
     private StreamGeometry? _constOkGeom;
     private StreamGeometry? _constErrGeom;
     private StreamGeometry? _constIdealGeom;
+    private int _constClippedCount;
 
     public void SetConstellationChart(string title, ConstellationResult data, bool showIdealMarkers = true, bool useDbUnit = false)
     {
@@ -68,6 +69,7 @@ public sealed partial class RfChartCanvas
         double cx = sqRect.Left + half;
         double cy = sqRect.Top + half;
 
+        double cellPx = (data.SymbolStep / ext) * half;
         double dotR = data.Order switch
         {
             <= 4 => 2.55,
@@ -77,8 +79,9 @@ public sealed partial class RfChartCanvas
             <= 1024 => 1.25,
             _ => 1.05
         };
-        // Scale dot slightly down on compact canvases so clouds stay legible
-        if (sqRect.Width < 260.0) dotR = Math.Max(dotR * (sqRect.Width / 260.0), 0.9);
+        // A-P2-03: Scale dot radius proportionally to symbol spacing so 1024/4096-QAM symbols never merge into solid blocks
+        if (sqRect.Width < 260.0) dotR = Math.Max(dotR * (sqRect.Width / 260.0), 0.75);
+        if (data.Order >= 1024) dotR = Math.Clamp(Math.Min(dotR, cellPx * 0.28), 0.65, 1.25);
         bool useCircles = data.Order <= 256;
 
         static void AddDot(StreamGeometryContext ctx, double px, double py, double r, bool circle)
@@ -98,8 +101,9 @@ public sealed partial class RfChartCanvas
             }
         }
 
-        var okGeom = new StreamGeometry();
-        var errGeom = new StreamGeometry();
+        var okGeom = new StreamGeometry { FillRule = FillRule.Nonzero };
+        var errGeom = new StreamGeometry { FillRule = FillRule.Nonzero };
+        int clippedCount = 0;
         using (var okCtx = okGeom.Open())
         using (var errCtx = errGeom.Open())
         {
@@ -109,7 +113,7 @@ public sealed partial class RfChartCanvas
             {
                 var p = samples[i];
                 if (!double.IsFinite(p.RxI) || !double.IsFinite(p.RxQ)) continue;
-                if (Math.Abs(p.RxI) > clipLim || Math.Abs(p.RxQ) > clipLim) continue;
+                if (Math.Abs(p.RxI) > clipLim || Math.Abs(p.RxQ) > clipLim) { clippedCount++; continue; }
                 double px = cx + (p.RxI / ext) * half;
                 double py = cy - (p.RxQ / ext) * half;
                 AddDot(p.SymbolError ? errCtx : okCtx, px, py, dotR, useCircles);
@@ -126,8 +130,8 @@ public sealed partial class RfChartCanvas
                 <= 16 => 4.0,
                 <= 64 => 3.1,
                 <= 256 => 2.1,
-                <= 1024 => 1.4,
-                _ => 1.0
+                <= 1024 => Math.Min(1.4, Math.Max(cellPx * 0.24, 0.75)),
+                _ => Math.Min(1.0, Math.Max(cellPx * 0.22, 0.55))
             };
             idealGeom = new StreamGeometry();
             using (var ctx = idealGeom.Open())
@@ -155,6 +159,7 @@ public sealed partial class RfChartCanvas
         _constOkGeom = okGeom;
         _constErrGeom = errGeom;
         _constIdealGeom = idealGeom;
+        _constClippedCount = clippedCount;
     }
 
     private void RenderConstellationChart(DrawingContext dc, double w, double h)
@@ -316,12 +321,17 @@ public sealed partial class RfChartCanvas
         var qLbl = MakeText("Q", 10.5, InkMutedBrush, bold: true);
         dc.DrawText(qLbl, new Point(cx + 5.0, sqRect.Top + 3.0));
 
-        // 5. Compact bottom engineering HUD (no verbose prose)
+        // 5. Compact bottom engineering HUD (A-P2-02 clipped count + A-P2-05 sample count clarity)
         string evmTxt = _constellationUseDbUnit
             ? $"{data.AnalyticalEvmDb:F2} dB ({data.AnalyticalEvmPct:F2}%)"
             : $"{data.AnalyticalEvmPct:F2}% ({data.AnalyticalEvmDb:F1} dB)";
-        string serTxt = EvmEngine.FormatSerDisplay(data, includeCount: false);
-        string hudText = $"{data.OrderLabel}  ·  EVM {evmTxt}  ·  MER {data.MerDb:F1} dB  ·  {serTxt}  ·  {data.DominantDistortionLabel}";
+        string serTxt = data.ErrorCount == 0
+            ? $"{EvmEngine.FormatSerDisplay(data, includeCount: false)} [0/{data.Samples.Count}]"
+            : EvmEngine.FormatSerDisplay(data, includeCount: true);
+        string clipNote = _constClippedCount > 0
+            ? Pick($"  ·  ⚠ {_constClippedCount}/{data.Samples.Count} 点超视野", $"  ·  ⚠ {_constClippedCount}/{data.Samples.Count} clipped")
+            : "";
+        string hudText = $"{data.OrderLabel}  ·  EVM {evmTxt}  ·  MER {data.MerDb:F1} dB  ·  {serTxt}  ·  {data.DominantDistortionLabel}{clipNote}";
         var hudFt = MakeText(hudText, 10.5, InkMutedBrush);
         hudFt.MaxTextWidth = Math.Max(w - 24.0, 100.0);
         hudFt.MaxLineCount = 1;
@@ -343,15 +353,16 @@ public sealed partial class RfChartCanvas
                 var (sI, sQ) = data.IdealSymbols[symIdx];
                 var anchor = IqToPt(sI, sQ);
 
-                // Highlight hovered ideal symbol cell
+                // Highlight hovered ideal symbol cell (scale hover ring cleanly to symbol spacing on high-order QAM)
+                double cellPx = (data.SymbolStep / ext) * half;
                 if (data.Order <= 256)
                 {
-                    double cellPx = (data.SymbolStep / ext) * half;
                     var cellRect = new Rect(anchor.X - cellPx * 0.5, anchor.Y - cellPx * 0.5, cellPx, cellPx);
                     cellRect.Intersect(sqRect);
                     dc.DrawRectangle(HoverTintBrush, GetPen(rxCol, 1.0, dashKind: 3), cellRect);
                 }
-                dc.DrawEllipse(null, GetPen(idealCol, 1.8), anchor, 5.5, 5.5);
+                double hoverRingR = data.Order >= 1024 ? Math.Clamp(cellPx * 0.65, 2.2, 4.0) : 5.5;
+                dc.DrawEllipse(null, GetPen(idealCol, data.Order >= 1024 ? 1.3 : 1.8), anchor, hoverRingR, hoverRingR);
 
                 int perSym = data.Samples.Count / Math.Max(data.Order, 1);
                 int start = symIdx * perSym;

@@ -16,6 +16,8 @@ public sealed class StageResult
     public SwitchType EffectiveSwitchType { get; init; }
     public AttenuatorType EffectiveAttenuatorType { get; init; }
     public double AttenStepDb { get; init; } = 1.0;
+    public double? VvaControlVoltageV { get; init; }
+    public bool VvaOutOfCurveRange { get; init; }
     public int ActiveSfbChannelIndex { get; init; } = -1;
     public string? ActiveSfbChannelName { get; init; }
     public string? ActiveSfbChannelRange { get; init; }
@@ -70,6 +72,7 @@ public sealed class PinSweepPoint
 public sealed class AgcSweepPoint
 {
     public double AttenuationDb { get; init; }
+    public double? ControlVoltageV { get; init; }
     public double TotalGainDb { get; init; }
     public double TotalNfDb { get; init; }
     public double? TotalIip3Dbm { get; init; }
@@ -83,7 +86,10 @@ public sealed class AgcSweepPoint
 public sealed class FreqSweepPoint
 {
     public int ArchitectureWarningCount { get; init; }
+    public bool IsFeasible { get; init; } = true;
     public double FreqMhz { get; init; }
+    public double? ActualFreqMhz { get; init; }
+    public string? InfeasibleReason { get; init; }
     public double TotalGainDb { get; init; }
     public double TotalNfDb { get; init; }
     public double? TotalIip3Dbm { get; init; }

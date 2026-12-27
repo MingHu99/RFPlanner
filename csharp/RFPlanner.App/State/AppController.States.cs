@@ -295,6 +295,17 @@ public sealed partial class AppController
         return McResult;
     }
 
+    private static bool McConfigMatches(MonteCarloConfig a, MonteCarloConfig b) =>
+        a.Iterations == b.Iterations
+        && a.Distribution == b.Distribution
+        && a.Seed == b.Seed
+        && a.TargetMinGainDb == b.TargetMinGainDb
+        && a.TargetMaxNfDb == b.TargetMaxNfDb
+        && a.TargetMinIip3Dbm == b.TargetMinIip3Dbm
+        && a.TargetMinOip3Dbm == b.TargetMinOip3Dbm
+        && a.TargetMinPoutDbm == b.TargetMinPoutDbm
+        && a.TargetMinOp1dbDbm == b.TargetMinOp1dbDbm;
+
     public async Task RunMonteCarloAsync()
     {
         if (IsMonteCarloRunning) return;
@@ -309,18 +320,28 @@ public sealed partial class AppController
         try
         {
             var res = await Task.Run(() => MonteCarloEngine.Run(snapProj, snapCfg, snapS2p));
-            if (ProjectRev != snapPRev || S2pRev != snapSRev)
+            IsMonteCarloRunning = false;
+            if (ProjectRev != snapPRev || S2pRev != snapSRev || !McConfigMatches(snapCfg, McConfig))
             {
                 McDirty = true;
+                SetStatus(AppLanguage.Pick("仿真期间链路或蒙特卡洛参数已变更，结果已标记为过期，请重新运行。",
+                    "Link or Monte Carlo settings changed during the run; results marked stale. Please re-run."), StatusSeverity.Warning);
+                Notify();
                 return;
             }
             McResult = res;
             McDirty = false;
-            StatusMessage = Loc.Format("Ctrl.McComplete",
+            SetStatus(Loc.Format("Ctrl.McComplete",
                 McResult.Iterations,
                 McResult.ElapsedMs.ToString("F1", CultureInfo.InvariantCulture),
-                McResult.YieldPct.ToString("F1", CultureInfo.InvariantCulture));
+                McResult.YieldPct.ToString("F1", CultureInfo.InvariantCulture)), StatusSeverity.Success);
             Notify();
+        }
+        catch (Exception ex)
+        {
+            IsMonteCarloRunning = false;
+            SetStatus(AppLanguage.Pick($"蒙特卡洛仿真失败：{ex.Message}", $"Monte Carlo simulation failed: {ex.Message}"), StatusSeverity.Error);
+            NotifyShellMeta();
         }
         finally
         {

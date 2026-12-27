@@ -493,7 +493,15 @@ public sealed partial class AppController
         var s = Project.Stages[idx];
         if (!s.IsTunableAttenuator()) return;
 
-        double clampedAtten = Math.Clamp(Math.Round(Math.Abs(attenDb) * 100.0) / 100.0, 0.0, 120.0);
+        double rawAtten = Math.Clamp(Math.Abs(attenDb), 0.0, 120.0);
+        // B-P1-05: Quantize DSA attenuation strictly to legal hardware step multiples when applying from AGC/UI
+        if (s.EffectiveAttenuatorType() == AttenuatorType.Dsa)
+        {
+            double dsaStep = s.EffectiveAttenStepDb();
+            if (double.IsFinite(dsaStep) && dsaStep >= 0.05)
+                rawAtten = Math.Round(rawAtten / dsaStep) * dsaStep;
+        }
+        double clampedAtten = Math.Clamp(Math.Round(rawAtten * 10000.0) / 10000.0, 0.0, 120.0);
         double targetGain = -clampedAtten;
 
         var ev = GetCachedEval();

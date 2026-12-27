@@ -673,7 +673,12 @@ public sealed partial class RfChartCanvas
         double fHi = Math.Max(_whatIf.ScanStopMhz, fLo + 1.0);
         double fSpan = fHi - fLo;
         double yMin = Math.Min(-120.0, Math.Max(Math.Floor((_whatIf.ThresholdDbc - 10.0) / 20.0) * 20.0, -160.0));
-        double yMax = 8.0;
+        // B-P1-13: Expand What-If Y-axis ceiling dynamically when strong LO leakage exceeds +8 dBc
+        double maxAchDbc = 0.0;
+        foreach (var b in _whatIf.Bins)
+            if (b.IsAchievable && b.InBandSpurCount > 0 && double.IsFinite(b.WorstSpurDbc) && b.WorstSpurDbc > maxAchDbc)
+                maxAchDbc = b.WorstSpurDbc;
+        double yMax = maxAchDbc > 4.0 ? Math.Ceiling((maxAchDbc + 6.0) / 10.0) * 10.0 : 8.0;
 
         double MapX(double freqMhz) => padL + plotW * Math.Clamp((freqMhz - fLo) / fSpan, 0.0, 1.0);
         double MapY(double dbc) => padT + plotH * (1.0 - Math.Clamp((dbc - yMin) / (yMax - yMin), 0.0, 1.0));
@@ -709,9 +714,10 @@ public sealed partial class RfChartCanvas
         if (showComp)
             dc.DrawText(compFt, new Point(compX, 8));
 
-        // Y-axis ticks (dBc relative to 0 dBc Main Signal; expands cleanly for deep thresholds down to -160 dBc)
+        // Y-axis ticks (dBc relative to 0 dBc Main Signal; expands cleanly for deep thresholds down to -160 dBc and strong >0 dBc LO leakage)
         Color zeroAccent = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
-        for (double val = yMin; val <= 0.01; val += 20.0)
+        double yTickStep = (yMax - yMin) > 160.0 ? 40.0 : 20.0;
+        for (double val = yMin; val <= yMax + 0.01; val += yTickStep)
         {
             double y = MapY(val);
             bool isZero = Math.Abs(val) < 0.01;
@@ -877,6 +883,15 @@ public sealed partial class RfChartCanvas
                 lines.Add((Pick($"所需本振 LO: {FormatReadoutFreq(bin.RequiredLoMhz!.Value)}", $"Required LO: {FormatReadoutFreq(bin.RequiredLoMhz!.Value)}"), zeroAccent));
                 if (bin.InBandSpurCount == 0)
                     lines.Add((Pick("带内无检出杂散 ✓（全洁净窗）", "No in-band spurs ✓ (Spur-Free Window)"), ThemeSeriesColor(Color.FromRgb(0x05, 0x96, 0x69))));
+                else if (bin.HasBinEnvelopeSpur)
+                {
+                    lines.Add((Pick($"扫描区间最差杂散: {bin.WorstSpurDbc:F1} dBc（{bin.WorstFormula} · 含区间内窄带杂散）", $"Bin Worst Spur: {bin.WorstSpurDbc:F1} dBc ({bin.WorstFormula} · intra-bin spur)"),
+                        ThemeSeriesColor(bin.IsSpurFree ? Color.FromRgb(0x05, 0x96, 0x69) : Color.FromRgb(0xDC, 0x26, 0x26))));
+                    string centerTxt = bin.CenterWorstSpurDbc.HasValue
+                        ? Pick($"中心频点精算: {bin.CenterWorstSpurDbc.Value:F1} dBc（共 {bin.CenterInBandSpurCount} 条）", $"Exact Center: {bin.CenterWorstSpurDbc.Value:F1} dBc ({bin.CenterInBandSpurCount} spurs)")
+                        : Pick("中心频点精算: 无检出杂散 ✓（点击将预览中心点）", "Exact Center: Clean ✓ (click previews center)");
+                    lines.Add((centerTxt, ThemeSeriesColor(bin.CenterIsSpurFree ? Color.FromRgb(0x05, 0x96, 0x69) : Color.FromRgb(0xD9, 0x77, 0x06))));
+                }
                 else
                     lines.Add((Pick($"最差带内杂散: {bin.WorstSpurDbc:F1} dBc（{bin.WorstFormula} · 共 {bin.InBandSpurCount} 条）", $"Worst In-Band Spur: {bin.WorstSpurDbc:F1} dBc ({bin.WorstFormula} · {bin.InBandSpurCount} total)"),
                         ThemeSeriesColor(bin.IsSpurFree ? Color.FromRgb(0x05, 0x96, 0x69) : Color.FromRgb(0xDC, 0x26, 0x26))));

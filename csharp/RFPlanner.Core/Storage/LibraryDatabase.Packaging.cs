@@ -284,6 +284,11 @@ public sealed partial class LibraryDatabase
                     if (!TryNormalizeManagedAssetRelPath(asset.RelativePath, out string origRel) || ResolveSafePath(origRel) == null)
                         throw new InvalidDataException(Pick($"器件包清单包含非法附件路径：{asset.RelativePath}", $"Package manifest contains invalid asset path: {asset.RelativePath}"));
 
+                    if (!asset.Kind.IsAllowedExtension(origRel))
+                        throw new InvalidDataException(Pick(
+                            $"器件包包含受安全策略禁止的附件类型：{Path.GetFileName(origRel)}（允许：{asset.Kind.AllowedExtensionsDisplay()}）",
+                            $"Package contains a disallowed asset file type: {Path.GetFileName(origRel)} (allowed: {asset.Kind.AllowedExtensionsDisplay()})"));
+
                     if (!zipAssetsByNorm.TryGetValue(origRel, out var zEntry))
                     {
                         // Drop dangling asset reference not actually present in archive

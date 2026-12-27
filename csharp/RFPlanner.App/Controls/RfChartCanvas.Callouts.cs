@@ -472,8 +472,8 @@ public sealed partial class RfChartCanvas
                 bool useRight = c.UseRightAxis && _frameHasRightDataBounds;
                 double yLo = useRight ? _frameDataYMinR : _frameDataYMin;
                 double yHi = useRight ? _frameDataYMaxR : _frameDataYMax;
-                double nx = (c.DataX - _frameDataXMin) / Math.Max(_frameDataXMax - _frameDataXMin, 1e-9);
-                double ny = 1.0 - (c.DataY - yLo) / Math.Max(yHi - yLo, 1e-9);
+                double nx = (c.DataX - _frameDataXMin) / Math.Max(_frameDataXMax - _frameDataXMin, 1e-18);
+                double ny = 1.0 - (c.DataY - yLo) / Math.Max(yHi - yLo, 1e-18);
                 if (nx < -0.04 || nx > 1.04 || ny < -0.04 || ny > 1.04)
                 {
                     if (!_forceLightExport) c.LastBubbleRect = Rect.Empty;

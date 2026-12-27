@@ -474,6 +474,43 @@
                                 <Button x:Name="Step20Btn" Content="2.0" Style="{StaticResource MiniPillButton}" Click="Step20_Click" />
                             </UniformGrid>
                         </DockPanel>
+                        <StackPanel x:Name="VvaCurvePanel" Visibility="Collapsed" Margin="0,8,0,0">
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{loc:Tr StgEd.Att.VvaCurve}" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <UniformGrid Columns="4">
+                                    <Button x:Name="VvaPresetPos5Btn" Content="0~5V" Style="{StaticResource MiniPillButton}" Click="VvaPresetPos5_Click" Margin="0,0,4,0" />
+                                    <Button x:Name="VvaPresetHmc346Btn" Content="0~-3V" Style="{StaticResource MiniPillButton}" Click="VvaPresetHmc346_Click" Margin="0,0,4,0" />
+                                    <Button x:Name="VvaPresetHmc712Btn" Content="0~-5V" Style="{StaticResource MiniPillButton}" Click="VvaPresetHmc712_Click" Margin="0,0,4,0" />
+                                    <Button x:Name="VvaPresetLinBtn" Content="{loc:Tr StgEd.Att.VvaLinear}" Style="{StaticResource MiniPillButton}" Click="VvaPresetLin_Click" />
+                                </UniformGrid>
+                            </DockPanel>
+                            <DockPanel Margin="0,0,0,6">
+                                <TextBlock Text="{loc:Tr StgEd.Att.VvaCtrlV}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBox x:Name="VvaCtrlVoltageBox" DockPanel.Dock="Left" Width="74" Text="1.5" TextAlignment="Center"
+                                         TextChanged="VvaCtrlVoltageBox_Changed" Typography.NumeralAlignment="Tabular" />
+                                <TextBlock x:Name="VvaRangeHintText" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                           VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="158" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="{loc:Tr StgEd.Att.VvaPointsHdr}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                    <TextBox x:Name="VvaPointsBox" Height="106" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                             FontFamily="Consolas" FontSize="11.5" Padding="6,4"
+                                             TextChanged="VvaPointsBox_Changed" />
+                                </StackPanel>
+                                <Border Grid.Column="2" Background="{DynamicResource SurfaceBaseBrush}" BorderBrush="{DynamicResource BorderSubtleBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="6,4" Margin="0,16,0,0">
+                                    <Canvas x:Name="VvaCurveCanvas" Height="96" ClipToBounds="True" SizeChanged="VvaCurveCanvas_SizeChanged" />
+                                </Border>
+                            </Grid>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

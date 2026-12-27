@@ -89,6 +89,7 @@ public partial class StageEditorDialog : Window
         {
             StageKind.SwitchFilterBank => 760.0,
             StageKind.Filter or StageKind.Mixer => 720.0,
+            StageKind.Attenuator when _attenuatorType == AttenuatorType.Vva => 720.0,
             _ => 630.0
         };
         Height = ComputeClampedInitialHeight(targetH, MinHeight, MaxHeight, SystemParameters.WorkArea.Height, out double effMinH);
@@ -293,6 +294,7 @@ public partial class StageEditorDialog : Window
                 _attenuatorType = src.EffectiveAttenuatorType();
                 _attenManuallyPicked = true;
                 AttenStepBox.Text = src.EffectiveAttenStepDb().ToString(CultureInfo.InvariantCulture);
+                LoadVvaCurveFromStage(src);
                 UpdateAttenuatorTypeButtons();
             }
             else if (_draftKind == StageKind.SwitchFilterBank)
@@ -408,6 +410,7 @@ public partial class StageEditorDialog : Window
         UpdateSwitchTypeButtons();
 
         AttenStepBox.Text = _stage.EffectiveAttenStepDb().ToString(CultureInfo.InvariantCulture);
+        LoadVvaCurveFromStage(_stage);
         UpdateAttenuatorTypeButtons();
 
         if (isSfb && _sfbDraft != null)
@@ -586,6 +589,8 @@ public partial class StageEditorDialog : Window
             NfBox.Text = FormatPassiveEffectiveNf(-signedG);
             if (_draftKind == StageKind.Filter)
                 RefreshFilterLiveSummary();
+            else if (_draftKind == StageKind.Attenuator && _attenuatorType == AttenuatorType.Vva)
+                SyncVvaControlVoltageFromGainBox();
         }
         RefreshValidationAndImpact();
     }

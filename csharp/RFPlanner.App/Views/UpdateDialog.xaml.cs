@@ -19,7 +19,9 @@ public partial class UpdateDialog : Window
     private AppUpdateInfo? _update;
     private CancellationTokenSource? _cts;
     private bool _isBusy;
+    private bool _isClosed;
 
+    public bool InstallingUpdateExitConfirmed { get; private set; }
     public event Action? PreferencesChanged;
     public event Action<string>? VersionSkipped;
 
@@ -35,7 +37,11 @@ public partial class UpdateDialog : Window
         MicaBackdropHelper.ApplyModernDialogChrome(this);
         AutoCheckBox.IsChecked = _app.Preferences.AutoCheckUpdates;
 
-        Closed += (_, _) => CancelActiveOp();
+        Closed += (_, _) =>
+        {
+            _isClosed = true;
+            CancelActiveOp();
+        };
         if (_update != null)
         {
             ApplyUpdateInfo(_update);
@@ -46,7 +52,15 @@ public partial class UpdateDialog : Window
             VersionMetaText.Text = Pick($"当前版本：v{_currentVersion}", $"Current version: v{_currentVersion}");
             ReleaseNotesBox.Text = Pick("正在从 GitHub 获取最新发布信息…", "Fetching latest release metadata from GitHub…");
             PrimaryActionBtn.IsEnabled = false;
-            Loaded += async (_, _) => await RunCheckAsync();
+            Loaded += async (_, _) =>
+            {
+                try { await RunCheckAsync(); }
+                catch (Exception ex)
+                {
+                    if (!_isClosed)
+                        ShowBanner(Pick($"检查更新异常：{ex.Message}", $"Update check error: {ex.Message}"), isError: true);
+                }
+            };
         }
     }
 
@@ -68,6 +82,7 @@ public partial class UpdateDialog : Window
         ReleaseNotesBox.Text = Pick("正在连接 GitHub Releases…", "Connecting to GitHub Releases…");
 
         var result = await AppUpdateService.CheckForUpdateAsync(_currentVersion, _cts.Token);
+        if (_isClosed) return;
         SetBusy(false, checking: false);
         if (!IsLoaded && !IsVisible) return;
 
@@ -147,26 +162,38 @@ public partial class UpdateDialog : Window
 
     private async void PrimaryAction_Click(object sender, RoutedEventArgs e)
     {
-        if (_isBusy)
+        try
         {
-            CancelActiveOp();
-            return;
-        }
+            if (_isBusy)
+            {
+                CancelActiveOp();
+                return;
+            }
 
-        if (_update == null || !_update.IsUpdateAvailable)
+            if (_update == null || !_update.IsUpdateAvailable)
+            {
+                await RunCheckAsync();
+                return;
+            }
+
+            var asset = SelectDownloadAsset(_update);
+            if (asset == null)
+            {
+                OpenUrlSafe(_update.HtmlUrl);
+                return;
+            }
+
+            await DownloadAndLaunchAsync(asset, _update.ChecksumsAsset);
+        }
+        catch (Exception ex)
         {
-            await RunCheckAsync();
-            return;
+            if (!_isClosed)
+            {
+                SetBusy(false, checking: false);
+                ShowBanner(Pick($"更新操作异常：{ex.Message}", $"Update error: {ex.Message}"), isError: true);
+                if (_update != null) ApplyPrimaryButtonLabel(_update);
+            }
         }
-
-        var asset = SelectDownloadAsset(_update);
-        if (asset == null)
-        {
-            OpenUrlSafe(_update.HtmlUrl);
-            return;
-        }
-
-        await DownloadAndLaunchAsync(asset, _update.ChecksumsAsset);
     }
 
     private async Task DownloadAndLaunchAsync(ReleaseAssetInfo asset, ReleaseAssetInfo? checksumsAsset)
@@ -185,6 +212,7 @@ public partial class UpdateDialog : Window
 
         var prog = new Progress<(long DownloadedBytes, long? TotalBytes)>(p =>
         {
+            if (_isClosed) return;
             double dlMb = p.DownloadedBytes / (1024.0 * 1024.0);
             if (p.TotalBytes is long tot && tot > 0)
             {
@@ -205,6 +233,7 @@ public partial class UpdateDialog : Window
 
         string updatesDir = WorkspacePaths.UpdatesDir();
         var res = await AppUpdateService.DownloadAndVerifyAsync(asset, checksumsAsset, updatesDir, prog, _cts.Token);
+        if (_isClosed) return;
         SetBusy(false, checking: false);
 
         if (!res.Success || string.IsNullOrEmpty(res.FilePath))
@@ -245,8 +274,8 @@ public partial class UpdateDialog : Window
             {
                 Process.Start(new ProcessStartInfo(res.FilePath) { UseShellExecute = true });
                 _app.SetStatus(Pick($"已启动新版本安装程序（{verifyNote}）", $"Launched updater ({verifyNote})"), StatusSeverity.Success);
+                InstallingUpdateExitConfirmed = true;
                 Close();
-                Application.Current?.Shutdown();
             }
             catch (Exception ex)
             {

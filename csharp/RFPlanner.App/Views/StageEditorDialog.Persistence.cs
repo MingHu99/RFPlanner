@@ -59,17 +59,35 @@ public partial class StageEditorDialog
         {
             if (_attenManuallyPicked || _attenuatorType != _stage.EffectiveAttenuatorType())
                 draft.AttenuatorType = _attenuatorType;
-            if (TryParse(AttenStepBox, out double stepDb))
+            if (draft.EffectiveAttenuatorType() == AttenuatorType.Dsa)
             {
-                double clamped = Math.Clamp(stepDb, 0.05, 20.0);
-                if (Math.Abs(clamped - draft.EffectiveAttenStepDb()) > 1e-6)
-                    draft.AttenStepDb = clamped;
+                draft.VvaCurve = null;
+                if (TryParse(AttenStepBox, out double stepDb))
+                {
+                    double clamped = Math.Clamp(stepDb, 0.05, 20.0);
+                    if (Math.Abs(clamped - draft.EffectiveAttenStepDb()) > 1e-6)
+                        draft.AttenStepDb = clamped;
+                }
+            }
+            else if (draft.EffectiveAttenuatorType() == AttenuatorType.Vva)
+            {
+                var curve = (_vvaCurveDraft ?? _stage.EffectiveVvaCurve()).Clone();
+                if (VvaCurveSpec.TryParsePointsText(VvaPointsBox.Text, out var parsedPts, out _, out _))
+                    curve.Points = parsedPts;
+                if (TryParse(VvaCtrlVoltageBox, out double cv))
+                    curve.ControlVoltageV = Math.Round(cv, 3);
+                draft.VvaCurve = curve;
+            }
+            else
+            {
+                draft.VvaCurve = null;
             }
         }
         else
         {
             draft.AttenuatorType = null;
             draft.AttenStepDb = 1.0;
+            draft.VvaCurve = null;
         }
 
         if (draft.Kind == StageKind.SwitchFilterBank)

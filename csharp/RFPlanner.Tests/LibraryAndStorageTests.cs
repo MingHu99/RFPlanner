@@ -241,15 +241,15 @@ internal static class LibraryAndStorageTests
             Assert(CascadeEngine.NormalizeDragReorderTarget(4, 5, true, 8) == 4);
             Assert(CascadeEngine.NormalizeDragReorderTarget(4, 3, true, 8) == 3);
 
-            // SVG export differentiates variable (diagonal arrow) vs fixed (no diagonal arrow) attenuator
+            // SVG export differentiates variable (tuning arrow) vs fixed (no tuning arrow) attenuator
             var p = Presets.BlankChain();
             p.Stages = new List<Stage> { dsa.Clone(), fix.Clone() };
             string svg = DiagramExporter.RenderDetailedDiagramSvg(p, CascadeEngine.EvaluateChain(p));
-            Assert(svg.Contains("stroke=\"#b45309\" stroke-width=\"1.4\""), "DSA should render diagonal tuning arrow");
+            Assert(svg.Contains("data-dsa-arrow=\"1\""), "DSA should render tuning arrow");
             var pFix = Presets.BlankChain();
             pFix.Stages = new List<Stage> { fix.Clone() };
             string svgFix = DiagramExporter.RenderDetailedDiagramSvg(pFix, CascadeEngine.EvaluateChain(pFix));
-            Assert(!svgFix.Contains("stroke=\"#b45309\" stroke-width=\"1.4\""), "Fixed attenuator should omit diagonal arrow");
+            Assert(!svgFix.Contains("data-dsa-arrow=\"1\""), "Fixed attenuator should omit tuning arrow");
         });
 
         RunTest("built_in_examples_have_complete_rf_conditions", () =>
@@ -371,7 +371,10 @@ internal static class LibraryAndStorageTests
                 Assert(pdfAsset.RelativePath.StartsWith("assets/datasheets/"), $"unexpected pdf rel path: {pdfAsset.RelativePath}");
                 Assert(db.ResolveSafePath("../outside.txt") == null, "Path traversal must be rejected");
 
-                // Benchmark multi-column indexed Excel query across 10,000 parts
+                // Warm up JIT & SQLite statement/page cache once before steady-state benchmark
+                _ = db.Query(new LibraryQuery { Vendor = "ADI", Kinds = new HashSet<StageKind> { StageKind.Amplifier }, Limit = 50 });
+
+                // Benchmark multi-column indexed query across 10,000 parts
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 var qRes = db.Query(new LibraryQuery
                 {

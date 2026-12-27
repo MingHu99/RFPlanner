@@ -29,7 +29,12 @@ public partial class PlotsView : UserControl
         _app = app;
         InitializeComponent();
         _freqDebounceTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        _freqDebounceTimer.Tick += (_, _) => { _freqDebounceTimer.Stop(); CommitFreqRangeRefresh(); };
+        _freqDebounceTimer.Tick += (_, _) =>
+        {
+            _freqDebounceTimer.Stop();
+            if (IsLoaded) CommitFreqRangeRefresh();
+        };
+        Unloaded += (_, _) => _freqDebounceTimer.Stop();
         CurveSelector.SelectionChanged += () => Refresh();
         _app.RegisterChartCalloutSync("plots", () => ChartCanvas.ExportPinnedCallouts("plots"), ChartCanvas.ImportPinnedCallouts);
         ChartCanvas.PinnedCalloutsChanged += _app.NotifyChartCalloutsMutated;

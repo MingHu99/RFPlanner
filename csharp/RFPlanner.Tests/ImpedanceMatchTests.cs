@@ -62,7 +62,9 @@ internal static class ImpedanceMatchTests
                 Assert(solutions.Count == 4 && solutions.Count(s => s.Response == MatchResponse.Mixed) == 2,
                     "All sign pairs, including mixed");
                 bool pi = topology == MatchTopology.Pi;
-                double rv = pi ? Math.Min(source.Real, load.Real) / 10 : Math.Max(source.Real, load.Real) * 10;
+                double rps = source.Real + source.Imaginary * source.Imaginary / source.Real;
+                double rpl = load.Real + load.Imaginary * load.Imaginary / load.Real;
+                double rv = pi ? Math.Max(rps, rpl) / 10 : Math.Min(source.Real, load.Real) * 10;
                 foreach (var s in solutions)
                 {
                     Verify(s);

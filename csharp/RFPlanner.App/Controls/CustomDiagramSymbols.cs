@@ -141,37 +141,37 @@ public static class CustomDiagramSymbols
         switch (sym)
         {
             case DiagramSymbolKind.Lna:
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Amplifier, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
+
             case DiagramSymbolKind.Pa:
             case DiagramSymbolKind.Vga:
                 {
                     bool isPa = sym == DiagramSymbolKind.Pa;
                     var fill = isPa ? B(0xFE, 0xF2, 0xF2) : B(0xEF, 0xF6, 0xFF);
-                    var pen = isPa ? P(0xDC, 0x26, 0x26, 1.9) : P(0x1D, 0x4E, 0xD8, 1.9);
+                    var pen = isPa ? P(0xDC, 0x26, 0x26, 2.0) : P(0x00, 0x6F, 0xE6, 2.0);
+                    var leadPen = P(0x24, 0x32, 0x42, 1.6);
+                    dc.DrawLine(leadPen, new Point(cx - 18, cy), new Point(cx - 13, cy));
+                    dc.DrawLine(leadPen, new Point(cx + 13, cy), new Point(cx + 18, cy));
                     var geo = new StreamGeometry();
                     using (var ctx = geo.Open())
                     {
-                        ctx.BeginFigure(new Point(cx - 17, cy - 14), true, true);
-                        ctx.LineTo(new Point(cx + 19, cy), true, false);
-                        ctx.LineTo(new Point(cx - 17, cy + 14), true, false);
+                        ctx.BeginFigure(new Point(cx - 13, cy - 11.5), true, true);
+                        ctx.LineTo(new Point(cx + 13, cy), true, false);
+                        ctx.LineTo(new Point(cx - 13, cy + 11.5), true, false);
                     }
                     geo.Freeze();
                     dc.DrawGeometry(fill, pen, geo);
                     if (isPa)
-                        DrawCenteredText(dc, "PA", cx - 5, cy, 8.2, B(0xDC, 0x26, 0x26), dpi, flipH);
+                        DrawCenteredText(dc, "PA", cx - 4.5, cy, 7.8, B(0xDC, 0x26, 0x26), dpi, flipH);
                     if (sym == DiagramSymbolKind.Vga)
-                        DrawSmallArrow(dc, new Point(cx - 12, cy + 13), new Point(cx + 12, cy - 13), P(0x02, 0x84, 0xC7, 1.5));
+                        DrawSmallArrow(dc, new Point(cx - 9, cy + 11), new Point(cx + 10, cy - 11), P(0x02, 0x84, 0xC7, 1.5));
                     break;
                 }
 
             case DiagramSymbolKind.Mixer:
-                {
-                    const double r = 14.5, d = 10.2;
-                    dc.DrawEllipse(B(0xF0, 0xF9, 0xFF), P(0x02, 0x84, 0xC7, 1.9), new Point(cx, cy), r, r);
-                    var xPen = P(0x02, 0x84, 0xC7, 1.7);
-                    dc.DrawLine(xPen, new Point(cx - d, cy - d), new Point(cx + d, cy + d));
-                    dc.DrawLine(xPen, new Point(cx - d, cy + d), new Point(cx + d, cy - d));
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Mixer, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Multiplier:
                 {
@@ -210,99 +210,34 @@ public static class CustomDiagramSymbols
             case DiagramSymbolKind.Lpf:
             case DiagramSymbolKind.Hpf:
                 {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x0F, 0x17, 0x2A, 1.7), new Rect(cx - 19, cy - 14, 38, 28), 4.5, 4.5);
-                    bool passTop = sym == DiagramSymbolKind.Hpf;
-                    bool passMid = sym == DiagramSymbolKind.Bpf;
-                    bool passBot = sym == DiagramSymbolKind.Lpf;
-                    void Wave(double wy, bool pass)
-                    {
-                        var pen = pass ? P(0x02, 0x84, 0xC7, 1.75) : P(0x94, 0xA3, 0xB8, 1.2);
-                        var geo = new StreamGeometry();
-                        using (var ctx = geo.Open())
-                        {
-                            ctx.BeginFigure(new Point(cx - 12, wy), false, false);
-                            ctx.QuadraticBezierTo(new Point(cx - 6, wy - 3.8), new Point(cx, wy), true, false);
-                            ctx.QuadraticBezierTo(new Point(cx + 6, wy + 3.8), new Point(cx + 12, wy), true, false);
-                        }
-                        geo.Freeze();
-                        dc.DrawGeometry(null, pen, geo);
-                        if (!pass)
-                            dc.DrawLine(P(0x64, 0x74, 0x8B, 1.3), new Point(cx - 3.6, wy + 2.6), new Point(cx + 3.6, wy - 2.6));
-                    }
-                    Wave(cy - 7, passTop);
-                    Wave(cy, passMid);
-                    Wave(cy + 7, passBot);
+                    var ft = sym == DiagramSymbolKind.Lpf ? FilterType.LowPass
+                        : sym == DiagramSymbolKind.Hpf ? FilterType.HighPass
+                        : FilterType.BandPass;
+                    RfSymbolIcon.DrawGlyph24(dc, StageKind.Filter, ft, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
                     break;
                 }
 
             case DiagramSymbolKind.SwitchFilterBank:
-                {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x0F, 0x17, 0x2A, 1.7), new Rect(cx - 20, cy - 14, 40, 28), 4.5, 4.5);
-                    var actPen = P(0x02, 0x84, 0xC7, 1.65);
-                    var dimPen = P(0x94, 0xA3, 0xB8, 1.1);
-                    dc.DrawEllipse(B(0x02, 0x84, 0xC7), null, new Point(cx - 14.5, cy), 2.0, 2.0);
-                    dc.DrawEllipse(B(0x02, 0x84, 0xC7), null, new Point(cx + 14.5, cy), 2.0, 2.0);
-                    double[] ys = [cy - 7.5, cy, cy + 7.5];
-                    for (int i = 0; i < 3; i++)
-                    {
-                        var p = i == 1 ? actPen : dimPen;
-                        dc.DrawLine(p, new Point(cx - 14.5, cy), new Point(cx - 7, ys[i]));
-                        dc.DrawLine(p, new Point(cx + 7, ys[i]), new Point(cx + 14.5, cy));
-                        dc.DrawRoundedRectangle(i == 1 ? B(0xE0, 0xF2, 0xFE) : B(0xFF, 0xFF, 0xFF), p, new Rect(cx - 7, ys[i] - 2.6, 14, 5.2), 1.4, 1.4);
-                    }
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.SwitchFilterBank, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Attenuator:
             case DiagramSymbolKind.Dsa:
-                {
-                    dc.DrawRoundedRectangle(B(0xFF, 0xFB, 0xEB), P(0xD9, 0x77, 0x06, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 13, cy), false, false);
-                        ctx.PolyLineTo([
-                            new Point(cx - 8, cy - 5.5), new Point(cx - 3, cy + 5.5),
-                            new Point(cx + 2, cy - 5.5), new Point(cx + 7, cy + 5.5), new Point(cx + 13, cy)
-                        ], true, false);
-                    }
-                    geo.Freeze();
-                    dc.DrawGeometry(null, P(0xB4, 0x53, 0x09, 1.65), geo);
-                    if (sym == DiagramSymbolKind.Dsa)
-                        DrawSmallArrow(dc, new Point(cx - 10, cy + 10.5), new Point(cx + 10, cy - 10.5), P(0xB4, 0x53, 0x09, 1.4));
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Attenuator, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36,
+                    sym == DiagramSymbolKind.Dsa ? AttenuatorType.Dsa : AttenuatorType.Fixed, darkMode);
+                break;
 
             case DiagramSymbolKind.Switch:
-                {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x33, 0x41, 0x55, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    dc.DrawEllipse(B(0x02, 0x84, 0xC7), null, new Point(cx - 10, cy), 2.4, 2.4);
-                    dc.DrawEllipse(B(0x02, 0x84, 0xC7), null, new Point(cx + 10, cy - 5.5), 2.4, 2.4);
-                    dc.DrawEllipse(B(0x94, 0xA3, 0xB8), null, new Point(cx + 10, cy + 5.5), 2.4, 2.4);
-                    dc.DrawLine(P(0x02, 0x84, 0xC7, 1.8), new Point(cx - 10, cy), new Point(cx + 10, cy - 5.5));
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Switch, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Splitter:
-                {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x33, 0x41, 0x55, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    var spPen = P(0x02, 0x84, 0xC7, 1.75);
-                    dc.DrawLine(spPen, new Point(cx - 13, cy), new Point(cx - 2, cy));
-                    dc.DrawLine(spPen, new Point(cx - 2, cy), new Point(cx + 12, cy - 7));
-                    dc.DrawLine(spPen, new Point(cx - 2, cy), new Point(cx + 12, cy + 7));
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Splitter, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Coupler:
-                {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x33, 0x41, 0x55, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    dc.DrawLine(P(0x0F, 0x17, 0x2A, 1.8), new Point(cx - 13, cy - 4.5), new Point(cx + 13, cy - 4.5));
-                    dc.DrawLine(P(0x02, 0x84, 0xC7, 1.65), new Point(cx - 13, cy + 5.5), new Point(cx + 13, cy + 5.5));
-                    var diag = P(0x02, 0x84, 0xC7, 1.3);
-                    dc.DrawLine(diag, new Point(cx - 5, cy - 4.5), new Point(cx - 1, cy + 5.5));
-                    dc.DrawLine(diag, new Point(cx + 1, cy - 4.5), new Point(cx + 5, cy + 5.5));
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Coupler, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Isolator:
                 {
@@ -342,26 +277,12 @@ public static class CustomDiagramSymbols
                 }
 
             case DiagramSymbolKind.Equalizer:
-                {
-                    dc.DrawRoundedRectangle(B(0xF8, 0xFA, 0xFC), P(0x33, 0x41, 0x55, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    dc.DrawLine(P(0x02, 0x84, 0xC7, 1.8), new Point(cx - 11, cy + 6), new Point(cx + 11, cy - 6));
-                    DrawCenteredText(dc, "EQ", cx + 5, cy + 6.5, 7.5, B(0x47, 0x55, 0x69), dpi, flipH);
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Equalizer, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.Limiter:
-                {
-                    dc.DrawRoundedRectangle(B(0xFE, 0xF2, 0xF2), P(0xDC, 0x26, 0x26, 1.7), new Rect(cx - 19, cy - 13, 38, 26), 4.5, 4.5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 12, cy + 6.5), false, false);
-                        ctx.PolyLineTo([new Point(cx - 5, cy + 6.5), new Point(cx + 5, cy - 6.5), new Point(cx + 12, cy - 6.5)], true, false);
-                    }
-                    geo.Freeze();
-                    dc.DrawGeometry(null, P(0xDC, 0x26, 0x26, 1.8), geo);
-                    break;
-                }
+                RfSymbolIcon.DrawGlyph24(dc, StageKind.Limiter, FilterType.BandPass, SplitterType.Way2, SwitchType.Spdt, 3, 0, cx - 18, cy - 18, 36, AttenuatorType.Dsa, darkMode);
+                break;
 
             case DiagramSymbolKind.PhaseShifter:
                 {

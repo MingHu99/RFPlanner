@@ -206,20 +206,12 @@ public static partial class CascadeEngine
         double iip2CoherentSqrtAcc = 0.0;
         double iip2NonCoherentAcc = 0.0;
         double invIp1dbAcc = 0.0;
+        double invIp1dbSqAcc = 0.0;
         double? minLimiterIp1dbDbm = null;
         int smoothOp1Count = 0;
         var compChain = enableCompression
             ? new List<(StageKind Kind, double GainDb, double? Op1Dbm)>(project.Stages.Count)
             : null;
-        int lastActiveStageIdx = -1;
-        for (int i = project.Stages.Count - 1; i >= 0; i--)
-        {
-            var st = project.Stages[i];
-            bool byp = activeState != null && activeState.StageBypassOverrides.TryGetValue(st.Id, out bool bypOv0)
-                ? bypOv0
-                : st.Bypassed;
-            if (!byp) { lastActiveStageIdx = i; break; }
-        }
 
         double currentFreqMhz = startFreqMhz;
         double currentPowerDbm = inputPinDbm;
@@ -554,7 +546,9 @@ public static partial class CascadeEngine
                 {
                     double op1dbLinRefMw = DbToLin(effOp1db.Value + 1.0);
                     double ip1dbMw = op1dbLinRefMw / Math.Max(gLin, 1e-300);
-                    invIp1dbAcc += prevGainLin / Math.Max(ip1dbMw, 1e-300);
+                    double ip1InvTerm = prevGainLin / Math.Max(ip1dbMw, 1e-300);
+                    invIp1dbAcc += ip1InvTerm;
+                    invIp1dbSqAcc += ip1InvTerm * ip1InvTerm;
                     smoothOp1Count++;
                 }
             }
@@ -601,7 +595,11 @@ public static partial class CascadeEngine
             };
             double? cumOip2Dbm = cumIip2Dbm.HasValue ? cumIip2Dbm.Value + cumGainDb : null;
 
-            double? smoothIp1dbDbm = invIp1dbAcc > 0.0 ? LinToDb(1.0 / invIp1dbAcc) : null;
+            // For smooth p=2 Rapp chains under compression propagation, 1/Pout^2 is strictly linear in 1/Pin^2,
+            // giving the exact closed-form cascade IP1dB = (sum (G_<i / IP1_i)^2)^(-1/2) at EVERY prefix stage.
+            double? smoothIp1dbDbm = enableCompression
+                ? (invIp1dbSqAcc > 0.0 ? LinToDb(1.0 / Math.Sqrt(invIp1dbSqAcc)) : null)
+                : (invIp1dbAcc > 0.0 ? LinToDb(1.0 / invIp1dbAcc) : null);
             double? cumIp1dbDbm = (smoothIp1dbDbm, minLimiterIp1dbDbm) switch
             {
                 (double s1, double l1) => Math.Min(s1, l1),
@@ -609,8 +607,7 @@ public static partial class CascadeEngine
                 (null, double l1) => l1,
                 _ => null
             };
-            if (compChain != null && cumIp1dbDbm.HasValue && i >= lastActiveStageIdx
-                && (smoothOp1Count >= 2 || (smoothOp1Count >= 1 && minLimiterIp1dbDbm.HasValue)))
+            if (compChain != null && cumIp1dbDbm.HasValue && smoothOp1Count >= 1 && minLimiterIp1dbDbm.HasValue)
             {
                 cumIp1dbDbm = SolveExactCascadeIp1dbDbm(compChain, cumGainDb, cumIp1dbDbm.Value, cfg.EnableLimiterClamping);
             }
@@ -683,6 +680,15 @@ public static partial class CascadeEngine
                 statusReason = statusReason == null ? architectureWarning : $"{architectureWarning} · {statusReason}";
             }
 
+            double? vvaCtrlV = null;
+            bool vvaOutOfRange = false;
+            if (!bypassed && stage.Kind == StageKind.Attenuator && stage.EffectiveAttenuatorType() == AttenuatorType.Vva)
+            {
+                var (solvedV, inRange) = stage.EffectiveVvaCurve().SolveVoltageWithRangeCheck(Math.Max(-effGainDb, 0.0));
+                vvaCtrlV = Math.Round(solvedV, 3);
+                vvaOutOfRange = !inRange;
+            }
+
             stageResults.Add(new StageResult
             {
                 Index = i + 1,
@@ -697,6 +703,8 @@ public static partial class CascadeEngine
                 EffectiveSwitchType = stage.EffectiveSwitchType(),
                 EffectiveAttenuatorType = stage.EffectiveAttenuatorType(),
                 AttenStepDb = stage.EffectiveAttenStepDb(),
+                VvaControlVoltageV = vvaCtrlV,
+                VvaOutOfCurveRange = vvaOutOfRange,
                 ActiveSfbChannelIndex = activeSfbIdx,
                 ActiveSfbChannelName = activeSfbName,
                 ActiveSfbChannelRange = activeSfbRange,

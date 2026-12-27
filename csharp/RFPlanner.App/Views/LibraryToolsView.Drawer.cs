@@ -410,6 +410,14 @@ public partial class LibraryToolsView
             ModernMessageDialog.Show(Window.GetWindow(this), Pick($"找不到归档文件：{asset.RelativePath}", $"Archived file not found: {asset.RelativePath}"), Pick("打开附件", "Open Attachment"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (!asset.Kind.IsAllowedExtension(fullPath))
+        {
+            ModernMessageDialog.Show(Window.GetWindow(this),
+                Pick($"出于安全原因，已阻止打开不支持的附件类型：{Path.GetFileName(fullPath)}",
+                     $"Blocked opening unsupported attachment type for safety: {Path.GetFileName(fullPath)}"),
+                Pick("打开附件", "Open Attachment"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         try
         {
             Process.Start(new ProcessStartInfo(fullPath) { UseShellExecute = true });

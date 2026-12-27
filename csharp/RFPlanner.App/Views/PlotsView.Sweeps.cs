@@ -24,7 +24,7 @@ public partial class PlotsView
     {
         var key = (_app.ProjectRev, _app.S2pRev, _app.PinSweepStartDbm, _app.PinSweepStopDbm);
         if (_pinSweepCache is { } c && c.Key == key) return c.Pts;
-        var pts = CascadeEngine.SweepInputPower(_app.Project, key.PinSweepStartDbm, key.PinSweepStopDbm, 41, _app.S2pMap);
+        var pts = CascadeEngine.SweepInputPower(_app.Project, key.PinSweepStartDbm, key.PinSweepStopDbm, 41, _app.S2pMap, includeExactIp1db: true);
         SweepComputeCount++;
         _pinSweepCache = (key, pts);
         return pts;
@@ -102,7 +102,7 @@ public partial class PlotsView
                         AdaptivePrecision = adaptive,
                         Values = pts.Select(p => (double?)RfUnits.FromDbm(p.PoutCompressedDbm, pu, z0)).ToList()
                     });
-                    if (cfg.TargetMinPoutDbm.HasValue)
+                    if (s.Direction == ChainDirection.Transmit && cfg.TargetMinPoutDbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, pu, z0);
                         refLines.Add(new ChartReferenceLine
@@ -159,7 +159,7 @@ public partial class PlotsView
                 case "im3_out":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = s.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -168,7 +168,10 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        NullTooltipText = s.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", _app.GetCachedEval().Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}），无法计算 IM3",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", _app.GetCachedEval().Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
                         Values = pts.Select(p => RfUnits.FromDbm(p.Im3OutDbm, opt.PowerUnit, z0)).ToList()
                     });
                     break;
@@ -224,17 +227,38 @@ public partial class PlotsView
     private void RenderFreqSweep(SystemConfig cfg, double z0, bool showVals, Color redSpec)
     {
         var opts = _app.FreqSweepCurveOptions;
+        var curEval = _app.GetCachedEval();
+        var curSum = curEval.Summary;
         var fPts = GetCachedFreqSweep();
-        var freqKeysWithData = new HashSet<string>(StringComparer.Ordinal) { "gain", "nf", "pout" };
-        if (fPts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) freqKeysWithData.Add("iip3");
-        if (fPts.Any(p => p.TotalOip3Dbm.HasValue && double.IsFinite(p.TotalOip3Dbm.Value))) freqKeysWithData.Add("oip3");
+        var feasiblePts = fPts.Where(p => p.IsFeasible).ToList();
+        int infeasibleCount = fPts.Count - feasiblePts.Count;
+
+        var freqKeysWithData = new HashSet<string>(StringComparer.Ordinal);
+        if (feasiblePts.Count > 0)
+        {
+            freqKeysWithData.Add("gain");
+            freqKeysWithData.Add("nf");
+            freqKeysWithData.Add("pout");
+        }
+        if (feasiblePts.Any(p => p.TotalIip3Dbm.HasValue && double.IsFinite(p.TotalIip3Dbm.Value))) freqKeysWithData.Add("iip3");
+        if (feasiblePts.Any(p => p.TotalOip3Dbm.HasValue && double.IsFinite(p.TotalOip3Dbm.Value))) freqKeysWithData.Add("oip3");
         var assign = PlotAxisResolver.AssignAxes(opts, freqKeysWithData);
         CurveSelector.Bind(opts, assign);
 
         double spanMhz = Math.Abs(_app.FreqSweepStopMhz - _app.FreqSweepStartMhz);
         string freqUnitLbl = _app.PlotsFreqUnit == FreqDisplayUnit.Ghz ? "GHz" : "MHz";
         var xLabels = fPts.Select(p => FormatSweepFreqNum(p.FreqMhz, _app.PlotsFreqUnit, spanMhz, fPts.Count)).ToList();
-        var xTipLabels = fPts.Select(p => FormatSweepFreq(p.FreqMhz, _app.PlotsFreqUnit, spanMhz, fPts.Count)).ToList();
+        var xTipLabels = fPts.Select(p =>
+        {
+            string baseLbl = FormatSweepFreq(p.FreqMhz, _app.PlotsFreqUnit, spanMhz, fPts.Count);
+            return p.IsFeasible ? baseLbl : $"{baseLbl} ({Pick("LO 不可实现", "LO infeasible")})";
+        }).ToList();
+
+        string missingOip3Tip = curSum.HasIncompleteOip3Data
+            ? Pick($"有源器件缺少 OIP3（{string.Join("、", curEval.Stages.Where(st => curSum.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                   $"Active stage(s) missing OIP3 ({string.Join(", ", curEval.Stages.Where(st => curSum.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+            : Pick("当前链路无非线性器件", "No nonlinear stages in chain");
+        string infeasibleTip = Pick("该频点当前混频架构 LO 不可实现", "Target frequency infeasible for mixer LO");
 
         var series = new List<ChartSeries>();
         var refLines = new List<ChartReferenceLine>();
@@ -259,7 +283,8 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        Values = fPts.Select(p => (double?)RfUnits.FromGainDb(p.TotalGainDb, opt.GainUnit)).ToList()
+                        NullTooltipText = infeasibleTip,
+                        Values = fPts.Select(p => p.IsFeasible ? (double?)RfUnits.FromGainDb(p.TotalGainDb, opt.GainUnit) : null).ToList()
                     });
                     if (cfg.TargetMinGainDb.HasValue)
                     {
@@ -286,9 +311,10 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        Values = fPts.Select(p => (double?)RfUnits.FromNfDb(p.TotalNfDb, opt.NfUnit)).ToList()
+                        NullTooltipText = infeasibleTip,
+                        Values = fPts.Select(p => p.IsFeasible ? (double?)RfUnits.FromNfDb(p.TotalNfDb, opt.NfUnit) : null).ToList()
                     });
-                    if (cfg.TargetMaxNfDb.HasValue)
+                    if (curSum.Direction == ChainDirection.Receive && cfg.TargetMaxNfDb.HasValue)
                     {
                         double tgt = RfUnits.FromNfDb(cfg.TargetMaxNfDb.Value, opt.NfUnit);
                         refLines.Add(new ChartReferenceLine
@@ -304,7 +330,7 @@ public partial class PlotsView
                 case "iip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = curSum.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -313,10 +339,10 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
-                        Values = fPts.Select(p => RfUnits.FromDbm(p.TotalIip3Dbm, opt.PowerUnit, z0)).ToList()
+                        NullTooltipText = infeasibleCount > 0 ? $"{infeasibleTip} / {missingOip3Tip}" : missingOip3Tip,
+                        Values = fPts.Select(p => p.IsFeasible ? RfUnits.FromDbm(p.TotalIip3Dbm, opt.PowerUnit, z0) : null).ToList()
                     });
-                    if (cfg.TargetMinIip3Dbm.HasValue)
+                    if (curSum.Direction == ChainDirection.Receive && cfg.TargetMinIip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinIip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -332,7 +358,7 @@ public partial class PlotsView
                 case "oip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = curSum.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -341,10 +367,10 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
-                        Values = fPts.Select(p => RfUnits.FromDbm(p.TotalOip3Dbm, opt.PowerUnit, z0)).ToList()
+                        NullTooltipText = infeasibleCount > 0 ? $"{infeasibleTip} / {missingOip3Tip}" : missingOip3Tip,
+                        Values = fPts.Select(p => p.IsFeasible ? RfUnits.FromDbm(p.TotalOip3Dbm, opt.PowerUnit, z0) : null).ToList()
                     });
-                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    if (curSum.Direction == ChainDirection.Transmit && cfg.TargetMinOip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -369,9 +395,10 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        Values = fPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
+                        NullTooltipText = infeasibleTip,
+                        Values = fPts.Select(p => p.IsFeasible ? (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0) : null).ToList()
                     });
-                    if (cfg.TargetMinPoutDbm.HasValue)
+                    if (curSum.Direction == ChainDirection.Transmit && cfg.TargetMinPoutDbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -390,13 +417,24 @@ public partial class PlotsView
             ChartCanvas.SetEmptyState(
                 Pick("未勾选显示曲线", "No Traces Selected"),
                 Pick("请在右侧曲线选择面板勾选需要绘制的曲线，或点击「重置」。", "Enable curves in the right selector panel or click Reset."));
+        else if (feasiblePts.Count == 0)
+            ChartCanvas.SetEmptyState(
+                Pick("当前扫频范围内无有效 LO 解", "No Feasible LO in Sweep Span"),
+                Pick("所有目标发射频点均超出当前上变频架构可实现范围，请调整扫频范围或混频边带模式。",
+                     "All swept TX output frequencies are infeasible for the configured upconverter mode; adjust sweep span or mixer sideband."));
         else
             ChartCanvas.SetLineChart(Pick("宽带频率扫描特性", "Wideband Frequency Sweep"), assign.LeftUnit, xLabels, series, refLines,
                 showPointValues: showVals, rightYUnit: assign.RightUnit,
                 xAxisTitle: Pick($"频率 ({freqUnitLbl})", $"Frequency ({freqUnitLbl})"), xTooltipLabels: xTipLabels);
-        double gMin = fPts.Min(p => p.TotalGainDb), gMax = fPts.Max(p => p.TotalGainDb);
-        double nfMax = fPts.Max(p => p.TotalNfDb), nfMin = fPts.Min(p => p.TotalNfDb);
-        var curEval = _app.GetCachedEval();
+
+        if (feasiblePts.Count == 0)
+        {
+            InsightText.Text = Pick($"⚠ 全部 {fPts.Count} 个扫频点均无法由当前上变频混频架构实现", $"⚠ All {fPts.Count} swept points are infeasible for the configured upconverter");
+            InsightBannerBorder.Visibility = Visibility.Visible;
+            return;
+        }
+        double gMin = feasiblePts.Min(p => p.TotalGainDb), gMax = feasiblePts.Max(p => p.TotalGainDb);
+        double nfMax = feasiblePts.Max(p => p.TotalNfDb), nfMin = feasiblePts.Min(p => p.TotalNfDb);
         int s2pCnt = 0, s2pNoiseCnt = 0;
         if (cfg.FollowS2pInCascade)
         {
@@ -416,9 +454,12 @@ public partial class PlotsView
                 ? Pick($" + {s2pCnt} 级实测 S2P ({s2pNoiseCnt} 级含噪声参数)", $" + {s2pCnt} Measured S2P ({s2pNoiseCnt} with noise)")
                 : Pick($" + {s2pCnt} 级实测 S2P", $" + {s2pCnt} Measured S2P"))
             : "";
+        string infeasNote = infeasibleCount > 0
+            ? Pick($"   |   ⚠ {infeasibleCount} 点 LO 不可实现已断线排除", $"   |   ⚠ {infeasibleCount} infeasible LO point(s) excluded")
+            : "";
         InsightText.Text = Pick(
-            $"带内增益 {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (波动 {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}",
-            $"In-band Gain {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (Ripple {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}");
+            $"带内增益 {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (波动 {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}{infeasNote}",
+            $"In-band Gain {gMin:+0.0;-0.0;0.0} ~ {gMax:+0.0;-0.0;0.0} dB (Ripple {gMax - gMin:F2} dB)   |   NF {nfMin:F2} ~ {nfMax:F2} dB{s2pNote}{infeasNote}");
         InsightBannerBorder.Visibility = Visibility.Visible;
     }
 
@@ -479,7 +520,9 @@ public partial class PlotsView
         CurveSelector.Bind(opts, assign);
 
         var xLabels = agcPts.Select(p => $"{p.AttenuationDb:0.#}").ToList();
-        var xTipLabels = agcPts.Select(p => Pick($"衰减 {p.AttenuationDb:0.#} dB", $"Atten {p.AttenuationDb:0.#} dB")).ToList();
+        var xTipLabels = agcPts.Select(p => p.ControlVoltageV.HasValue
+            ? Pick($"衰减 {p.AttenuationDb:0.##} dB (Vctrl {p.ControlVoltageV.Value:0.##} V)", $"Atten {p.AttenuationDb:0.##} dB (Vctrl {p.ControlVoltageV.Value:0.##} V)")
+            : Pick($"衰减 {p.AttenuationDb:0.#} dB", $"Atten {p.AttenuationDb:0.#} dB")).ToList();
         var series = new List<ChartSeries>();
         var refLines = new List<ChartReferenceLine>();
 
@@ -537,7 +580,7 @@ public partial class PlotsView
                 case "iip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = s.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -546,10 +589,13 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        NullTooltipText = s.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
                         Values = agcPts.Select(p => RfUnits.FromDbm(p.TotalIip3Dbm, opt.PowerUnit, z0)).ToList()
                     });
-                    if (cfg.TargetMinIip3Dbm.HasValue)
+                    if (s.Direction == ChainDirection.Receive && cfg.TargetMinIip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinIip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -565,7 +611,7 @@ public partial class PlotsView
                 case "oip3":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = s.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = unitLbl,
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -574,10 +620,13 @@ public partial class PlotsView
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
                         AdaptivePrecision = adaptive,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        NullTooltipText = s.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}）",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
                         Values = agcPts.Select(p => RfUnits.FromDbm(p.TotalOip3Dbm, opt.PowerUnit, z0)).ToList()
                     });
-                    if (cfg.TargetMinOip3Dbm.HasValue)
+                    if (s.Direction == ChainDirection.Transmit && cfg.TargetMinOip3Dbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinOip3Dbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -593,7 +642,7 @@ public partial class PlotsView
                 case "sfdr":
                     series.Add(new ChartSeries
                     {
-                        Name = opt.DisplayName,
+                        Name = s.HasIncompleteOip3Data ? $"{opt.DisplayName} ({Pick("缺参", "Inc.")})" : opt.DisplayName,
                         Unit = "dB",
                         Color = opt.Color,
                         LineStyle = opt.EffectiveLineStyle,
@@ -601,7 +650,10 @@ public partial class PlotsView
                         StrokeWidth = opt.StrokeWidth,
                         ShowValues = opt.ShowValues,
                         UseRightAxis = useRight,
-                        NullTooltipText = Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
+                        NullTooltipText = s.HasIncompleteOip3Data
+                            ? Pick($"有源器件缺少 OIP3（{string.Join("、", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))}），无法计算 SFDR",
+                                   $"Active stage(s) missing OIP3 ({string.Join(", ", eval.Stages.Where(st => s.MissingOip3StageIds.Contains(st.Id)).Select(st => $"S{st.Index}").Take(3))})")
+                            : Pick("当前链路无非线性器件", "No nonlinear stages in chain"),
                         Values = agcPts.Select(p => p.SfdrDb).ToList()
                     });
                     break;
@@ -620,7 +672,7 @@ public partial class PlotsView
                         AdaptivePrecision = adaptive,
                         Values = agcPts.Select(p => (double?)RfUnits.FromDbm(p.OutputPowerDbm, opt.PowerUnit, z0)).ToList()
                     });
-                    if (cfg.TargetMinPoutDbm.HasValue)
+                    if (s.Direction == ChainDirection.Transmit && cfg.TargetMinPoutDbm.HasValue)
                     {
                         double tgt = RfUnits.FromDbm(cfg.TargetMinPoutDbm.Value, opt.PowerUnit, z0);
                         refLines.Add(new ChartReferenceLine
@@ -639,12 +691,14 @@ public partial class PlotsView
         var pEnd = agcPts[^1];
         var anns = new List<ChartPointAnnotation>();
         AgcSweepPoint? recommended = null;
+        // B-P1-06: AGC recommendations honor ALL applicable project constraints (Gain, NF, IIP3/OIP3, Pout) before optimizing SFDR/OIP3
         if (s.Direction == ChainDirection.Transmit)
         {
-            bool hasTxTarget = cfg.TargetMinPoutDbm.HasValue || cfg.TargetMinOip3Dbm.HasValue;
+            bool hasTxTarget = cfg.TargetMinPoutDbm.HasValue || cfg.TargetMinOip3Dbm.HasValue || cfg.TargetMinGainDb.HasValue;
             var txCandidates = agcPts.Where(p =>
-                (!cfg.TargetMinPoutDbm.HasValue || p.OutputPowerDbm >= cfg.TargetMinPoutDbm.Value - 1e-6)
-                && (!cfg.TargetMinOip3Dbm.HasValue || (p.TotalOip3Dbm.HasValue && p.TotalOip3Dbm.Value >= cfg.TargetMinOip3Dbm.Value - 1e-6))).ToList();
+                (!cfg.TargetMinGainDb.HasValue || p.TotalGainDb >= cfg.TargetMinGainDb.Value - 1e-6)
+                && (!cfg.TargetMinPoutDbm.HasValue || p.OutputPowerDbm >= cfg.TargetMinPoutDbm.Value - 1e-6)
+                && (!cfg.TargetMinOip3Dbm.HasValue || (!s.HasIncompleteOip3Data && p.TotalOip3Dbm.HasValue && p.TotalOip3Dbm.Value >= cfg.TargetMinOip3Dbm.Value - 1e-6))).ToList();
             if (hasTxTarget)
             {
                 recommended = txCandidates
@@ -654,14 +708,15 @@ public partial class PlotsView
             }
             string pae0 = p0.PaePct.HasValue ? $" / PAE {p0.PaePct.Value:F1}%" : "";
             string paeEnd = pEnd.PaePct.HasValue ? $" / PAE {pEnd.PaePct.Value:F1}%" : "";
+            string recV = recommended?.ControlVoltageV.HasValue == true ? $" · Vctrl {recommended.ControlVoltageV.Value:0.##} V" : "";
             string txRecTxt = recommended != null
                 ? Pick(
-                    $"  |  达标档位 {txCandidates.Count}/{agcPts.Count} · 推荐 {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)",
-                    $"  |  Pass Steps {txCandidates.Count}/{agcPts.Count} · Best {recommended.AttenuationDb:0.##} dB (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)")
-                : (hasTxTarget ? Pick("  |  无档位同时满足 TX 功率/OIP3 门限", "  |  No step meets TX Pout/OIP3 targets") : "");
+                    $"  |  达标档位 {txCandidates.Count}/{agcPts.Count} · 推荐 {recommended.AttenuationDb:0.##} dB{recV} (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)",
+                    $"  |  Pass Steps {txCandidates.Count}/{agcPts.Count} · Best {recommended.AttenuationDb:0.##} dB{recV} (Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm)")
+                : (hasTxTarget ? Pick("  |  无档位同时满足全部 TX 规格门限", "  |  No step meets all TX spec targets") : "");
             InsightText.Text = Pick(
-                $"发射功控 S{agcIdx + 1}：0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}",
-                $"TX ALC S{agcIdx + 1}: 0 dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}");
+                $"发射功控 S{agcIdx + 1}：{p0.AttenuationDb:0.##} dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}",
+                $"TX ALC S{agcIdx + 1}: {p0.AttenuationDb:0.##} dB (Pout {p0.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(p0.TotalOip3Dbm, "dBm")}{pae0}) → {pEnd.AttenuationDb:0.##} dB (Pout {pEnd.OutputPowerDbm:+0.0;-0.0;0.0} dBm / OIP3 {OptUnit(pEnd.TotalOip3Dbm, "dBm")}{paeEnd}){txRecTxt}");
             if (recommended != null)
             {
                 int recIdx = agcPts.IndexOf(recommended);
@@ -678,8 +733,10 @@ public partial class PlotsView
                         XIndex = recIdx,
                         YValue = anchorVal,
                         UseRightAxis = assign.UseRightByKey.TryGetValue(anchorOpt.Key, out bool ur) && ur,
-                        Badge = Pick($"★ {recommended.AttenuationDb:0.##} dB", $"★ {recommended.AttenuationDb:0.##} dB"),
-                        TooltipDetail = Pick($"★ TX 推荐档位 {recommended.AttenuationDb:0.##} dB（{txCandidates.Count}/{agcPts.Count} 档达标 · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")}）", $"★ TX Best Step {recommended.AttenuationDb:0.##} dB ({txCandidates.Count}/{agcPts.Count} pass · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")})"),
+                        Badge = recommended.ControlVoltageV.HasValue
+                            ? $"★ {recommended.AttenuationDb:0.##} dB ({recommended.ControlVoltageV.Value:0.##}V)"
+                            : $"★ {recommended.AttenuationDb:0.##} dB",
+                        TooltipDetail = Pick($"★ TX 推荐 {recommended.AttenuationDb:0.##} dB{recV}（{txCandidates.Count}/{agcPts.Count} 档达标 · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")}）", $"★ TX Best {recommended.AttenuationDb:0.##} dB{recV} ({txCandidates.Count}/{agcPts.Count} pass · Pout {recommended.OutputPowerDbm:+0.0;-0.0;0.0} dBm · OIP3 {OptUnit(recommended.TotalOip3Dbm, "dBm")})"),
                         Color = Color.FromRgb(0x05, 0x96, 0x69),
                         ShadeColumn = true
                     });
@@ -688,13 +745,22 @@ public partial class PlotsView
         }
         else
         {
-            recommended = agcPts.Where(p => p.SfdrDb.HasValue).OrderByDescending(p => p.SfdrDb!.Value).FirstOrDefault();
-            string bestTxt = recommended != null
-                ? Pick($"  |  最佳 SFDR = {recommended.SfdrDb!.Value:F1} dB @ 衰减 {recommended.AttenuationDb:0.##} dB", $"  |  Best SFDR = {recommended.SfdrDb!.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB")
+            bool hasRxTarget = cfg.TargetMaxNfDb.HasValue || cfg.TargetMinGainDb.HasValue || cfg.TargetMinIip3Dbm.HasValue;
+            var rxCompliant = agcPts.Where(p =>
+                (!cfg.TargetMinGainDb.HasValue || p.TotalGainDb >= cfg.TargetMinGainDb.Value - 1e-6)
+                && (!cfg.TargetMaxNfDb.HasValue || p.TotalNfDb <= cfg.TargetMaxNfDb.Value + 1e-6)
+                && (!cfg.TargetMinIip3Dbm.HasValue || (!s.HasIncompleteOip3Data && p.TotalIip3Dbm.HasValue && p.TotalIip3Dbm.Value >= cfg.TargetMinIip3Dbm.Value - 1e-6))).ToList();
+            var pool = rxCompliant.Count > 0 ? rxCompliant : agcPts;
+            recommended = pool.Where(p => p.SfdrDb.HasValue).OrderByDescending(p => p.SfdrDb!.Value).FirstOrDefault() ?? rxCompliant.FirstOrDefault();
+            string recV = recommended?.ControlVoltageV.HasValue == true ? $" (Vctrl {recommended.ControlVoltageV.Value:0.##} V)" : "";
+            string bestTxt = recommended != null && recommended.SfdrDb.HasValue
+                ? (hasRxTarget && rxCompliant.Count == 0
+                    ? Pick($"  |  ⚠ 无完全达标档位 · 峰值 SFDR = {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB{recV}", $"  |  ⚠ No fully compliant point · Peak SFDR = {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB{recV}")
+                    : Pick($"  |  {(hasRxTarget ? $"合规({rxCompliant.Count}/{agcPts.Count}) " : "")}最佳 SFDR = {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB{recV}", $"  |  {(hasRxTarget ? $"Pass({rxCompliant.Count}/{agcPts.Count}) " : "")}Best SFDR = {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB{recV}"))
                 : "";
             InsightText.Text = Pick(
-                $"扫描对象 S{agcIdx + 1}：0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
-                $"Stage S{agcIdx + 1}: 0 dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
+                $"扫描对象 S{agcIdx + 1}：{p0.AttenuationDb:0.##} dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}",
+                $"Stage S{agcIdx + 1}: {p0.AttenuationDb:0.##} dB (NF {p0.TotalNfDb:F2} / IIP3 {OptUnit(p0.TotalIip3Dbm, "dBm")}) → {pEnd.AttenuationDb:0.##} dB (NF {pEnd.TotalNfDb:F2} / IIP3 {OptUnit(pEnd.TotalIip3Dbm, "dBm")}){bestTxt}");
             if (recommended != null && opts.Any(o => o.Key == "sfdr" && o.Enabled))
             {
                 int recIdx = agcPts.IndexOf(recommended);
@@ -705,8 +771,10 @@ public partial class PlotsView
                         XIndex = recIdx,
                         YValue = recommended.SfdrDb.Value,
                         UseRightAxis = assign.UseRightByKey.TryGetValue("sfdr", out bool ur) && ur,
-                        Badge = Pick($"★ {recommended.AttenuationDb:0.##} dB", $"★ {recommended.AttenuationDb:0.##} dB"),
-                        TooltipDetail = Pick($"★ 最佳 SFDR {recommended.SfdrDb.Value:F1} dB @ 衰减 {recommended.AttenuationDb:0.##} dB", $"★ Best SFDR {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB"),
+                        Badge = recommended.ControlVoltageV.HasValue
+                            ? $"★ {recommended.AttenuationDb:0.##} dB ({recommended.ControlVoltageV.Value:0.##}V)"
+                            : $"★ {recommended.AttenuationDb:0.##} dB",
+                        TooltipDetail = Pick($"★ 最佳 SFDR {recommended.SfdrDb.Value:F1} dB @ 衰减 {recommended.AttenuationDb:0.##} dB{recV}", $"★ Best SFDR {recommended.SfdrDb.Value:F1} dB @ {recommended.AttenuationDb:0.##} dB{recV}"),
                         Color = Color.FromRgb(0x05, 0x96, 0x69),
                         ShadeColumn = true
                     });

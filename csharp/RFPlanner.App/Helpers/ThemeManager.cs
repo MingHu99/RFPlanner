@@ -134,16 +134,22 @@ public static class ThemeManager
 
     private static void SaveTheme(AppThemeMode mode)
     {
+        string? tmp = null;
         try
         {
             string path = PrefsFilePath;
             string? dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string json = JsonSerializer.Serialize(new UiPrefs { Theme = mode == AppThemeMode.Dark ? "Dark" : "Light" });
-            string tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
+            tmp = path + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             File.WriteAllText(tmp, json);
             File.Move(tmp, path, overwrite: true);
+            tmp = null;
         }
         catch { }
+        finally
+        {
+            if (tmp != null) { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
     }
 }

@@ -11,11 +11,25 @@ public static partial class SParamEngine
     /// Exact Redheffer Star Product for 2-port S-matrix cascade (C-1).
     /// Avoids T-matrix 1/S21 division and catastrophic cancellation in deep stopbands (e.g., two 80 dB filters).
     /// </summary>
+    /// <summary>Unified reflection-to-VSWR conversion: exact (1+|Γ|)/(1-|Γ|) for |Γ| &lt; 1, +∞ for |Γ| ≥ 1.</summary>
+    public static double GammaToVswr(double gammaMag)
+    {
+        if (!double.IsFinite(gammaMag) || gammaMag < 0.0) return double.PositiveInfinity;
+        if (gammaMag >= 1.0 - 1e-9) return double.PositiveInfinity;
+        return (1.0 + gammaMag) / (1.0 - gammaMag);
+    }
+
     public static S2pPoint CascadeTwoS2p(S2pPoint a, S2pPoint b)
     {
-        Complex denom = Complex.One - a.S22 * b.S11;
-        if (denom.Magnitude < 1e-15)
-            denom = new Complex(1e-15, 0.0);
+        Complex prod = a.S22 * b.S11;
+        Complex denom = Complex.One - prod;
+        double scale = Math.Max(1.0, prod.Magnitude);
+        if (denom.Magnitude < 1e-12 * scale)
+        {
+            // Phase-preserving regularization on numerical pole (prevents arbitrary real-axis phase jump)
+            double eps = 1e-12 * scale;
+            denom = denom.Magnitude > 1e-30 ? denom * (eps / denom.Magnitude) : new Complex(eps, 0.0);
+        }
         Complex invD = Complex.One / denom;
         Complex s11 = a.S11 + a.S12 * b.S11 * a.S21 * invD;
         Complex s21 = b.S21 * a.S21 * invD;
@@ -300,7 +314,7 @@ public static partial class SParamEngine
 
         OperatingState? activeState = ResolveEvalOperatingState(project, eval);
 
-        (double GammaIn, double GammaOut) EffectivePortGammas(Stage st, StageResult r)
+        (double GammaIn, double GammaOut, double TransProduct) EffectiveStageScatter(Stage st, StageResult r)
         {
             double freqMhz = evalFreqMhz ?? r.FreqInMhz;
             if (st.Kind != StageKind.SwitchFilterBank
@@ -309,9 +323,11 @@ public static partial class SParamEngine
                 && ts.Points.Count > 0)
             {
                 var pt = ts.SampleAt(freqMhz);
-                return (Math.Min(pt.S11.Magnitude, 0.999), Math.Min(pt.S22.Magnitude, 0.999));
+                return (Math.Min(pt.S11.Magnitude, 0.999999), Math.Min(pt.S22.Magnitude, 0.999999),
+                    Math.Min(pt.S21.Magnitude * pt.S12.Magnitude, 1.0));
             }
 
+            double gIn, gOut;
             if (st.Kind == StageKind.SwitchFilterBank && st.FilterBank != null)
             {
                 int? chOv = activeState != null && activeState.StageChannelOverrides.TryGetValue(st.Id, out int ov)
@@ -322,15 +338,30 @@ public static partial class SParamEngine
                 {
                     var (_, autoCh, _, allDis) = st.FilterBank.Resolve(freqMhz, null);
                     if (!allDis && autoCh != null)
-                        return (CascadeEngine.VswrToGamma(autoCh.VswrIn), CascadeEngine.VswrToGamma(autoCh.VswrOut));
+                    {
+                        gIn = CascadeEngine.VswrToGamma(autoCh.VswrIn);
+                        gOut = CascadeEngine.VswrToGamma(autoCh.VswrOut);
+                        double linGain = Math.Pow(10.0, r.StageGainDb / 10.0);
+                        return (gIn, gOut, Math.Clamp(linGain, 0.0, 1.0));
+                    }
                 }
                 else if (!r.SfbAllDisabled && r.ActiveSfbChannelIndex >= 0 && r.ActiveSfbChannelIndex < st.FilterBank.Channels.Count)
                 {
                     var ch = st.FilterBank.Channels[r.ActiveSfbChannelIndex];
-                    return (CascadeEngine.VswrToGamma(ch.VswrIn), CascadeEngine.VswrToGamma(ch.VswrOut));
+                    gIn = CascadeEngine.VswrToGamma(ch.VswrIn);
+                    gOut = CascadeEngine.VswrToGamma(ch.VswrOut);
+                    double linGain = Math.Pow(10.0, r.StageGainDb / 10.0);
+                    return (gIn, gOut, Math.Clamp(linGain, 0.0, 1.0));
                 }
             }
-            return (CascadeEngine.VswrToGamma(st.VswrIn), CascadeEngine.VswrToGamma(st.VswrOut));
+            gIn = CascadeEngine.VswrToGamma(st.VswrIn);
+            gOut = CascadeEngine.VswrToGamma(st.VswrOut);
+            // Reciprocal passive stage: |S21*S12| = |S21|^2 = 10^(G/10); unilateral active stage uses nominal reverse isolation (~25 dB)
+            double s21Mag = Math.Pow(10.0, r.StageGainDb / 20.0);
+            double s12Mag = st.Kind.IsPassive()
+                ? Math.Min(s21Mag, 1.0)
+                : Math.Pow(10.0, -25.0 / 20.0);
+            return (gIn, gOut, Math.Clamp(s21Mag * s12Mag, 0.0, 1.0));
         }
 
         double nomGain = active.Sum(x => x.GainDb);
@@ -338,16 +369,18 @@ public static partial class SParamEngine
         string worstLabel = Pick("无明显失配", "No significant mismatch");
         double worstRipple = 0.0;
 
+        // Recursive worst-case equivalent source reflection |Gamma_eq,out| propagates cross-stage reflections
+        // through matched lossless/low-loss intervening stages (fixes zero-mismatch illusion on A -> matched line -> C).
+        double gammaEqOut = active.Count > 0 ? EffectiveStageScatter(active[0].Stage, active[0].Result).GammaOut : 0.0;
         for (int i = 0; i + 1 < active.Count; i++)
         {
             var a = active[i];
             var b = active[i + 1];
-            double gOut = EffectivePortGammas(a.Stage, a.Result).GammaOut;
-            double gIn = EffectivePortGammas(b.Stage, b.Result).GammaIn;
-            double prod = Math.Min(gOut * gIn, 0.999);
+            var (gInB, gOutB, transB) = EffectiveStageScatter(b.Stage, b.Result);
+            double prod = Math.Min(gammaEqOut * gInB, 0.999);
 
             // Datasheet 50-ohm insertion gain |S21|^2 already includes port return loss (1 - |Gamma|^2);
-            // interstage cascade mismatch uncertainty is purely 1 / |1 - Gamma_out * Gamma_in|^2.
+            // interstage cascade mismatch uncertainty is 1 / |1 - Gamma_eq,out * Gamma_in,B|^2.
             double hi = -20.0 * Math.Log10(1.0 - prod);
             double lo = -20.0 * Math.Log10(1.0 + prod);
             double ripple = 0.5 * (hi - lo);
@@ -360,6 +393,10 @@ public static partial class SParamEngine
                 worstRipple = ripple;
                 worstLabel = $"{a.Stage.Name} → {b.Stage.Name}";
             }
+
+            // Update worst-case equivalent output reflection looking back from output of stage B
+            double denom = Math.Max(1.0 - gammaEqOut * gInB, 1e-6);
+            gammaEqOut = Math.Min(0.999, gOutB + (transB * gammaEqOut) / denom);
         }
 
         return new MismatchSummary
@@ -432,7 +469,8 @@ public static partial class SParamEngine
         SParamSegment? segment,
         double fStartMhz,
         double fStopMhz,
-        int numPoints = 121)
+        int numPoints = 121,
+        bool mergeMeasuredExtrema = false)
     {
         int n = Math.Max(numPoints, 5);
         double fLo = Math.Max(Math.Min(fStartMhz, fStopMhz), 1e-6);
@@ -582,8 +620,9 @@ public static partial class SParamEngine
 
         double gainMin = double.PositiveInfinity;
         double gainMax = double.NegativeInfinity;
-        double worstS11 = -99.0;
-        double worstS22 = -99.0;
+        // B-P1-11: Initialize worst S11/S22 to -infinity so ultra-well-matched chains (<-99 dB) report true return loss
+        double worstS11 = double.NegativeInfinity;
+        double worstS22 = double.NegativeInfinity;
         double maxVswrIn = 1.0;
         double maxVswrOut = 1.0;
         double minStabilityMu = double.PositiveInfinity;
@@ -598,10 +637,8 @@ public static partial class SParamEngine
             double s21Db = S2pPoint.ComplexDb(pt.S21);
             double s11Db = S2pPoint.ComplexDb(pt.S11);
             double s22Db = S2pPoint.ComplexDb(pt.S22);
-            double gIn = Math.Min(pt.S11.Magnitude, 0.999);
-            double gOut = Math.Min(pt.S22.Magnitude, 0.999);
-            double vswrIn = (1.0 + gIn) / Math.Max(1.0 - gIn, 1e-4);
-            double vswrOut = (1.0 + gOut) / Math.Max(1.0 - gOut, 1e-4);
+            double vswrIn = GammaToVswr(pt.S11.Magnitude);
+            double vswrOut = GammaToVswr(pt.S22.Magnitude);
             double mu = ComputeStabilityMu(pt);
             double rk = ComputeRollettK(pt);
 
@@ -706,20 +743,20 @@ public static partial class SParamEngine
                 VswrIn = vswrIn,
                 VswrOut = vswrOut,
                 GroupDelayNs = gdNs,
+                GroupDelayDefined = gdDefined,
                 PhaseDeg = unwrappedPhase[i] * 180.0 / Math.PI,
                 StabilityMu = mu
             });
         }
 
-        // Also evaluate extrema at all measured Touchstone .s2p frequencies strictly inside (fLo, fHi)
-        // so narrowband S2P resonance spikes or stability dips between uniform sweep grid points are never missed.
+        // B-P1-10: Evaluate all measured Touchstone .s2p frequencies strictly inside (fLo, fHi) AND merge any
+        // extremal measured resonance/dip/stability nodes into sweepPoints so chart, markers, CSV & KPIs stay 100% consistent.
         var measuredFreqs = new SortedSet<double>();
         for (int k = 0; k < activeStages.Count; k++)
         {
             var ts = activeStages[k].Ts;
             if (ts == null || ts.Points.Count == 0) continue;
             var tPts = ts.Points;
-            // Binary search lower bound for fLo so large Touchstone files only scan points within (fLo, fHi)
             int loIdx = 0, hiIdx = tPts.Count;
             double loLim = fLo + 1e-9, hiLim = fHi - 1e-9;
             while (loIdx < hiIdx)
@@ -735,26 +772,70 @@ public static partial class SParamEngine
                 measuredFreqs.Add(fM);
             }
         }
+        var extraExtremeFreqs = new SortedSet<double>();
+        double gridGainMin = gainMin, gridGainMax = gainMax, gridWorstS11 = worstS11, gridWorstS22 = worstS22, gridMinMu = minStabilityMu;
+        double? bestS21LoF = null, bestS21HiF = null, bestS11F = null, bestS22F = null, bestMuF = null;
         foreach (double fM in measuredFreqs)
         {
             var mPt = EvalCascadeAt(fM);
             double ms21 = S2pPoint.ComplexDb(mPt.S21);
             double ms11 = S2pPoint.ComplexDb(mPt.S11);
             double ms22 = S2pPoint.ComplexDb(mPt.S22);
-            double mgIn = Math.Min(mPt.S11.Magnitude, 0.999);
-            double mgOut = Math.Min(mPt.S22.Magnitude, 0.999);
-            double mvIn = (1.0 + mgIn) / Math.Max(1.0 - mgIn, 1e-4);
-            double mvOut = (1.0 + mgOut) / Math.Max(1.0 - mgOut, 1e-4);
+            double mvIn = GammaToVswr(mPt.S11.Magnitude);
+            double mvOut = GammaToVswr(mPt.S22.Magnitude);
             double mMu = ComputeStabilityMu(mPt);
             double mRk = ComputeRollettK(mPt);
-            if (ms21 < gainMin) gainMin = ms21;
-            if (ms21 > gainMax) gainMax = ms21;
-            if (ms11 > worstS11) worstS11 = ms11;
-            if (ms22 > worstS22) worstS22 = ms22;
+            if (ms21 < gainMin) { gainMin = ms21; if (ms21 < gridGainMin - 0.05) bestS21LoF = fM; }
+            if (ms21 > gainMax) { gainMax = ms21; if (ms21 > gridGainMax + 0.05) bestS21HiF = fM; }
+            if (ms11 > worstS11) { worstS11 = ms11; if (ms11 > gridWorstS11 + 0.05) bestS11F = fM; }
+            if (ms22 > worstS22) { worstS22 = ms22; if (ms22 > gridWorstS22 + 0.05) bestS22F = fM; }
             if (mvIn > maxVswrIn) maxVswrIn = mvIn;
             if (mvOut > maxVswrOut) maxVswrOut = mvOut;
-            if (mMu < minStabilityMu) minStabilityMu = mMu;
+            if (mMu < minStabilityMu) { minStabilityMu = mMu; if (mMu < gridMinMu - 1e-3) bestMuF = fM; }
             if (mRk < minRollettK) minRollettK = mRk;
+        }
+        if (bestS21LoF.HasValue) extraExtremeFreqs.Add(bestS21LoF.Value);
+        if (bestS21HiF.HasValue) extraExtremeFreqs.Add(bestS21HiF.Value);
+        if (bestS11F.HasValue) extraExtremeFreqs.Add(bestS11F.Value);
+        if (bestS22F.HasValue) extraExtremeFreqs.Add(bestS22F.Value);
+        if (bestMuF.HasValue) extraExtremeFreqs.Add(bestMuF.Value);
+
+        if (mergeMeasuredExtrema && extraExtremeFreqs.Count > 0)
+        {
+            foreach (double fM in extraExtremeFreqs)
+            {
+                if (sweepPoints.Any(sp => Math.Abs(sp.FreqMhz - fM) < 1e-6)) continue;
+                var mPt = EvalCascadeAt(fM);
+                double fMinus = Math.Max(fM - probeDfMhz, 1e-6);
+                double fPlus = fM + probeDfMhz;
+                var pMinus = EvalCascadeAt(fMinus);
+                var pPlus = EvalCascadeAt(fPlus);
+                double dPhi = pPlus.S21.Phase - pMinus.S21.Phase;
+                if (dPhi > Math.PI) dPhi -= 2.0 * Math.PI;
+                else if (dPhi < -Math.PI) dPhi += 2.0 * Math.PI;
+                double dFreqHz = Math.Max((fPlus - fMinus) * 1e6, 1.0);
+                double mGd = Math.Clamp(-dPhi / (2.0 * Math.PI * dFreqHz) * 1e9, -5000.0, 10000.0);
+                sweepPoints.Add(new SweepPoint
+                {
+                    FreqMhz = fM,
+                    S21Db = S2pPoint.ComplexDb(mPt.S21),
+                    S12Db = S2pPoint.ComplexDb(mPt.S12),
+                    S11Db = S2pPoint.ComplexDb(mPt.S11),
+                    S22Db = S2pPoint.ComplexDb(mPt.S22),
+                    S11Re = mPt.S11.Real,
+                    S11Im = mPt.S11.Imaginary,
+                    S22Re = mPt.S22.Real,
+                    S22Im = mPt.S22.Imaginary,
+                    S11PhaseDeg = mPt.S11.Phase * 180.0 / Math.PI,
+                    VswrIn = GammaToVswr(mPt.S11.Magnitude),
+                    VswrOut = GammaToVswr(mPt.S22.Magnitude),
+                    GroupDelayNs = mGd,
+                    GroupDelayDefined = true,
+                    PhaseDeg = mPt.S21.Phase * 180.0 / Math.PI,
+                    StabilityMu = ComputeStabilityMu(mPt)
+                });
+            }
+            sweepPoints.Sort((a, b) => a.FreqMhz.CompareTo(b.FreqMhz));
         }
 
         double refCenter = segment?.CenterFreqMhz ?? eval.Summary.EffectiveFreqMhz;
@@ -766,8 +847,8 @@ public static partial class SParamEngine
             GainMinDb = gainMin,
             GainMaxDb = gainMax,
             GainFlatnessDb = gainMax - gainMin,
-            WorstS11Db = worstS11,
-            WorstS22Db = worstS22,
+            WorstS11Db = double.IsFinite(worstS11) ? worstS11 : -99.0,
+            WorstS22Db = double.IsFinite(worstS22) ? worstS22 : -99.0,
             MaxVswrIn = maxVswrIn,
             MaxVswrOut = maxVswrOut,
             MinStabilityMu = double.IsFinite(minStabilityMu) ? minStabilityMu : 1.0,

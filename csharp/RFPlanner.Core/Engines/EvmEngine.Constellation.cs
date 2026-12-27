@@ -27,12 +27,17 @@ public sealed class ConstellationResult
 
     public double AnalyticalEvmPct { get; init; }
     public double AnalyticalEvmDb { get; init; }
+    public double RawSampledEvmPct { get; init; }
     public double SampledEvmPct { get; init; }
     public double SampledEvmDb { get; init; }
+    public double CalibrationFactor { get; init; } = 1.0;
     public double MerDb { get; init; }
     public int ErrorCount { get; init; }
     public double EstimatedSer { get; init; }
+    public int RawErrorCount { get; init; }
+    public double RawEstimatedSer { get; init; }
     public double AnalyticalSer { get; init; }
+    public bool IsAwgnDominated { get; init; }
 
     public string DominantDistortionKey { get; init; } = "";
     public string DominantDistortionLabel { get; init; } = "";
@@ -49,16 +54,25 @@ public static partial class EvmEngine
     /// <summary>Resolves square-QAM order M and single-carrier vs OFDM envelope model from <see cref="ModulationEvmConfig"/>.</summary>
     public static (int Order, bool IsSingleCarrier) ResolveConstellationScheme(ModulationEvmConfig cfg)
     {
-        return cfg.Preset switch
+        if (cfg.Preset != ModulationPreset.Custom)
         {
-            ModulationPreset.QpskSc => (4, true),
-            ModulationPreset.Qam16Sc => (16, true),
-            ModulationPreset.Qam64Ofdm => (64, false),
-            ModulationPreset.Qam256Ofdm => (256, false),
-            ModulationPreset.Qam1024Ofdm => (1024, false),
-            ModulationPreset.Qam4096Ofdm => (4096, false),
-            _ => (InferOrderFromTargetEvm(cfg.TargetEvmPct), cfg.PaprDb <= 7.5)
-        };
+            return cfg.Preset switch
+            {
+                ModulationPreset.QpskSc => (4, true),
+                ModulationPreset.Qam16Sc => (16, true),
+                ModulationPreset.Qam64Ofdm => (64, false),
+                ModulationPreset.Qam256Ofdm => (256, false),
+                ModulationPreset.Qam1024Ofdm => (1024, false),
+                ModulationPreset.Qam4096Ofdm => (4096, false),
+                _ => (256, false)
+            };
+        }
+        // A-P1-06: Preserve decoupled modulation order & SC/OFDM waveform when user edits target EVM / PAPR
+        int order = cfg.ExplicitModulationOrder is int ord && ord is (4 or 16 or 64 or 256 or 1024 or 4096)
+            ? ord
+            : InferOrderFromTargetEvm(cfg.TargetEvmPct);
+        bool isSc = cfg.ExplicitSingleCarrier ?? (cfg.PaprDb <= 7.5);
+        return (order, isSc);
     }
 
     private static int InferOrderFromTargetEvm(double targetEvmPct) =>
@@ -85,8 +99,9 @@ public static partial class EvmEngine
     }
 
     /// <summary>
-    /// Formats constellation SER cleanly: uses empirical hard-decision SER when errors occur,
-    /// and falls back to analytical AWGN QAM SER when empirical sample count hits zero errors.
+    /// Formats constellation SER cleanly: uses physical hard-decision SER when errors occur;
+    /// when empirical errors are zero, reports analytical AWGN SER directly if AWGN-dominated,
+    /// or explicitly tags non-Gaussian impairments (spurs/phase-noise/SC clipping) as AWGN-equivalent.
     /// </summary>
     public static string FormatSerDisplay(ConstellationResult data, bool includeCount = false)
     {
@@ -95,9 +110,14 @@ public static partial class EvmEngine
             string pct = $"{data.EstimatedSer * 100.0:0.##}%";
             return includeCount ? $"SER {pct} ({data.ErrorCount}/{data.Samples.Count})" : $"SER {pct}";
         }
-        if (data.AnalyticalSer < 1e-12) return "SER < 1e-12";
-        if (data.AnalyticalSer < 1e-3) return $"SER ~{data.AnalyticalSer.ToString("0.0e0", System.Globalization.CultureInfo.InvariantCulture)}";
-        return $"SER ~{data.AnalyticalSer * 100.0:0.##}%";
+        string awgnVal = data.AnalyticalSer < 1e-12
+            ? "< 1e-12"
+            : (data.AnalyticalSer < 1e-3
+                ? $"~{data.AnalyticalSer.ToString("0.0e0", System.Globalization.CultureInfo.InvariantCulture)}"
+                : $"~{data.AnalyticalSer * 100.0:0.##}%");
+        if (data.IsAwgnDominated)
+            return $"SER {awgnVal}";
+        return Pick($"SER 0 (AWGN等效 {awgnVal})", $"SER 0 (AWGN eq. {awgnVal})");
     }
 
     // Rational Chebyshev approximation to erfc(x) for x >= 0 (max relative error < 1.2e-7, safe down to 1e-300)
@@ -174,14 +194,14 @@ public static partial class EvmEngine
         };
         int totalSamples = order * samplesPerSymbol;
 
-        double targetRms = ClampRms(evmResult.TotalEvmPct * 0.01);
+        double targetRms = SanitizeRms(evmResult.TotalEvmPct * 0.01);
         double rmsAwgn = Math.Sqrt(
             (evmResult.ThermalEvmPct * 0.01) * (evmResult.ThermalEvmPct * 0.01) +
             (evmResult.SourceEvmPct * 0.01) * (evmResult.SourceEvmPct * 0.01));
-        double rmsNl = ClampRms(evmResult.NonlinearEvmPct * 0.01);
-        double rmsPn = ClampRms(evmResult.PhaseNoiseEvmPct * 0.01);
-        double rmsSpur = ClampRms(evmResult.SpurEvmPct * 0.01);
-        double rmsRipple = ClampRms(evmResult.RippleGdEvmPct * 0.01);
+        double rmsNl = SanitizeRms(evmResult.NonlinearEvmPct * 0.01);
+        double rmsPn = ClampPhaseRms(evmResult.PhaseNoiseEvmPct * 0.01);
+        double rmsSpur = SanitizeRms(evmResult.SpurEvmPct * 0.01);
+        double rmsRipple = SanitizeRms(evmResult.RippleGdEvmPct * 0.01);
 
         // Recover RMS phase jitter sigma_phi (rad) from exact Gaussian identity: EVM_pn = sqrt(2*(1 - exp(-sigma^2/2)))
         double pnArg = Math.Max(1.0 - 0.5 * rmsPn * rmsPn, 1e-4);
@@ -218,13 +238,32 @@ public static partial class EvmEngine
                     cleanPts[k0++] = new ConstellationPoint(sI, sQ, sI, sQ, false);
             }
             return BuildResult(order, side, isSc, step, idealExtent, idealExtent * 1.28,
-                evmResult, 0.0, 0, idealSymbols, cleanPts);
+                evmResult, 0.0, 0.0, 1.0, 0, 0, idealSymbols, cleanPts);
         }
 
         double awgnSigma1D = rmsAwgn * 0.7071067811865475;
         double nlResSigma1D = scResidualNlRms * 0.7071067811865475;
         double ripAmpSigma = rmsRipple * ripAmpFrac;
         double ripPhSigma = rmsRipple * ripPhFrac;
+
+        // A-P0-01: Decouple passband frequency sampling from per-symbol repetition index `rep`
+        // via global stratified uniform frequency positions deterministically shuffled with an independent RNG stream,
+        // preventing 4096-QAM (samplesPerSymbol == 1) from collapsing to uFreq == 0 (~40x calibration blowup)
+        // without perturbing the independent AWGN/phase-noise RNG stream.
+        double[]? freqU = null;
+        if (rmsRipple > 1e-9)
+        {
+            var rippleRng = new DeterministicRng(seed ^ ((ulong)order * 0xD1B54A32D192ED03UL) ^ 0xA24BAED4963EE407UL);
+            freqU = new double[totalSamples];
+            for (int i = 0; i < totalSamples; i++)
+                freqU[i] = ((i + 0.5) / totalSamples) * 2.0 - 1.0;
+            for (int i = totalSamples - 1; i > 0; i--)
+            {
+                int j = (int)(rippleRng.NextUniform() * (i + 1));
+                if (j > i) j = i;
+                (freqU[i], freqU[j]) = (freqU[j], freqU[i]);
+            }
+        }
 
         int k = 0;
         for (int sym = 0; sym < order; sym++)
@@ -258,12 +297,11 @@ public static partial class EvmEngine
                 }
 
                 // 2. Passband amplitude/phase ripple (quasi-static subchannel dispersion across passband)
-                if (rmsRipple > 1e-9)
+                if (freqU != null)
                 {
-                    // Uniform frequency position across passband mapped through sinusoidal/Gaussian dispersion
-                    double uFreq = ((rep + 0.5) / samplesPerSymbol) * 2.0 - 1.0;
-                    double dAmp = ripAmpSigma * Math.Sqrt(2.0) * Math.Cos(Math.PI * uFreq + rng.NextUniform() * 0.35);
-                    double dPh = ripPhSigma * Math.Sqrt(2.0) * Math.Sin(Math.PI * uFreq + rng.NextUniform() * 0.35);
+                    double uFreq = freqU[k];
+                    double dAmp = ripAmpSigma * Math.Sqrt(2.0) * Math.Cos(Math.PI * uFreq);
+                    double dPh = ripPhSigma * Math.Sqrt(2.0) * Math.Sin(Math.PI * uFreq);
                     double scale = Math.Max(1.0 + dAmp, 0.15);
                     y *= Complex.FromPolarCoordinates(scale, dPh);
                 }
@@ -319,11 +357,14 @@ public static partial class EvmEngine
         }
         double rawEvmRms = Math.Sqrt(sumErrSq / Math.Max(sumS2, 1e-18));
 
-        // Gently remove finite-sample RNG variance while preserving 100% of each distortion's exact geometry
+        // A-P0-02: Compute display hard-decision SER on final calibrated display coordinates (rxI, rxQ)
+        // so plotted point colors, HUD SER, and CSV re-decision are 100% self-consistent;
+        // retain raw pre-calibration error count as a diagnostic field.
         double calib = rawEvmRms > 1e-9 ? targetRms / rawEvmRms : 1.0;
 
         var points = new ConstellationPoint[totalSamples];
         int errorCount = 0;
+        int rawErrorCount = 0;
         double finalErrSq = 0.0;
         var absCoords = new double[totalSamples];
 
@@ -331,20 +372,27 @@ public static partial class EvmEngine
         {
             int sym = idealIdxMap[i];
             var (sI, sQ) = idealSymbols[sym];
-            double eI = (rawRx[i].Real - sI) * calib;
-            double eQ = (rawRx[i].Imaginary - sQ) * calib;
-            double rxI = sI + eI;
-            double rxQ = sQ + eQ;
-
-            finalErrSq += eI * eI + eQ * eQ;
-            absCoords[i] = Math.Max(Math.Abs(rxI), Math.Abs(rxQ));
+            double rawI = rawRx[i].Real;
+            double rawQ = rawRx[i].Imaginary;
 
             int idealIi = sym % side;
             int idealQi = sym / side;
+            int rawDecIi = Math.Clamp((int)Math.Round(rawI / step + halfSpan), 0, side - 1);
+            int rawDecQi = Math.Clamp((int)Math.Round(rawQ / step + halfSpan), 0, side - 1);
+            if (rawDecIi != idealIi || rawDecQi != idealQi) rawErrorCount++;
+
+            double eI = (rawI - sI) * calib;
+            double eQ = (rawQ - sQ) * calib;
+            double rxI = sI + eI;
+            double rxQ = sQ + eQ;
+
             int decIi = Math.Clamp((int)Math.Round(rxI / step + halfSpan), 0, side - 1);
             int decQi = Math.Clamp((int)Math.Round(rxQ / step + halfSpan), 0, side - 1);
             bool isErr = decIi != idealIi || decQi != idealQi;
             if (isErr) errorCount++;
+
+            finalErrSq += eI * eI + eQ * eQ;
+            absCoords[i] = Math.Max(Math.Abs(rxI), Math.Abs(rxQ));
 
             points[i] = new ConstellationPoint(sI, sQ, rxI, rxQ, isErr);
         }
@@ -356,7 +404,7 @@ public static partial class EvmEngine
         double plotExtent = Math.Clamp(Math.Max(idealExtent * 1.26, p98 * 1.12), idealExtent * 1.24, idealExtent * 2.15);
 
         return BuildResult(order, side, isSc, step, idealExtent, plotExtent,
-            evmResult, sampledEvmRms, errorCount, idealSymbols, points);
+            evmResult, rawEvmRms, sampledEvmRms, calib, errorCount, rawErrorCount, idealSymbols, points);
     }
 
     private static (Complex[]? Symbols, double DetRms) ComputeSingleCarrierSymbolResponse(
@@ -436,8 +484,11 @@ public static partial class EvmEngine
         double idealExtent,
         double plotExtent,
         LinkEvmResult evmResult,
+        double rawEvmRms,
         double sampledEvmRms,
+        double calibrationFactor,
         int errorCount,
+        int rawErrorCount,
         (double I, double Q)[] idealSymbols,
         ConstellationPoint[] points)
     {
@@ -445,8 +496,15 @@ public static partial class EvmEngine
         double sampledDb = PctToDb(sampledPct);
         double merDb = sampledEvmRms <= 1e-6 ? 120.0 : -20.0 * Math.Log10(sampledEvmRms);
         double ser = points.Length > 0 ? (double)errorCount / points.Length : 0.0;
+        double rawSer = points.Length > 0 ? (double)rawErrorCount / points.Length : 0.0;
         double analyticalSer = ComputeAnalyticalQamSer(order, sampledEvmRms);
         string domKey = string.IsNullOrWhiteSpace(evmResult.DominantSourceKey) ? "thermal" : evmResult.DominantSourceKey;
+        // Analytical AWGN SER holds directly when total error variance is dominated by isotropic Gaussian noise
+        double awgnSq = evmResult.ThermalEvmPct * evmResult.ThermalEvmPct
+            + evmResult.SourceEvmPct * evmResult.SourceEvmPct
+            + (isSc ? 0.0 : evmResult.NonlinearEvmPct * evmResult.NonlinearEvmPct);
+        double totSq = Math.Max(evmResult.TotalEvmPct * evmResult.TotalEvmPct, 1e-12);
+        bool isAwgnDom = (awgnSq / totSq) >= 0.70;
 
         return new ConstellationResult
         {
@@ -459,12 +517,17 @@ public static partial class EvmEngine
             PlotExtent = plotExtent,
             AnalyticalEvmPct = evmResult.TotalEvmPct,
             AnalyticalEvmDb = evmResult.TotalEvmDb,
+            RawSampledEvmPct = rawEvmRms * 100.0,
             SampledEvmPct = sampledPct,
             SampledEvmDb = sampledDb,
+            CalibrationFactor = calibrationFactor,
             MerDb = merDb,
             ErrorCount = errorCount,
             EstimatedSer = ser,
+            RawErrorCount = rawErrorCount,
+            RawEstimatedSer = rawSer,
             AnalyticalSer = analyticalSer,
+            IsAwgnDominated = isAwgnDom,
             DominantDistortionKey = domKey,
             DominantDistortionLabel = DominantDistortionLabel(domKey, isSc),
             ModelTag = isSc

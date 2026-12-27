@@ -288,17 +288,26 @@ namespace RFPlanner.Setup
         internal static bool IsAppRunningFrom(string installDir)
         {
             string fullDir = Path.GetFullPath(installDir).TrimEnd('\\', '/') + "\\";
-            foreach (var p in Process.GetProcessesByName("RFPlanner"))
+            var procs = Process.GetProcessesByName("RFPlanner");
+            bool running = false;
+            foreach (var p in procs)
             {
                 try
                 {
-                    string exe = p.MainModule != null ? p.MainModule.FileName : null;
-                    if (!string.IsNullOrEmpty(exe) && exe.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
-                        return true;
+                    if (!running)
+                    {
+                        string exe = p.MainModule != null ? p.MainModule.FileName : null;
+                        if (!string.IsNullOrEmpty(exe) && exe.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
+                            running = true;
+                    }
                 }
                 catch { }
+                finally
+                {
+                    try { p.Dispose(); } catch { }
+                }
             }
-            return false;
+            return running;
         }
 
         internal static bool EnsureWritableDirectory(string dir, out string error)
@@ -430,39 +439,109 @@ namespace RFPlanner.Setup
                     int done = 0;
                     long totalBytes = 0;
                     string rootPrefix = installDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    string stageDir = Path.Combine(installDir, ".rfp_stage_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    string backupDir = Path.Combine(installDir, ".rfp_backup_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    var stagedFiles = new List<KeyValuePair<string, string>>();
+                    var stagedDirs = new List<string>();
+                    var movedBackups = new List<KeyValuePair<string, string>>();
+                    var newlyCreatedFiles = new List<string>();
 
-                    foreach (var entry in archive.Entries)
+                    try
                     {
-                        done++;
-                        string rel = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
-                        if (string.IsNullOrWhiteSpace(rel)) continue;
+                        Directory.CreateDirectory(stageDir);
+                        string stagePrefix = stageDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
-                        string destFull = Path.GetFullPath(Path.Combine(installDir, rel));
-                        if (!destFull.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
-                            throw new InvalidDataException(L("检测到非法压缩路径: ", "Invalid archive path detected: ") + entry.FullName);
+                        // Phase 1: Extract entire payload to staging directory first (prevents half-overwritten installs on I/O failure).
+                        foreach (var entry in archive.Entries)
+                        {
+                            done++;
+                            string rel = entry.FullName.Replace('/', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
+                            if (string.IsNullOrWhiteSpace(rel)) continue;
 
-                        if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
-                        {
-                            Directory.CreateDirectory(destFull);
-                        }
-                        else
-                        {
-                            string parent = Path.GetDirectoryName(destFull);
-                            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                            using (var inStream = entry.Open())
-                            using (var outStream = new FileStream(destFull, FileMode.Create, FileAccess.Write, FileShare.None))
+                            string destFull = Path.GetFullPath(Path.Combine(installDir, rel));
+                            if (!destFull.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidDataException(L("检测到非法压缩路径: ", "Invalid archive path detected: ") + entry.FullName);
+
+                            if (entry.FullName.EndsWith("/", StringComparison.Ordinal) || entry.FullName.EndsWith("\\", StringComparison.Ordinal))
                             {
-                                inStream.CopyTo(outStream);
+                                stagedDirs.Add(destFull);
                             }
-                            manifestFiles.Add(rel);
-                            totalBytes += entry.Length;
+                            else
+                            {
+                                string stageFull = Path.GetFullPath(Path.Combine(stageDir, rel));
+                                if (!stageFull.StartsWith(stagePrefix, StringComparison.OrdinalIgnoreCase))
+                                    throw new InvalidDataException(L("检测到非法暂存路径: ", "Invalid staging path detected: ") + entry.FullName);
+                                string parent = Path.GetDirectoryName(stageFull);
+                                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                using (var inStream = entry.Open())
+                                using (var outStream = new FileStream(stageFull, FileMode.Create, FileAccess.Write, FileShare.None))
+                                {
+                                    inStream.CopyTo(outStream);
+                                }
+                                stagedFiles.Add(new KeyValuePair<string, string>(stageFull, destFull));
+                                manifestFiles.Add(rel);
+                                totalBytes += entry.Length;
+                            }
+
+                            if (onProgress != null && (done == total || done % 4 == 0))
+                            {
+                                int pct = Math.Min(80, Math.Max(5, (int)(done * 75.0 / Math.Max(total, 1))));
+                                onProgress(pct, string.Format(L("正在校验并暂存组件 ({0}/{1})：{2}", "Staging files ({0}/{1}): {2}"), done, total, Path.GetFileName(destFull)));
+                            }
                         }
 
-                        if (onProgress != null && (done == total || done % 4 == 0))
+                        // Phase 2: Promote staged files into installDir with per-file backup & rollback on failure.
+                        if (onProgress != null) onProgress(84, L("正在原子替换应用文件...", "Applying staged application files..."));
+                        foreach (string dirPath in stagedDirs)
+                            Directory.CreateDirectory(dirPath);
+
+                        for (int i = 0; i < stagedFiles.Count; i++)
                         {
-                            int pct = Math.Min(90, Math.Max(5, (int)(done * 88.0 / Math.Max(total, 1))));
-                            onProgress(pct, string.Format(L("正在部署组件 ({0}/{1})：{2}", "Deploying files ({0}/{1}): {2}"), done, total, Path.GetFileName(destFull)));
+                            string src = stagedFiles[i].Key;
+                            string dst = stagedFiles[i].Value;
+                            string parent = Path.GetDirectoryName(dst);
+                            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+
+                            if (File.Exists(dst))
+                            {
+                                Directory.CreateDirectory(backupDir);
+                                string bak = Path.Combine(backupDir, "bak_" + i.ToString(CultureInfo.InvariantCulture) + ".bin");
+                                File.Move(dst, bak);
+                                movedBackups.Add(new KeyValuePair<string, string>(bak, dst));
+                            }
+                            else
+                            {
+                                newlyCreatedFiles.Add(dst);
+                            }
+                            File.Move(src, dst);
                         }
+
+                        if (onProgress != null) onProgress(90, L("正在写入安装清单与元数据...", "Writing installation manifest..."));
+                    }
+                    catch
+                    {
+                        foreach (string created in newlyCreatedFiles)
+                            TryDeleteFile(created);
+                        for (int i = movedBackups.Count - 1; i >= 0; i--)
+                        {
+                            try
+                            {
+                                string bak = movedBackups[i].Key;
+                                string dst = movedBackups[i].Value;
+                                if (File.Exists(bak))
+                                {
+                                    if (File.Exists(dst)) File.Delete(dst);
+                                    File.Move(bak, dst);
+                                }
+                            }
+                            catch { }
+                        }
+                        throw;
+                    }
+                    finally
+                    {
+                        try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, true); } catch { }
+                        try { if (Directory.Exists(backupDir)) Directory.Delete(backupDir, true); } catch { }
                     }
 
                     // Write installed.mode & explicit file manifest so uninstall ONLY removes installer-owned files!
@@ -908,9 +987,10 @@ namespace RFPlanner.Setup
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) return;
             object shell = Activator.CreateInstance(shellType);
+            object shortcut = null;
             try
             {
-                object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
                 Type scType = shortcut.GetType();
                 scType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, new object[] { targetPath });
                 scType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, new object[] { workingDir });
@@ -920,7 +1000,8 @@ namespace RFPlanner.Setup
             }
             finally
             {
-                try { Marshal.FinalReleaseComObject(shell); } catch { }
+                if (shortcut != null) { try { Marshal.FinalReleaseComObject(shortcut); } catch { } }
+                if (shell != null) { try { Marshal.FinalReleaseComObject(shell); } catch { } }
             }
         }
 
@@ -960,16 +1041,18 @@ namespace RFPlanner.Setup
             Type shellType = Type.GetTypeFromProgID("WScript.Shell");
             if (shellType == null) return null;
             object shell = Activator.CreateInstance(shellType);
+            object shortcut = null;
             try
             {
-                object shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                shortcut = shellType.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
                 Type scType = shortcut.GetType();
                 return scType.InvokeMember("TargetPath", BindingFlags.GetProperty, null, shortcut, null) as string;
             }
             catch { return null; }
             finally
             {
-                try { Marshal.FinalReleaseComObject(shell); } catch { }
+                if (shortcut != null) { try { Marshal.FinalReleaseComObject(shortcut); } catch { } }
+                if (shell != null) { try { Marshal.FinalReleaseComObject(shell); } catch { } }
             }
         }
 

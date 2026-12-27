@@ -118,8 +118,11 @@ public sealed class BlockerAnalysisResult
     public double BlockingDesenseDb { get; init; }
     public double ReciprocalDesenseDb { get; init; }
     public double Im3DesenseDb { get; init; }
+    public double DirectInBandDesenseDb { get; init; }
     public double TotalDesenseDb { get; init; }
     public double? TotalInBandIm3InDbm { get; init; }
+    public double? TotalDirectInBandInDbm { get; init; }
+    public bool HasDirectInBandBlocker { get; init; }
     public double? WorstMarginToB1Db { get; init; }
     public int WorstStageIdx { get; init; }
     public string WorstStageName { get; init; } = "";
@@ -208,119 +211,126 @@ public static class BlockerEngine
             };
         }
 
-        // 1. Propagate every enabled blocker through each stage
-        var traces = new List<BlockerTraceResult>(activeBlockers.Count);
-        var stageCompositePoutMw = new double[nStages];
-
-        foreach (var blk in activeBlockers)
+        // 1. Propagate all enabled blockers stage-by-stage simultaneously so multi-tone compression shares one physical Psat
+        int nBlk = activeBlockers.Count;
+        var curFreqs = new double[nBlk];
+        var curPowers = new double[nBlk];
+        var totalRejs = new double[nBlk];
+        var peakOuts = new double[nBlk];
+        var minB1s = new double?[nBlk];
+        var minOp1s = new double?[nBlk];
+        var worstIdxs = new int[nBlk];
+        var worstNames = new string[nBlk];
+        var maxCompDbs = new double[nBlk];
+        var hitsInBandArr = new bool[nBlk];
+        var hitsImageArr = new bool[nBlk];
+        var ptsPerBlocker = new List<BlockerStagePoint>[nBlk];
+        for (int b = 0; b < nBlk; b++)
         {
-            double curFreq = blk.FreqMhz;
-            double curPower = blk.PowerDbm;
-            double totalRej = 0.0;
-            double peakOut = double.NegativeInfinity;
-            double? minB1 = null;
-            double? minOp1 = null;
-            int worstIdx = 0;
-            string worstName = "";
-            double maxCompDb = 0.0;
-            bool hitsInBand = false;
-            bool hitsImage = false;
-            var pts = new List<BlockerStagePoint>(nStages);
+            curFreqs[b] = activeBlockers[b].FreqMhz;
+            curPowers[b] = activeBlockers[b].PowerDbm;
+            peakOuts[b] = double.NegativeInfinity;
+            worstNames[b] = "";
+            ptsPerBlocker[b] = new List<BlockerStagePoint>(nStages);
+        }
 
-            for (int i = 0; i < nStages; i++)
+        var stageCompositePoutMw = new double[nStages];
+        var pLinStage = new double[nBlk];
+        var stageRejArr = new double[nBlk];
+        var fOutArr = new double[nBlk];
+        var imgHitArr = new bool[nBlk];
+
+        for (int i = 0; i < nStages; i++)
+        {
+            var st = project.Stages[i];
+            var sr = eval.Stages[i];
+            double? stageEffOp1 = sr.StageOp1dbDbm;
+            bool isNonlinearStage = !sr.Bypassed && (!st.Kind.IsPassive() || st.Kind == StageKind.Mixer);
+
+            double totalLinMw = 0.0;
+            for (int b = 0; b < nBlk; b++)
             {
-                var st = project.Stages[i];
-                var sr = eval.Stages[i];
-                double fIn = curFreq;
-                double pIn = curPower;
-                double stageRej = 0.0;
-                double pOut;
-                double fOut = fIn;
-                bool clamped = false;
-                bool imgHit = false;
+                double fIn = curFreqs[b];
+                double pIn = curPowers[b];
+                stageRejArr[b] = 0.0;
+                fOutArr[b] = fIn;
+                imgHitArr[b] = false;
 
                 if (sr.Bypassed)
                 {
-                    pOut = pIn;
+                    pLinStage[b] = pIn;
                 }
                 else
                 {
-                    double effGain = ResolveBlockerStageGainDb(project, st, sr, fIn, activeState, s2pMap, out stageRej);
-                    totalRej += stageRej;
-                    pOut = pIn + effGain;
-
-                    if (project.Config.EnableLimiterClamping && st.Kind == StageKind.Limiter && st.Op1dbDbm is double limCap)
-                    {
-                        if (pOut > limCap)
-                        {
-                            pOut = limCap;
-                            clamped = true;
-                        }
-                    }
-
-                    // Apply physical soft saturation to the blocker itself if it drives past OP1dB so downstream levels stay physical
-                    if ((!st.Kind.IsPassive() || st.Kind == StageKind.Mixer) && st.Op1dbDbm is double op1Self)
-                    {
-                        double overDb = pOut - op1Self;
-                        if (overDb > -6.0)
-                        {
-                            // Smooth Rapp self-compression (p=2, Psat ~ OP1dB + 2 dB)
-                            double pSat = op1Self + 2.0;
-                            double x = Math.Pow(10.0, (pOut - pSat) / 10.0);
-                            double compressed = pSat - 5.0 * Math.Log10(1.0 + 1.0 / Math.Max(x * x, 1e-18));
-                            if (compressed < pOut) pOut = compressed;
-                        }
-                    }
+                    double effGain = ResolveBlockerStageGainDb(project, st, sr, fIn, activeState, s2pMap, out double stRej);
+                    stageRejArr[b] = stRej;
+                    totalRejs[b] += stRej;
+                    pLinStage[b] = pIn + effGain;
 
                     if (st.Mixer != null && sr.EffectiveLoFreqMhz is double loMhz && loMhz > 0.0)
                     {
-                        double imgF = st.Mixer.Mode switch
-                        {
-                            MixerMode.HighSideDown => 2.0 * loMhz - sr.FreqInMhz,
-                            MixerMode.LowSideDown => Math.Abs(2.0 * loMhz - sr.FreqInMhz),
-                            MixerMode.UpConvert => Math.Abs(loMhz - sr.FreqInMhz),
-                            _ => -1.0
-                        };
+                        double imgF = FreqPlanEngine.ComputeInputPortImageMhz(sr.FreqInMhz, loMhz, st.Mixer.Mode);
                         if (imgF > 0.0 && Math.Abs(fIn - imgF) <= bwMhz * 0.5)
                         {
-                            imgHit = true;
-                            hitsImage = true;
+                            imgHitArr[b] = true;
+                            hitsImageArr[b] = true;
                         }
-                        fOut = st.Mixer.Mode switch
-                        {
-                            MixerMode.HighSideDown => Math.Abs(loMhz - fIn),
-                            MixerMode.LowSideDown => Math.Abs(fIn - loMhz),
-                            MixerMode.UpConvert => fIn + loMhz,
-                            _ => fIn
-                        };
+                        // For UpConvert input image fSig + 2*LO, the image conversion branch |fIn - LO| lands in target RF
+                        fOutArr[b] = (imgHitArr[b] && st.Mixer.Mode == MixerMode.UpConvert)
+                            ? Math.Abs(fIn - loMhz)
+                            : SpurEngine.ComputeOutputFreq(fIn, loMhz, st.Mixer.Mode);
                     }
                 }
+                totalLinMw += CascadeEngine.DbmToMw(pLinStage[b]);
+            }
 
+            // Shared composite-power Rapp saturation / limiter clamping matching CascadeEngine calibration
+            double compositeLinDbm = CascadeEngine.MwToDbm(Math.Max(totalLinMw, 1e-24));
+            double selfCompDropDb = 0.0;
+            bool stageClamped = false;
+            if (!sr.Bypassed && stageEffOp1.HasValue)
+            {
+                double compOutDbm = CascadeEngine.ComputeStageCompressedOutputDbm(
+                    st.Kind, compositeLinDbm, stageEffOp1,
+                    project.Config.EnableLimiterClamping, enableCompression: true, out _);
+                if (compOutDbm < compositeLinDbm)
+                {
+                    selfCompDropDb = compositeLinDbm - compOutDbm;
+                    stageClamped = st.Kind == StageKind.Limiter && project.Config.EnableLimiterClamping;
+                }
+            }
+
+            for (int b = 0; b < nBlk; b++)
+            {
+                double fIn = curFreqs[b];
+                double pIn = curPowers[b];
+                double pOut = pLinStage[b] - selfCompDropDb;
+                double fOut = fOutArr[b];
                 bool inBand = Math.Abs(fOut - sr.FreqOutMhz) <= bwMhz * 0.5;
-                if (inBand) hitsInBand = true;
+                if (inBand) hitsInBandArr[b] = true;
 
                 double? mOp1 = null, mB1 = null;
                 double ssCompDb = 0.0;
-                if (!sr.Bypassed && (!st.Kind.IsPassive() || st.Kind == StageKind.Mixer) && st.Op1dbDbm is double op1)
+                if (isNonlinearStage && stageEffOp1 is double op1)
                 {
                     double b1 = op1 - B1OffsetBelowOp1Db;
                     mOp1 = op1 - pOut;
                     mB1 = b1 - pOut;
                     ssCompDb = ComputeSmallSignalBlockingDropDb(pOut, op1);
-                    if (!minB1.HasValue || mB1.Value < minB1.Value)
+                    if (!minB1s[b].HasValue || mB1.Value < minB1s[b]!.Value)
                     {
-                        minB1 = mB1.Value;
-                        minOp1 = mOp1.Value;
-                        worstIdx = i + 1;
-                        worstName = st.Name;
+                        minB1s[b] = mB1.Value;
+                        minOp1s[b] = mOp1.Value;
+                        worstIdxs[b] = i + 1;
+                        worstNames[b] = st.Name;
                     }
-                    if (ssCompDb > maxCompDb) maxCompDb = ssCompDb;
+                    if (ssCompDb > maxCompDbs[b]) maxCompDbs[b] = ssCompDb;
                 }
 
-                if (pOut > peakOut) peakOut = pOut;
+                if (pOut > peakOuts[b]) peakOuts[b] = pOut;
                 stageCompositePoutMw[i] += CascadeEngine.DbmToMw(pOut);
 
-                pts.Add(new BlockerStagePoint
+                ptsPerBlocker[b].Add(new BlockerStagePoint
                 {
                     StageIndex = i + 1,
                     StageId = st.Id,
@@ -329,36 +339,40 @@ public static class BlockerEngine
                     FreqOutMhz = fOut,
                     PinDbm = pIn,
                     PoutDbm = pOut,
-                    StageRejectionDb = stageRej,
+                    StageRejectionDb = stageRejArr[b],
                     MarginToOp1Db = mOp1,
                     MarginToB1Db = mB1,
                     SmallSignalCompressionDb = ssCompDb,
-                    LimiterClamped = clamped,
+                    LimiterClamped = stageClamped,
                     InSignalPassband = inBand,
-                    HitsImageBand = imgHit
+                    HitsImageBand = imgHitArr[b]
                 });
 
-                curFreq = fOut;
-                curPower = pOut;
+                curFreqs[b] = fOut;
+                curPowers[b] = pOut;
             }
+        }
 
+        var traces = new List<BlockerTraceResult>(nBlk);
+        for (int b = 0; b < nBlk; b++)
+        {
             traces.Add(new BlockerTraceResult
             {
-                Source = blk.Clone(),
-                TotalPreselectorRejDb = totalRej,
-                PeakOutputDbm = double.IsFinite(peakOut) ? peakOut : blk.PowerDbm,
-                WorstMarginStageIdx = worstIdx,
-                WorstMarginStageName = worstName,
-                MinMarginToB1Db = minB1,
-                MinMarginToOp1Db = minOp1,
-                MaxSmallSignalCompressionDb = maxCompDb,
-                HitsInBandSomewhere = hitsInBand,
-                HitsImageSomewhere = hitsImage,
-                Stages = pts
+                Source = activeBlockers[b].Clone(),
+                TotalPreselectorRejDb = totalRejs[b],
+                PeakOutputDbm = double.IsFinite(peakOuts[b]) ? peakOuts[b] : activeBlockers[b].PowerDbm,
+                WorstMarginStageIdx = worstIdxs[b],
+                WorstMarginStageName = worstNames[b],
+                MinMarginToB1Db = minB1s[b],
+                MinMarginToOp1Db = minOp1s[b],
+                MaxSmallSignalCompressionDb = maxCompDbs[b],
+                HitsInBandSomewhere = hitsInBandArr[b],
+                HitsImageSomewhere = hitsImageArr[b],
+                Stages = ptsPerBlocker[b]
             });
         }
 
-        // 2. Per-stage composite blocker compression & Friis compressed NF degradation
+        // 2. Per-stage composite blocker compression & Friis compressed NF degradation (using effective StageOp1dbDbm)
         var stageSummaries = new List<BlockerStageSummary>(nStages);
         double? worstB1Margin = null;
         int worstStageIdx = 0;
@@ -371,7 +385,7 @@ public static class BlockerEngine
             var st = project.Stages[i];
             var sr = eval.Stages[i];
             double compPoutDbm = CascadeEngine.MwToDbm(Math.Max(stageCompositePoutMw[i], 1e-20));
-            double? op1 = (!sr.Bypassed && (!st.Kind.IsPassive() || st.Kind == StageKind.Mixer)) ? st.Op1dbDbm : null;
+            double? op1 = (!sr.Bypassed && (!st.Kind.IsPassive() || st.Kind == StageKind.Mixer)) ? sr.StageOp1dbDbm : null;
             double? b1 = op1.HasValue ? op1.Value - B1OffsetBelowOp1Db : null;
             double? marginB1 = b1.HasValue ? b1.Value - compPoutDbm : null;
             double gainDropDb = op1.HasValue ? ComputeSmallSignalBlockingDropDb(compPoutDbm, op1.Value) : 0.0;
@@ -408,12 +422,20 @@ public static class BlockerEngine
             }
         }
 
-        double blockedNfDb = Math.Max(sum.TotalNfDb, CascadeEngine.LinToDb(Math.Max(fTotalBlocked, 1.0)));
-        double blockingDesenseDb = Math.Max(0.0, blockedNfDb - sum.TotalNfDb);
+        double fNomLin = CascadeEngine.DbToLin(sum.TotalNfDb);
+        double fBlkLin = Math.Max(fTotalBlocked, fNomLin);
+        double blockedNfDb = CascadeEngine.LinToDb(fBlkLin);
+        // Exact system noise-temperature desense ratio (equals blockedNfDb - sum.TotalNfDb at 290 K)
+        double tSysNom = sum.EffectiveTempK + Math.Max(fNomLin - 1.0, 0.0) * CascadeEngine.T0Kelvin;
+        double tSysBlk = sum.EffectiveTempK + Math.Max(fBlkLin - 1.0, 0.0) * CascadeEngine.T0Kelvin;
+        double blockingDesenseDb = tSysNom > 1e-12
+            ? Math.Max(0.0, 10.0 * Math.Log10(Math.Max(tSysBlk / tSysNom, 1.0)))
+            : Math.Max(0.0, blockedNfDb - sum.TotalNfDb);
 
-        // 3. Two-tone IM3 (2f_a - f_b) across all ordered pairs of enabled blockers
+        // 3. Two-tone IM3 (2f_a - f_b): generate at each nonlinear stage and propagate downstream to final output band
         var im3Products = new List<BlockerIm3Product>();
         double totalInBandIm3Mw = 0.0;
+        double finalTargetFreqMhz = eval.Stages[nStages - 1].FreqOutMhz;
         for (int a = 0; a < traces.Count; a++)
         {
             for (int b = 0; b < traces.Count; b++)
@@ -437,21 +459,39 @@ public static class BlockerEngine
                     var st = project.Stages[i];
                     var sr = eval.Stages[i];
                     if (sr.Bypassed) continue;
+                    if (sr.StageOip3Dbm is not double oip3 || !double.IsFinite(oip3)) continue;
 
                     double fA = tA.Stages[i].FreqOutMhz;
                     double fB = tB.Stages[i].FreqOutMhz;
-                    double fImLocal = Math.Abs(2.0 * fA - fB);
-                    bool inBandHere = Math.Abs(fImLocal - sr.FreqOutMhz) <= bwMhz * 0.5;
-                    if (i == nStages - 1) fImAtOut = fImLocal;
-                    if (!inBandHere) continue;
-                    anyInBand = true;
-
-                    if (st.Oip3Dbm is not double oip3 || !double.IsFinite(oip3)) continue;
-
+                    double fImCur = Math.Abs(2.0 * fA - fB);
                     double pA = tA.Stages[i].PoutDbm;
                     double pB = tB.Stages[i].PoutDbm;
-                    double pIm3Out = 2.0 * pA + pB - 2.0 * oip3;
-                    double pIm3In = pIm3Out - sr.CumGainDb;
+                    double pImCur = 2.0 * pA + pB - 2.0 * oip3;
+
+                    // Propagate stage-i IM3 tone through every downstream stage j > i
+                    for (int j = i + 1; j < nStages; j++)
+                    {
+                        var stJ = project.Stages[j];
+                        var srJ = eval.Stages[j];
+                        if (srJ.Bypassed) continue;
+
+                        double gainJ = ResolveBlockerStageGainDb(project, stJ, srJ, fImCur, activeState, s2pMap, out _);
+                        pImCur += gainJ;
+                        if (stJ.Mixer != null && srJ.EffectiveLoFreqMhz is double loJ && loJ > 0.0)
+                        {
+                            double imgJ = FreqPlanEngine.ComputeInputPortImageMhz(srJ.FreqInMhz, loJ, stJ.Mixer.Mode);
+                            bool imHitsImg = imgJ > 0.0 && Math.Abs(fImCur - imgJ) <= bwMhz * 0.5;
+                            fImCur = (imHitsImg && stJ.Mixer.Mode == MixerMode.UpConvert)
+                                ? Math.Abs(fImCur - loJ)
+                                : SpurEngine.ComputeOutputFreq(fImCur, loJ, stJ.Mixer.Mode);
+                        }
+                    }
+
+                    bool fallsInFinal = Math.Abs(fImCur - finalTargetFreqMhz) <= bwMhz * 0.5;
+                    if (!fallsInFinal) continue;
+                    anyInBand = true;
+
+                    double pIm3In = pImCur - sum.TotalGainDb;
                     double pMw = CascadeEngine.DbmToMw(pIm3In);
                     sumPowerMw += pMw;
                     sumVolt += Math.Sqrt(Math.Max(pMw, 0.0));
@@ -459,6 +499,7 @@ public static class BlockerEngine
                     if (pIm3In > bestStageIm3In)
                     {
                         bestStageIm3In = pIm3In;
+                        fImAtOut = fImCur;
                         domStageIdx = i + 1;
                         domStageName = st.Name;
                     }
@@ -517,11 +558,15 @@ public static class BlockerEngine
                 double offsetMhz = Math.Abs(sp.FreqInMhz - sr.FreqInMhz);
                 if (offsetMhz <= bwMhz * 0.5) continue; // Co-channel / in-band blocker is direct interference, not reciprocal mixing
 
-                double loPn = pnCfg.SampleDbcHz(offsetMhz * 1e6);
+                double offsetHz = offsetMhz * 1e6;
+                double halfBwHz = bwHz * 0.5;
+                // Analytical passband integration matches PhaseNoiseEngine and eliminates near-band-edge spot error
+                double rmSsbInt = PhaseNoiseEngine.IntegrateSingleLoSsbAnalytical(pnCfg, offsetHz - halfBwHz, offsetHz + halfBwHz);
+                double loPnEffDbcHz = 10.0 * Math.Log10(Math.Max(rmSsbInt / bwHz, 1e-30));
                 double blockerRefInDbm = sp.PinDbm - preGainDb;
                 double upstreamRej = Math.Max(0.0, tr.Source.PowerDbm - blockerRefInDbm);
-                double recNoiseInDbm = blockerRefInDbm + loPn + 10.0 * Math.Log10(bwHz);
-                double recMw = CascadeEngine.DbmToMw(recNoiseInDbm);
+                double recMw = CascadeEngine.DbmToMw(blockerRefInDbm) * Math.Max(rmSsbInt, 0.0);
+                double recNoiseInDbm = CascadeEngine.MwToDbm(Math.Max(recMw, 1e-30));
                 totalRecMw += recMw;
                 double singleDesense = 10.0 * Math.Log10(1.0 + recMw / Math.Max(mdsMw, 1e-24));
 
@@ -533,7 +578,7 @@ public static class BlockerEngine
                     OffsetMhz = offsetMhz,
                     ResidualBlockerAtMixerInDbm = sp.PinDbm,
                     UpstreamRejectionDb = upstreamRej,
-                    LoPhaseNoiseDbcHz = loPn,
+                    LoPhaseNoiseDbcHz = loPnEffDbcHz,
                     ReciprocalNoiseInDbm = recNoiseInDbm,
                     DesenseDb = singleDesense
                 });
@@ -544,13 +589,42 @@ public static class BlockerEngine
             ? 10.0 * Math.Log10(1.0 + totalRecMw / Math.Max(mdsMw, 1e-24))
             : 0.0;
 
-        // 5. Combined sensitivity degradation (thermal elevated by blocking + reciprocal mixing + in-band IM3)
+        // 4b. B-P0-01: Direct co-channel / image-translated interference landing inside the final output passband
+        double totalDirectInBandMw = 0.0;
+        var directBlockerNames = new List<string>();
+        foreach (var tr in traces)
+        {
+            if (tr.Stages.Count == 0) continue;
+            var lastPt = tr.Stages[^1];
+            if (!lastPt.InSignalPassband) continue;
+            double directInDbm = lastPt.PoutDbm - sum.TotalGainDb;
+            double directMw = CascadeEngine.DbmToMw(directInDbm);
+            if (double.IsFinite(directMw) && directMw > 0.0)
+            {
+                totalDirectInBandMw += directMw;
+                directBlockerNames.Add(tr.Source.Name);
+            }
+        }
+        double directInBandDesenseDb = totalDirectInBandMw > 0.0
+            ? 10.0 * Math.Log10(1.0 + totalDirectInBandMw / Math.Max(mdsMw, 1e-24))
+            : 0.0;
+        double? totalDirectInBandInDbm = totalDirectInBandMw > 0.0
+            ? CascadeEngine.MwToDbm(totalDirectInBandMw)
+            : null;
+        bool hasDirectInBand = directBlockerNames.Count > 0;
+
+        // 5. Combined sensitivity degradation (thermal elevated by blocking + reciprocal mixing + in-band IM3 + direct in-band interference)
         double blockedThermalMw = mdsMw * CascadeEngine.DbToLin(blockingDesenseDb);
-        double totalNoiseMw = blockedThermalMw + totalRecMw + totalInBandIm3Mw;
+        double totalNoiseMw = blockedThermalMw + totalRecMw + totalInBandIm3Mw + totalDirectInBandMw;
         double totalDesenseDb = Math.Max(0.0, 10.0 * Math.Log10(Math.Max(totalNoiseMw / Math.Max(mdsMw, 1e-24), 1.0)));
 
         string dominant;
-        if (totalDesenseDb < 0.1 && (!worstB1Margin.HasValue || worstB1Margin.Value > 6.0))
+        if (hasDirectInBand && directInBandDesenseDb >= 0.2
+            && directInBandDesenseDb >= blockingDesenseDb
+            && directInBandDesenseDb >= im3DesenseDb
+            && directInBandDesenseDb >= recDesenseDb)
+            dominant = Pick($"带内直接/镜像干扰主导 ({directBlockerNames[0]})", $"Direct in-band / image interference ({directBlockerNames[0]})");
+        else if (totalDesenseDb < 0.1 && !hasDirectInBand && (!worstB1Margin.HasValue || worstB1Margin.Value > 6.0))
             dominant = Pick("抗阻塞裕量充足", "Sufficient blocking margin");
         else if (blockingDesenseDb >= recDesenseDb && blockingDesenseDb >= im3DesenseDb && blockingDesenseDb >= 0.2)
             dominant = Pick($"前端压敏主导 (S{worstStageIdx} {worstStageName})", $"Compression-dominated (S{worstStageIdx} {worstStageName})");
@@ -558,12 +632,14 @@ public static class BlockerEngine
             dominant = Pick($"三阶互调主导 ({im3Products[0].Formula})", $"IM3-dominated ({im3Products[0].Formula})");
         else if (recDesenseDb >= 0.2)
             dominant = Pick($"倒易混频主导 (S{recItems[0].MixerStageIdx} {recItems[0].MixerStageName})", $"Reciprocal-mixing dominated (S{recItems[0].MixerStageIdx} {recItems[0].MixerStageName})");
+        else if (hasDirectInBand)
+            dominant = Pick($"带内直接/镜像干扰 ({directBlockerNames[0]})", $"Direct in-band / image interference ({directBlockerNames[0]})");
         else
             dominant = Pick($"临近 B1dB 阻塞点 (S{worstStageIdx} {worstStageName})", $"Near B1dB blocking (S{worstStageIdx} {worstStageName})");
 
         BlockerSeverity sev = (totalDesenseDb >= 3.0 || (worstB1Margin.HasValue && worstB1Margin.Value <= 0.0))
             ? BlockerSeverity.Critical
-            : (totalDesenseDb >= 1.0 || (worstB1Margin.HasValue && worstB1Margin.Value <= 6.0))
+            : (totalDesenseDb >= 1.0 || hasDirectInBand || (worstB1Margin.HasValue && worstB1Margin.Value <= 6.0))
                 ? BlockerSeverity.Warning
                 : BlockerSeverity.Clean;
 
@@ -577,8 +653,11 @@ public static class BlockerEngine
             BlockingDesenseDb = blockingDesenseDb,
             ReciprocalDesenseDb = recDesenseDb,
             Im3DesenseDb = im3DesenseDb,
+            DirectInBandDesenseDb = directInBandDesenseDb,
             TotalDesenseDb = totalDesenseDb,
             TotalInBandIm3InDbm = totalIm3InDbm,
+            TotalDirectInBandInDbm = totalDirectInBandInDbm,
+            HasDirectInBandBlocker = hasDirectInBand,
             WorstMarginToB1Db = worstB1Margin,
             WorstStageIdx = worstStageIdx,
             WorstStageName = worstStageName,
@@ -625,8 +704,9 @@ public static class BlockerEngine
         if (st.Kind is StageKind.Filter or StageKind.SwitchFilterBank)
         {
             int? chOverride = (state != null && state.StageChannelOverrides.TryGetValue(st.Id, out int ch)) ? ch : null;
-            stageRejDb = SParamEngine.EvaluatePreselectorRejectionAt(st, sr.FreqInMhz, blockerFreqMhz, chOverride);
-            return sr.StageGainDb - stageRejDb;
+            double relGainDb = SParamEngine.EvaluateRelativeFilterGainDb(st, sr.FreqInMhz, blockerFreqMhz, chOverride);
+            stageRejDb = Math.Max(0.0, -relGainDb);
+            return sr.StageGainDb + relGainDb;
         }
 
         if (st.Kind == StageKind.Cable && sr.FreqInMhz > 0.0 && blockerFreqMhz > 0.0)

@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using RFPlanner.App.Controls;
 using RFPlanner.App.Helpers;
@@ -23,6 +24,7 @@ public partial class ComponentPickerDialog : Window
     private readonly string _currentPartNumber;
     private string? _selectedVendor; // null = All vendors
     private bool _ready;
+    private readonly DispatcherTimer _searchDebounceTimer;
 
     // SQLite-backed + pre-allocated fixed-slot virtual table: instant even at 10,000+ parts!
     private readonly List<VendorButtonHandle> _vendorButtons = new();
@@ -99,7 +101,14 @@ public partial class ComponentPickerDialog : Window
         _targetKind = targetKind;
         _currentPartNumber = currentPartNumber;
 
+        _searchDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _searchDebounceTimer.Tick += (_, _) =>
+        {
+            _searchDebounceTimer.Stop();
+            if (_ready) RefreshList();
+        };
         InitializeComponent();
+        Closed += (_, _) => _searchDebounceTimer.Stop();
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == System.Windows.Input.Key.Enter && (System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Control) != 0)
@@ -245,12 +254,10 @@ public partial class ComponentPickerDialog : Window
         };
         var res = _app.Library.Query(query);
 
+        // LibraryDatabase.Query already auto-falls back to all vendors when _selectedVendor has 0 matches;
+        // sync local state without issuing a redundant duplicate SQLite query.
         if (_selectedVendor != null && !res.VendorCounts.Any(v => string.Equals(v.Vendor, _selectedVendor, StringComparison.OrdinalIgnoreCase)))
-        {
             _selectedVendor = null;
-            query.Vendor = null;
-            res = _app.Library.Query(query);
-        }
 
         string orderSig = string.Join("|", res.VendorCounts.Select(v => v.Vendor));
         if (_lastVendorOrderSig == orderSig && _vendorButtons.Count == res.VendorCounts.Count + 1)
@@ -310,6 +317,14 @@ public partial class ComponentPickerDialog : Window
             ModernMessageDialog.Show(this, Loc.Get("Picker.PdfMissing"), Loc.Get("Picker.OpenPdf"), MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (!LibraryAssetKind.DatasheetPdf.IsAllowedExtension(full))
+        {
+            ModernMessageDialog.Show(this,
+                AppLanguage.Pick($"出于安全原因，已阻止打开非 PDF 文件：{Path.GetFileName(full)}",
+                                 $"Blocked opening non-PDF file for safety: {Path.GetFileName(full)}"),
+                Loc.Get("Picker.OpenPdf"), MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         try { Process.Start(new ProcessStartInfo(full) { UseShellExecute = true }); }
         catch (Exception ex) { ModernMessageDialog.Show(this, Loc.Format("Picker.PdfOpenFail", ex.Message), Loc.Get("Picker.OpenPdf"), MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
@@ -336,12 +351,24 @@ public partial class ComponentPickerDialog : Window
         }
     }
 
-    private void Filter_Changed(object sender, RoutedEventArgs e) => RefreshList();
+    private void Filter_Changed(object sender, RoutedEventArgs e)
+    {
+        _searchDebounceTimer.Stop();
+        RefreshList();
+    }
+
     private void SearchBox_Changed(object sender, TextChangedEventArgs e)
     {
         bool hasText = !string.IsNullOrEmpty(SearchBox.Text);
         SearchPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
         SearchClearBtn.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        if (IsLoaded && SearchBox.IsKeyboardFocused)
+        {
+            _searchDebounceTimer.Stop();
+            _searchDebounceTimer.Start();
+            return;
+        }
+        _searchDebounceTimer.Stop();
         RefreshList();
     }
 

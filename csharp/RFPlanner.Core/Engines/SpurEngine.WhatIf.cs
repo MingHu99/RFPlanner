@@ -456,7 +456,21 @@ public static partial class SpurEngine
         for (int i = 0; i < nBins; i++)
         {
             double fIf = sLo + i * step;
-            var bin = EvaluateWhatIfPointInternal(cfg, rfLo, rfHi, rfMid, halfBw, fIf, thresholdDbc, mode, sweptLo, maxM, maxN, levelCache);
+            var centerBin = EvaluateWhatIfPointInternal(cfg, rfLo, rfHi, rfMid, halfBw, fIf, thresholdDbc, mode, sweptLo, maxM, maxN, levelCache);
+            var bin = new WhatIfBin
+            {
+                IfCenterMhz = centerBin.IfCenterMhz,
+                RequiredLoMhz = centerBin.RequiredLoMhz,
+                WorstSpurDbc = centerBin.WorstSpurDbc,
+                WorstFormula = centerBin.WorstFormula,
+                InBandSpurCount = centerBin.InBandSpurCount,
+                IsAchievable = centerBin.IsAchievable,
+                IsSpurFree = centerBin.IsSpurFree,
+                CenterWorstSpurDbc = centerBin.InBandSpurCount > 0 ? centerBin.WorstSpurDbc : null,
+                CenterInBandSpurCount = centerBin.InBandSpurCount,
+                CenterIsSpurFree = centerBin.IsSpurFree,
+                HasBinEnvelopeSpur = false
+            };
             if (bin.IsAchievable && forbidden.Count > 0)
             {
                 double cellLo = Math.Max(fIf - step * 0.5, domLo);
@@ -488,7 +502,11 @@ public static partial class SpurEngine
                         WorstFormula = worstFormula,
                         InBandSpurCount = cnt,
                         IsAchievable = true,
-                        IsSpurFree = false
+                        IsSpurFree = false,
+                        CenterWorstSpurDbc = bin.CenterWorstSpurDbc,
+                        CenterInBandSpurCount = bin.CenterInBandSpurCount,
+                        CenterIsSpurFree = bin.CenterIsSpurFree,
+                        HasBinEnvelopeSpur = true
                     };
                 }
             }

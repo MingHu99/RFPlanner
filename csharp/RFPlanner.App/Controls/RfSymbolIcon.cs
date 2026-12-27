@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using RFPlanner.App.Helpers;
@@ -7,9 +6,10 @@ using RFPlanner.Core.Models;
 namespace RFPlanner.App.Controls;
 
 /// <summary>
-/// Crisp scalable IEEE / GB RF schematic vector symbol for all 10 RF stage kinds,
-/// with automatic LowPass / HighPass / BandPass / BandStop wave-slashing for Filters.
-/// Designed on a canonical 52x36 coordinate space and scaled cleanly to any DPI/size.
+/// Precision Trace scalable vector RF component glyphs (24x24 canonical master grid)
+/// covering all 11 RF cascade stage kinds and their subtypes:
+/// - Neutral graphite structure layer + 6 semantic instrument trace colors + 15% soft glow fill.
+/// - Zero outer box clutter; automatic optical stroke weight compensation at small card sizes.
 /// </summary>
 public sealed class RfSymbolIcon : FrameworkElement
 {
@@ -93,15 +93,12 @@ public sealed class RfSymbolIcon : FrameworkElement
         set => SetValue(BypassedProperty, value);
     }
 
-    private static readonly Typeface BadgeFont = new(
-        new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-
     private bool _themeDirty;
 
     public RfSymbolIcon()
     {
-        Width = 38;
-        Height = 26;
+        Width = 26;
+        Height = 24;
         SnapsToDevicePixels = false;
         Loaded += (_, _) =>
         {
@@ -129,253 +126,329 @@ public sealed class RfSymbolIcon : FrameworkElement
         double h = ActualHeight > 0 ? ActualHeight : Height;
         if (!double.IsFinite(w) || !double.IsFinite(h) || w <= 2 || h <= 2) return;
 
-        double scale = Math.Min(w / 50.0, h / 38.0);
-        double dx = (w - 50.0 * scale) * 0.5;
-        double dy = (h - 38.0 * scale) * 0.5;
+        double box = Math.Min(w, h);
+        double dx = (w - box) * 0.5;
+        double dy = (h - box) * 0.5;
 
-        dc.PushTransform(new TranslateTransform(dx, dy));
-        dc.PushTransform(new ScaleTransform(scale, scale));
-        if (Bypassed) dc.PushOpacity(0.45);
-
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        DrawSymbol(dc, Kind, FilterType, SplitterType, SwitchType, SfbBranchCount, SfbActiveBranch, 25.0, 19.0, dpi, AttenuatorType, ThemeManager.IsDark);
-
+        if (Bypassed) dc.PushOpacity(0.62);
+        DrawGlyph24(dc, Kind, FilterType, SplitterType, SwitchType, SfbBranchCount, SfbActiveBranch,
+            dx, dy, box, AttenuatorType, ThemeManager.IsDark);
         if (Bypassed) dc.Pop();
-        dc.Pop();
-        dc.Pop();
     }
 
+    // ─── Cached Frozen Brushes, Pens & 24x24 Master Geometries ──────────────────────────────
     private static readonly Dictionary<uint, SolidColorBrush> BrushCache = new();
-    private static readonly Dictionary<(uint Color, int WidthKey), Pen> PenCache = new();
+    private static readonly Dictionary<(uint Argb, int WidthKey, bool Dotted), Pen> PenCache = new();
+    private static readonly Dictionary<string, Geometry> GeoCache = new(StringComparer.Ordinal);
 
-    private static SolidColorBrush B(byte r, byte g, byte b)
+    private static SolidColorBrush B(byte a, byte r, byte g, byte b)
     {
-        uint key = ((uint)r << 16) | ((uint)g << 8) | b;
+        uint key = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
         if (!BrushCache.TryGetValue(key, out var brush))
         {
-            brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+            brush = new SolidColorBrush(Color.FromArgb(a, r, g, b));
             brush.Freeze();
             BrushCache[key] = brush;
         }
         return brush;
     }
 
-    private static Pen P(byte r, byte g, byte b, double w = 1.8)
+    private static SolidColorBrush B(byte r, byte g, byte b) => B(0xFF, r, g, b);
+
+    private static Pen P(byte a, byte r, byte g, byte b, double w, bool dotted = false)
     {
-        uint cKey = ((uint)r << 16) | ((uint)g << 8) | b;
+        uint keyCol = ((uint)a << 24) | ((uint)r << 16) | ((uint)g << 8) | b;
         int wKey = (int)Math.Round(w * 100.0);
-        if (!PenCache.TryGetValue((cKey, wKey), out var pen))
+        if (!PenCache.TryGetValue((keyCol, wKey, dotted), out var pen))
         {
-            pen = new Pen(B(r, g, b), w) { LineJoin = PenLineJoin.Round, StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+            pen = new Pen(B(a, r, g, b), w)
+            {
+                LineJoin = PenLineJoin.Round,
+                StartLineCap = PenLineCap.Round,
+                EndLineCap = PenLineCap.Round
+            };
+            if (dotted)
+            {
+                pen.DashCap = PenLineCap.Round;
+                pen.DashStyle = new DashStyle([0.0, 2.3], 0.0);
+            }
             pen.Freeze();
-            PenCache[(cKey, wKey)] = pen;
+            PenCache[(keyCol, wKey, dotted)] = pen;
         }
         return pen;
     }
 
+    private static Pen P(byte r, byte g, byte b, double w, bool dotted = false) => P(0xFF, r, g, b, w, dotted);
+
+    private static Geometry G(string pathData)
+    {
+        if (!GeoCache.TryGetValue(pathData, out var geo))
+        {
+            geo = Geometry.Parse(pathData);
+            if (geo.CanFreeze) geo.Freeze();
+            GeoCache[pathData] = geo;
+        }
+        return geo;
+    }
+
+    /// <summary>
+    /// Legacy-compatible entry point (centered at cx, cy inside a ~50x38 canonical coordinate box,
+    /// used by RfChartCanvas stage-axis thumbnails).
+    /// </summary>
     public static void DrawSymbol(DrawingContext dc, StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, int sfbBranches, int sfbActive, double cx, double cy, double dpi, AttenuatorType attenuatorType = AttenuatorType.Dsa, bool darkMode = false)
     {
-        // Adaptive fills & strokes for Apple Daylight (Light) vs Linear Dark Precision (Dark)
-        var neutralFill = darkMode ? B(0x1E, 0x29, 0x3B) : B(0xF8, 0xFA, 0xFC);
-        var neutralBoxPen = darkMode ? P(0x94, 0xA3, 0xB8, 1.8) : P(0x33, 0x41, 0x55, 1.8);
-        var strongBoxPen = darkMode ? P(0xCB, 0xD5, 0xE1, 1.8) : P(0x0F, 0x17, 0x2A, 1.8);
-        var accentBlue = darkMode ? P(0x38, 0xBD, 0xF8, 2.0) : P(0x02, 0x84, 0xC7, 2.0);
-        var accentBlue18 = darkMode ? P(0x38, 0xBD, 0xF8, 1.85) : P(0x02, 0x84, 0xC7, 1.85);
-        var accentFill = darkMode ? B(0x0E, 0x2C, 0x47) : B(0xE0, 0xF2, 0xFE);
-        var accentNode = darkMode ? B(0x38, 0xBD, 0xF8) : B(0x02, 0x84, 0xC7);
+        _ = dpi;
+        const double box = 36.0;
+        DrawGlyph24(dc, kind, filterType, splitterType, switchType, sfbBranches, sfbActive,
+            cx - box * 0.5, cy - box * 0.5, box, attenuatorType, darkMode);
+    }
 
-        switch (kind)
+    /// <summary>
+    /// Renders a Precision Trace 24x24 RF glyph scaled uniformly into the square (x, y, boxSize, boxSize).
+    /// </summary>
+    public static void DrawGlyph24(
+        DrawingContext dc,
+        StageKind kind,
+        FilterType filterType,
+        SplitterType splitterType,
+        SwitchType switchType,
+        int sfbBranches,
+        int sfbActive,
+        double x,
+        double y,
+        double boxSize,
+        AttenuatorType attenuatorType = AttenuatorType.Dsa,
+        bool darkMode = false)
+    {
+        if (boxSize <= 1.0) return;
+        double scale = boxSize / 24.0;
+        // Slight optical stroke boost at <= 22 px card thumbnails so 1.5/1.95 strokes stay crisp
+        double k = boxSize <= 22.0 ? 1.07 : 1.0;
+
+        // Precision Trace palette: neutral graphite structure + 6 semantic instrument trace accents
+        (byte R, byte G, byte B) ink = darkMode ? ((byte)0xDC, (byte)0xE4, (byte)0xEE) : ((byte)0x24, (byte)0x32, (byte)0x42);
+        (byte R, byte G, byte B) dim = darkMode ? ((byte)0x64, (byte)0x74, (byte)0x8B) : ((byte)0x94, (byte)0xA3, (byte)0xB8);
+        (byte R, byte G, byte B) amp = darkMode ? ((byte)0x4C, (byte)0x9D, (byte)0xFF) : ((byte)0x00, (byte)0x6F, (byte)0xE6);
+        (byte R, byte G, byte B) fil = darkMode ? ((byte)0x3C, (byte)0xDC, (byte)0xC6) : ((byte)0x00, (byte)0x86, (byte)0x7B);
+        (byte R, byte G, byte B) mix = darkMode ? ((byte)0xC4, (byte)0x8B, (byte)0xFF) : ((byte)0x8B, (byte)0x3F, (byte)0xD8);
+        (byte R, byte G, byte B) att = darkMode ? ((byte)0xF7, (byte)0xB4, (byte)0x48) : ((byte)0xC0, (byte)0x6B, (byte)0x00);
+        (byte R, byte G, byte B) lim = darkMode ? ((byte)0xFF, (byte)0x6E, (byte)0x64) : ((byte)0xD6, (byte)0x33, (byte)0x2A);
+        (byte R, byte G, byte B) rt = darkMode ? ((byte)0x38, (byte)0xBD, (byte)0xF8) : ((byte)0x02, (byte)0x84, (byte)0xC7);
+        byte glowAlpha = darkMode ? (byte)0x2E : (byte)0x24;
+
+        var inkPen = P(ink.R, ink.G, ink.B, 1.5 * k);
+        var inkBrush = B(ink.R, ink.G, ink.B);
+        var dimPen = P(dim.R, dim.G, dim.B, 1.35 * k);
+        var dimBrush = B(dim.R, dim.G, dim.B);
+
+        dc.PushTransform(new TranslateTransform(x, y));
+        dc.PushTransform(new ScaleTransform(scale, scale));
+        try
         {
-            case StageKind.Amplifier:
-                {
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
+            switch (kind)
+            {
+                case StageKind.Amplifier:
                     {
-                        ctx.BeginFigure(new Point(cx - 20, cy - 16), true, true);
-                        ctx.LineTo(new Point(cx + 20, cy), true, false);
-                        ctx.LineTo(new Point(cx - 20, cy + 16), true, false);
+                        dc.DrawGeometry(null, inkPen, G("M2,12 H5.5 M19.5,12 H22"));
+                        dc.DrawGeometry(B(glowAlpha, amp.R, amp.G, amp.B), P(amp.R, amp.G, amp.B, 1.9 * k), G("M5.5,4.8 L19.5,12 L5.5,19.2 Z"));
+                        dc.DrawLine(P(amp.R, amp.G, amp.B, 2.35 * k), new Point(5.5, 4.8), new Point(5.5, 19.2));
+                        break;
                     }
-                    geo.Freeze();
-                    dc.DrawGeometry(darkMode ? B(0x13, 0x29, 0x4B) : B(0xEF, 0xF6, 0xFF), darkMode ? P(0x60, 0xA5, 0xFA, 2.0) : P(0x1D, 0x4E, 0xD8, 2.0), geo);
-                    break;
-                }
-            case StageKind.Filter:
-                {
-                    dc.DrawRoundedRectangle(neutralFill, strongBoxPen, new Rect(cx - 21, cy - 16, 42, 32), 5, 5);
-                    bool passTop = filterType is FilterType.HighPass or FilterType.BandStop;
-                    bool passMid = filterType is FilterType.BandPass;
-                    bool passBot = filterType is FilterType.LowPass or FilterType.BandStop;
-
-                    void DrawWave(double wy, bool pass)
+                case StageKind.Filter:
                     {
-                        var pen = pass ? accentBlue : (darkMode ? P(0x64, 0x74, 0x8B, 1.35) : P(0x94, 0xA3, 0xB8, 1.35));
-                        var geo = new StreamGeometry();
-                        using (var ctx = geo.Open())
+                        var filFill = B(glowAlpha, fil.R, fil.G, fil.B);
+                        var filPen = P(fil.R, fil.G, fil.B, 1.95 * k);
+                        string fillPath = filterType switch
                         {
-                            ctx.BeginFigure(new Point(cx - 14, wy), false, false);
-                            ctx.QuadraticBezierTo(new Point(cx - 7, wy - 4.4), new Point(cx, wy), true, false);
-                            ctx.QuadraticBezierTo(new Point(cx + 7, wy + 4.4), new Point(cx + 14, wy), true, false);
-                        }
-                        geo.Freeze();
-                        dc.DrawGeometry(null, pen, geo);
-                        if (!pass)
-                            dc.DrawLine(darkMode ? P(0x94, 0xA3, 0xB8, 1.5) : P(0x64, 0x74, 0x8B, 1.5), new Point(cx - 4.5, wy + 3.0), new Point(cx + 4.5, wy - 3.0));
-                    }
-
-                    DrawWave(cy - 8.5, passTop);
-                    DrawWave(cy, passMid);
-                    DrawWave(cy + 8.5, passBot);
-                    break;
-                }
-            case StageKind.SwitchFilterBank:
-                {
-                    bool allOff = sfbBranches <= 0 || sfbActive < 0;
-                    var sfbBorder = allOff ? (darkMode ? P(0xF8, 0x71, 0x71, 1.8) : P(0xDC, 0x26, 0x26, 1.8)) : strongBoxPen;
-                    dc.DrawRoundedRectangle(neutralFill, sfbBorder, new Rect(cx - 22, cy - 16, 44, 32), 5, 5);
-                    var actPen = accentBlue18;
-                    var dimPen = darkMode ? P(0x64, 0x74, 0x8B, 1.1) : P(0x94, 0xA3, 0xB8, 1.1);
-                    var nodeBrush = allOff ? (darkMode ? B(0xF8, 0x71, 0x71) : B(0xDC, 0x26, 0x26)) : accentNode;
-                    dc.DrawEllipse(nodeBrush, null, new Point(cx - 16.5, cy), 2.1, 2.1);
-                    dc.DrawEllipse(nodeBrush, null, new Point(cx + 16.5, cy), 2.1, 2.1);
-
-                    int n = Math.Clamp(sfbBranches <= 0 ? 3 : sfbBranches, 1, 5);
-                    double boxH = n switch { 1 => 10.0, 2 => 8.5, 3 => 6.4, 4 => 5.0, _ => 4.1 };
-                    double span = n == 1 ? 0.0 : (n <= 3 ? 19.0 : 22.0);
-                    double y0 = cy - span * 0.5;
-                    double step = n == 1 ? 0.0 : span / (n - 1);
-                    int actSlot = allOff ? -1 : Math.Clamp(sfbActive, 0, n - 1);
-
-                    var inactiveBoxFill = darkMode ? B(0x15, 0x1B, 0x26) : Brushes.White;
-                    for (int b = 0; b < n; b++)
-                    {
-                        if (b == actSlot) continue;
-                        double by = y0 + b * step;
-                        dc.DrawLine(dimPen, new Point(cx - 16.5, cy), new Point(cx - 8, by));
-                        dc.DrawLine(dimPen, new Point(cx + 8, by), new Point(cx + 16.5, cy));
-                        dc.DrawRoundedRectangle(inactiveBoxFill, dimPen, new Rect(cx - 8, by - boxH * 0.5, 16, boxH), 1.4, 1.4);
-                    }
-                    if (actSlot >= 0)
-                    {
-                        double by = y0 + actSlot * step;
-                        dc.DrawLine(actPen, new Point(cx - 16.5, cy), new Point(cx - 8, by));
-                        dc.DrawLine(actPen, new Point(cx + 8, by), new Point(cx + 16.5, cy));
-                        dc.DrawRoundedRectangle(accentFill, actPen, new Rect(cx - 8, by - boxH * 0.5, 16, boxH), 1.5, 1.5);
-                    }
-                    break;
-                }
-            case StageKind.Mixer:
-                {
-                    const double r = 15.5, d = 10.8;
-                    dc.DrawEllipse(darkMode ? B(0x0E, 0x2C, 0x47) : B(0xF0, 0xF9, 0xFF), accentBlue, new Point(cx, cy), r, r);
-                    dc.DrawLine(accentBlue18, new Point(cx - d, cy - d), new Point(cx + d, cy + d));
-                    dc.DrawLine(accentBlue18, new Point(cx - d, cy + d), new Point(cx + d, cy - d));
-                    break;
-                }
-            case StageKind.Attenuator:
-                {
-                    dc.DrawRoundedRectangle(darkMode ? B(0x33, 0x25, 0x0B) : B(0xFF, 0xFB, 0xEB), darkMode ? P(0xFB, 0xBF, 0x24, 1.8) : P(0xD9, 0x77, 0x06, 1.8), new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 15, cy), false, false);
-                        ctx.PolyLineTo([
-                            new Point(cx - 9.5, cy - 6.5), new Point(cx - 3.5, cy + 6.5),
-                            new Point(cx + 2.5, cy - 6.5), new Point(cx + 8.5, cy + 6.5), new Point(cx + 15, cy)
-                        ], true, false);
-                    }
-                    geo.Freeze();
-                    var zigPen = darkMode ? P(0xFB, 0xBF, 0x24, 1.8) : P(0xB4, 0x53, 0x09, 1.8);
-                    dc.DrawGeometry(null, zigPen, geo);
-                    if (attenuatorType.IsTunable())
-                    {
-                        var arrPen = darkMode ? P(0xFD, 0xE6, 0x8A, 1.45) : P(0xB4, 0x53, 0x09, 1.45);
-                        dc.DrawLine(arrPen, new Point(cx - 11, cy + 11), new Point(cx + 11, cy - 11));
-                        dc.DrawLine(arrPen, new Point(cx + 11, cy - 11), new Point(cx + 5.5, cy - 10));
-                        dc.DrawLine(arrPen, new Point(cx + 11, cy - 11), new Point(cx + 10, cy - 5.5));
-                    }
-                    break;
-                }
-            case StageKind.Equalizer:
-                {
-                    dc.DrawRoundedRectangle(neutralFill, neutralBoxPen, new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    var gridP = darkMode ? P(0x47, 0x55, 0x69, 1.0) : P(0xCB, 0xD5, 0xE1, 1.0);
-                    dc.DrawLine(gridP, new Point(cx - 15, cy + 9), new Point(cx + 15, cy + 9));
-                    dc.DrawLine(gridP, new Point(cx - 15, cy - 9), new Point(cx - 15, cy + 9));
-                    dc.DrawLine(darkMode ? P(0x38, 0xBD, 0xF8, 2.2) : P(0x02, 0x84, 0xC7, 2.2), new Point(cx - 13, cy + 7), new Point(cx + 13, cy - 7));
-                    break;
-                }
-            case StageKind.Switch:
-                {
-                    dc.DrawRoundedRectangle(neutralFill, neutralBoxPen, new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    dc.DrawEllipse(accentNode, null, new Point(cx - 11, cy), 2.7, 2.7);
-                    if (switchType == SwitchType.Spst)
-                    {
-                        dc.DrawEllipse(accentNode, null, new Point(cx + 11, cy), 2.7, 2.7);
-                        dc.DrawLine(accentBlue, new Point(cx - 11, cy), new Point(cx + 9.5, cy - 6.0));
-                    }
-                    else
-                    {
-                        double[] ys = switchType switch
-                        {
-                            SwitchType.Sp4t => [cy - 9.5, cy - 3.2, cy + 3.2, cy + 9.5],
-                            SwitchType.Sp6t => [cy - 10.0, cy - 6.0, cy - 2.0, cy + 2.0, cy + 6.0, cy + 10.0],
-                            _ => [cy - 6.5, cy + 6.5]
+                            FilterType.LowPass => "M3,7 H10 C13.5,7 13,18.5 16.5,18.5 H3 Z",
+                            FilterType.HighPass => "M21,7 H14 C10.5,7 11,18.5 7.5,18.5 H21 Z",
+                            FilterType.BandStop => "M3,7 H6.5 C9.5,7 9.5,18.5 12,18.5 C14.5,18.5 14.5,7 17.5,7 H21 V18.5 H3 Z",
+                            _ => "M5.5,18.5 C8.5,18.5 8,7 10.5,7 H13.5 C16,7 15.5,18.5 18.5,18.5 Z"
                         };
-                        double r = ys.Length >= 4 ? 1.9 : 2.6;
-                        for (int i = 0; i < ys.Length; i++)
-                            dc.DrawEllipse(i == 0 ? accentNode : B(0x94, 0xA3, 0xB8), null, new Point(cx + 11, ys[i]), r, r);
-                        dc.DrawLine(accentBlue, new Point(cx - 11, cy), new Point(cx + 11, ys[0]));
+                        string tracePath = filterType switch
+                        {
+                            FilterType.LowPass => "M3,7 H10 C13.5,7 13,18.5 16.5,18.5 H21",
+                            FilterType.HighPass => "M21,7 H14 C10.5,7 11,18.5 7.5,18.5 H3",
+                            FilterType.BandStop => "M3,7 H6.5 C9.5,7 9.5,18.5 12,18.5 C14.5,18.5 14.5,7 17.5,7 H21",
+                            _ => "M3,18.5 H5.5 C8.5,18.5 8,7 10.5,7 H13.5 C16,7 15.5,18.5 18.5,18.5 H21"
+                        };
+                        dc.DrawGeometry(filFill, null, G(fillPath));
+                        dc.DrawLine(dimPen, new Point(3, 18.5), new Point(21, 18.5));
+                        dc.DrawGeometry(null, filPen, G(tracePath));
+                        break;
                     }
-                    break;
-                }
-            case StageKind.Splitter:
-                {
-                    dc.DrawRoundedRectangle(neutralFill, neutralBoxPen, new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    var spPen = accentBlue18;
-                    dc.DrawLine(spPen, new Point(cx - 14, cy), new Point(cx - 2, cy));
-                    double[] ys = splitterType switch
+                case StageKind.SwitchFilterBank:
                     {
-                        SplitterType.Way3 => [cy - 8.5, cy, cy + 8.5],
-                        SplitterType.Way4 => [cy - 9.5, cy - 3.2, cy + 3.2, cy + 9.5],
-                        SplitterType.Way8 => [cy - 10.0, cy - 5.0, cy, cy + 5.0, cy + 10.0],
-                        _ => [cy - 8.0, cy + 8.0]
-                    };
-                    foreach (double y in ys)
-                        dc.DrawLine(spPen, new Point(cx - 2, cy), new Point(cx + 13, y));
-                    break;
-                }
-            case StageKind.Coupler:
-                {
-                    dc.DrawRoundedRectangle(neutralFill, neutralBoxPen, new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    dc.DrawLine(darkMode ? P(0xE2, 0xE8, 0xF0, 2.0) : P(0x0F, 0x17, 0x2A, 2.0), new Point(cx - 14, cy - 4.5), new Point(cx + 14, cy - 4.5));
-                    var cp = accentBlue18;
-                    dc.DrawLine(cp, new Point(cx - 14, cy + 6.5), new Point(cx + 14, cy + 6.5));
-                    var diag = darkMode ? P(0x38, 0xBD, 0xF8, 1.4) : P(0x02, 0x84, 0xC7, 1.4);
-                    dc.DrawLine(diag, new Point(cx - 5.5, cy - 4.5), new Point(cx - 0.5, cy + 6.5));
-                    dc.DrawLine(diag, new Point(cx + 0.5, cy - 4.5), new Point(cx + 5.5, cy + 6.5));
-                    break;
-                }
-            case StageKind.Limiter:
-                {
-                    var limPen = darkMode ? P(0xF8, 0x71, 0x71, 1.8) : P(0xDC, 0x26, 0x26, 1.8);
-                    dc.DrawRoundedRectangle(darkMode ? B(0x36, 0x15, 0x19) : B(0xFE, 0xF2, 0xF2), limPen, new Rect(cx - 21, cy - 15, 42, 30), 5, 5);
-                    var geo = new StreamGeometry();
-                    using (var ctx = geo.Open())
-                    {
-                        ctx.BeginFigure(new Point(cx - 14, cy + 7.5), false, false);
-                        ctx.PolyLineTo([new Point(cx - 5.5, cy + 7.5), new Point(cx + 5.5, cy - 7.5), new Point(cx + 14, cy - 7.5)], true, false);
+                        bool allOff = sfbBranches <= 0 || sfbActive < 0;
+                        int n = Math.Clamp(sfbBranches <= 0 ? 3 : sfbBranches, 1, 5);
+                        int actSlot = allOff ? -1 : Math.Clamp(sfbActive, 0, n - 1);
+                        double[] ys = n switch
+                        {
+                            1 => [12.0],
+                            2 => [7.6, 16.4],
+                            3 => [5.4, 12.0, 18.6],
+                            4 => [4.2, 9.4, 14.6, 19.8],
+                            _ => [3.6, 7.8, 12.0, 16.2, 20.4]
+                        };
+                        double pillH = n switch
+                        {
+                            1 => 5.4,
+                            2 => 4.4,
+                            3 => 3.8,
+                            4 => 3.1,
+                            _ => 2.5
+                        };
+                        const double pillX = 8.2;
+                        const double pillW = 7.6;
+                        const double leftPoleX = 4.2;
+                        const double rightPoleX = 19.8;
+                        double rx = pillH * 0.5;
+
+                        var filFill = B(glowAlpha, fil.R, fil.G, fil.B);
+                        var filPen = P(fil.R, fil.G, fil.B, (n >= 4 ? 1.6 : 1.85) * k);
+                        var inactivePen = P(dim.R, dim.G, dim.B, (n >= 4 ? 1.15 : 1.35) * k);
+
+                        dc.DrawGeometry(null, inkPen, G("M2,12 H4.2 M19.8,12 H22"));
+
+                        for (int b = 0; b < n; b++)
+                        {
+                            if (b == actSlot) continue;
+                            var rect = new Rect(pillX, ys[b] - pillH * 0.5, pillW, pillH);
+                            dc.DrawRoundedRectangle(null, inactivePen, rect, rx, rx);
+                        }
+
+                        if (actSlot >= 0)
+                        {
+                            double ay = ys[actSlot];
+                            dc.DrawLine(filPen, new Point(leftPoleX, 12.0), new Point(pillX, ay));
+                            dc.DrawLine(filPen, new Point(pillX + pillW, ay), new Point(rightPoleX, 12.0));
+                            var actRect = new Rect(pillX, ay - pillH * 0.5, pillW, pillH);
+                            dc.DrawRoundedRectangle(filFill, filPen, actRect, rx, rx);
+                        }
+
+                        var poleBrush = allOff ? B(lim.R, lim.G, lim.B) : inkBrush;
+                        double pr = allOff ? 1.8 : 1.65;
+                        dc.DrawEllipse(poleBrush, null, new Point(leftPoleX, 12.0), pr, pr);
+                        dc.DrawEllipse(poleBrush, null, new Point(rightPoleX, 12.0), pr, pr);
+                        break;
                     }
-                    geo.Freeze();
-                    dc.DrawGeometry(null, darkMode ? P(0xF8, 0x71, 0x71, 2.1) : P(0xDC, 0x26, 0x26, 2.1), geo);
-                    break;
-                }
-            case StageKind.Cable:
-                {
-                    dc.DrawRoundedRectangle(darkMode ? B(0x1E, 0x29, 0x3B) : B(0xF1, 0xF5, 0xF9), neutralBoxPen, new Rect(cx - 21, cy - 8, 42, 16), 8, 8);
-                    dc.DrawLine(darkMode ? P(0xE2, 0xE8, 0xF0, 1.7) : P(0x0F, 0x17, 0x2A, 1.7), new Point(cx - 14, cy), new Point(cx + 19, cy));
-                    dc.DrawEllipse(darkMode ? B(0x33, 0x41, 0x55) : B(0xE2, 0xE8, 0xF0), darkMode ? P(0x94, 0xA3, 0xB8, 1.3) : P(0x47, 0x55, 0x69, 1.3), new Point(cx - 14, cy), 3.2, 6.5);
-                    break;
-                }
+                case StageKind.Mixer:
+                    {
+                        dc.DrawEllipse(B(darkMode ? (byte)0x26 : (byte)0x1F, mix.R, mix.G, mix.B), P(ink.R, ink.G, ink.B, 1.55 * k), new Point(12, 12), 6.5, 6.5);
+                        dc.DrawGeometry(null, inkPen, G("M2,12 H5.5 M18.5,12 H22 M12,18.5 V22"));
+                        dc.DrawGeometry(null, P(mix.R, mix.G, mix.B, 2.0 * k), G("M9.3,9.3 L14.7,14.7 M14.7,9.3 L9.3,14.7"));
+                        break;
+                    }
+                case StageKind.Attenuator:
+                    {
+                        var attPen = P(att.R, att.G, att.B, 1.95 * k);
+                        if (attenuatorType.IsTunable())
+                        {
+                            dc.DrawGeometry(null, inkPen, G("M2,15.5 H5 M19,15.5 H22"));
+                            dc.DrawGeometry(null, P(att.R, att.G, att.B, 1.9 * k), G("M5,15.5 L6.8,11.5 L10.3,19.5 L13.7,11.5 L17.2,19.5 L19,15.5"));
+                            dc.DrawGeometry(null, P(att.R, att.G, att.B, 1.75 * k), G("M9.5,8.5 L16.5,2.5 M12.2,2.5 H16.5 V6.8"));
+                        }
+                        else
+                        {
+                            dc.DrawGeometry(null, inkPen, G("M2,12 H5 M19,12 H22"));
+                            dc.DrawGeometry(null, attPen, G("M5,12 L6.8,7.2 L10.3,16.8 L13.7,7.2 L17.2,16.8 L19,12"));
+                        }
+                        break;
+                    }
+                case StageKind.Equalizer:
+                    {
+                        dc.DrawGeometry(B(glowAlpha, fil.R, fil.G, fil.B), null, G("M3,15.5 H5.5 L18.5,8 H21 V18.5 H3 Z"));
+                        dc.DrawLine(dimPen, new Point(3, 18.5), new Point(21, 18.5));
+                        dc.DrawGeometry(null, P(fil.R, fil.G, fil.B, 2.0 * k), G("M3,15.5 H5.5 L18.5,8 H21"));
+                        break;
+                    }
+                case StageKind.Switch:
+                    {
+                        var rtPen = P(rt.R, rt.G, rt.B, 1.95 * k);
+                        dc.DrawLine(inkPen, new Point(2, 12), new Point(6, 12));
+                        if (switchType == SwitchType.Spst)
+                        {
+                            dc.DrawLine(inkPen, new Point(18.5, 12), new Point(22, 12));
+                            dc.DrawLine(rtPen, new Point(6, 12), new Point(16.2, 6.8));
+                            dc.DrawEllipse(inkBrush, null, new Point(6, 12), 1.9, 1.9);
+                            dc.DrawEllipse(inkBrush, null, new Point(18.5, 12), 1.75, 1.75);
+                        }
+                        else
+                        {
+                            Point[] contacts = switchType switch
+                            {
+                                SwitchType.Sp4t => [new(15.8, 4.2), new(18.3, 9.2), new(18.3, 14.8), new(15.8, 19.8)],
+                                SwitchType.Sp6t => [new(15.2, 3.6), new(17.3, 6.6), new(18.4, 10.2), new(18.4, 13.8), new(17.3, 17.4), new(15.2, 20.4)],
+                                _ => [new(17.4, 6.5), new(17.4, 17.5)]
+                            };
+                            double cr = switchType switch
+                            {
+                                SwitchType.Sp6t => 1.2,
+                                SwitchType.Sp4t => 1.45,
+                                _ => 1.75
+                            };
+                            dc.DrawLine(rtPen, new Point(6, 12), contacts[0]);
+                            dc.DrawEllipse(inkBrush, null, new Point(6, 12), 1.9, 1.9);
+                            for (int i = 0; i < contacts.Length; i++)
+                                dc.DrawEllipse(i == 0 ? inkBrush : dimBrush, null, contacts[i], cr, cr);
+                        }
+                        break;
+                    }
+                case StageKind.Splitter:
+                    {
+                        double sw = splitterType switch
+                        {
+                            SplitterType.Way8 => 1.55,
+                            SplitterType.Way4 => 1.75,
+                            _ => 1.95
+                        };
+                        var rtPen = P(rt.R, rt.G, rt.B, sw * k);
+                        dc.DrawLine(inkPen, new Point(2, 12), new Point(8.5, 12));
+                        string branches = splitterType switch
+                        {
+                            SplitterType.Way3 => "M8.5,12 H21.5 M8.5,12 C12.5,12 12.5,5.5 16.5,5.5 H21.5 M8.5,12 C12.5,12 12.5,18.5 16.5,18.5 H21.5",
+                            SplitterType.Way4 => "M8.5,12 C12.5,12 12.5,4.5 16.5,4.5 H21.5 M8.5,12 C12.5,12 12.5,9.5 16.5,9.5 H21.5 M8.5,12 C12.5,12 12.5,14.5 16.5,14.5 H21.5 M8.5,12 C12.5,12 12.5,19.5 16.5,19.5 H21.5",
+                            SplitterType.Way8 => "M8.5,12 H21.5 M8.5,12 C12.5,12 12.5,4 16.5,4 H21.5 M8.5,12 C12.5,12 12.5,8 16.5,8 H21.5 M8.5,12 C12.5,12 12.5,16 16.5,16 H21.5 M8.5,12 C12.5,12 12.5,20 16.5,20 H21.5",
+                            _ => "M8.5,12 C12.5,12 12.5,6.5 16.5,6.5 H21.5 M8.5,12 C12.5,12 12.5,17.5 16.5,17.5 H21.5"
+                        };
+                        dc.DrawGeometry(null, rtPen, G(branches));
+                        dc.DrawEllipse(B(rt.R, rt.G, rt.B), null, new Point(8.5, 12), 1.95, 1.95);
+                        break;
+                    }
+                case StageKind.Coupler:
+                    {
+                        dc.DrawLine(P(ink.R, ink.G, ink.B, 1.65 * k), new Point(2, 7.5), new Point(22, 7.5));
+                        dc.DrawGeometry(null, P(ink.R, ink.G, ink.B, 1.45 * k), G("M17.5,14 V16.8 M15,16.8 H20 M16.3,19.2 H18.7"));
+                        dc.DrawGeometry(null, P(rt.R, rt.G, rt.B, 1.95 * k), G("M4.2,18.5 L7.6,14 H17.5"));
+                        dc.DrawEllipse(B(rt.R, rt.G, rt.B), null, new Point(4.2, 18.5), 1.85, 1.85);
+                        break;
+                    }
+                case StageKind.Limiter:
+                    {
+                        var threshPen = P(dim.R, dim.G, dim.B, 1.4 * k, dotted: true);
+                        dc.DrawLine(threshPen, new Point(3, 7), new Point(21, 7));
+                        dc.DrawLine(threshPen, new Point(3, 17), new Point(21, 17));
+                        dc.DrawGeometry(null, P(lim.R, lim.G, lim.B, 2.0 * k), G("M3,12 Q4.5,7 6.5,7 H9 C11,7 13,17 15,17 H17.5 Q19.5,17 21,12"));
+                        break;
+                    }
+                case StageKind.Cable:
+                    {
+                        // Closed coaxial shield cylinder (Option B): opaque outer shield occludes inner conductor
+                        var shieldFill = B(darkMode ? (byte)0x1F : (byte)0x14, rt.R, rt.G, rt.B);
+                        var faceFill = darkMode ? B(0x15, 0x1C, 0x28) : B(0xFF, 0xFF, 0xFF);
+                        var shieldPen = P(ink.R, ink.G, ink.B, 1.55 * k);
+                        dc.DrawGeometry(shieldFill, shieldPen, G("M7.5,6.8 H16.5 C18.2,6.8 19.2,9.1 19.2,12 C19.2,14.9 18.2,17.2 16.5,17.2 H7.5"));
+                        dc.DrawEllipse(faceFill, shieldPen, new Point(7.5, 12.0), 2.6, 5.2);
+                        dc.DrawGeometry(null, P(rt.R, rt.G, rt.B, 2.0 * k), G("M2,12 H7.5 M19.2,12 H22"));
+                        dc.DrawEllipse(B(rt.R, rt.G, rt.B), null, new Point(7.5, 12.0), 1.45, 1.45);
+                        break;
+                    }
+            }
+        }
+        finally
+        {
+            dc.Pop();
+            dc.Pop();
         }
     }
 }

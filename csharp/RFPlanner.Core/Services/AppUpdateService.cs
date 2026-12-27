@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -55,6 +56,9 @@ public static class AppUpdateService
     public const string ReleasesPageUrl = $"https://github.com/{RepoOwner}/{RepoName}/releases";
     private const long MaxDownloadBytes = 512L * 1024 * 1024;
     private const long MaxChecksumsBytes = 256L * 1024;
+    private const long MaxMetadataBytes = 2L * 1024 * 1024;
+    private const int MaxTrustedRedirects = 5;
+    private static readonly long ProgressThrottleTicks = (long)(Stopwatch.Frequency * 0.08);
 
     private static readonly HashSet<string> TrustedHosts = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -247,13 +251,15 @@ public static class AppUpdateService
     {
         string curVer = string.IsNullOrWhiteSpace(currentVersion) ? GetCurrentAppVersion() : NormalizeVersionLabel(currentVersion);
         string url = string.IsNullOrWhiteSpace(apiUrlOverride) ? LatestReleaseApiUrl : apiUrlOverride;
+        bool enforceTrusted = string.IsNullOrWhiteSpace(apiUrlOverride);
 
-        using var http = CreateClient(curVer, handler, TimeSpan.FromSeconds(12));
+        using var http = CreateClient(curVer, handler, TimeSpan.FromSeconds(12), allowAutoRedirect: false);
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, url);
-            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-            using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await SendWithTrustedRedirectsAsync(
+                http, url, HttpCompletionOption.ResponseHeadersRead, ct,
+                req => req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json")),
+                enforceTrustedHost: enforceTrusted).ConfigureAwait(false);
 
             if (resp.StatusCode == HttpStatusCode.NotFound)
             {
@@ -283,7 +289,7 @@ public static class AppUpdateService
                     Pick($"检查更新失败（HTTP {(int)resp.StatusCode}）。", $"Update check failed (HTTP {(int)resp.StatusCode})."));
             }
 
-            string json = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            string json = await ReadBoundedStringAsync(resp.Content, MaxMetadataBytes, ct).ConfigureAwait(false);
             var info = ParseLatestReleaseJson(json, curVer);
             return new AppUpdateCheckResult(true, info, null);
         }
@@ -324,25 +330,52 @@ public static class AppUpdateService
             return new AppUpdateDownloadResult(false, null, false, null, null, Pick("目标保存路径不安全。", "Unsafe target download path."));
 
         string partPath = $"{finalPath}.{Guid.NewGuid():N}.part";
-        using var http = CreateClient(GetCurrentAppVersion(), handler, TimeSpan.FromMinutes(15));
+        using var http = CreateClient(GetCurrentAppVersion(), handler, TimeSpan.FromMinutes(15), allowAutoRedirect: false);
         try
         {
-            string? expectedSha = null;
-            if (checksumsAsset != null && IsTrustedGitHubUrl(checksumsAsset.DownloadUrl))
+            // Fail-closed SHA-256 verification policy:
+            // - Executable installers (.exe) ALWAYS require a valid SHA256SUMS.txt entry.
+            // - Whenever checksumsAsset is supplied, failure to fetch, parse, or locate the asset hash fails closed.
+            bool requireChecksum = safeName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || checksumsAsset != null;
+            if (requireChecksum && (checksumsAsset == null || !IsTrustedGitHubUrl(checksumsAsset.DownloadUrl)))
             {
-                using var sumResp = await http.GetAsync(checksumsAsset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-                if (sumResp.IsSuccessStatusCode)
+                return new AppUpdateDownloadResult(false, null, false, null, null,
+                    Pick("发布版本缺少受信任的 SHA256SUMS.txt 校验清单，已拒绝自动下载安装。请前往 GitHub Releases 页面手动验证。",
+                         "Release is missing a trusted SHA256SUMS.txt manifest. Automatic download was refused for safety; please verify manually on GitHub Releases."));
+            }
+
+            string? expectedSha = null;
+            if (checksumsAsset != null)
+            {
+                using var sumResp = await SendWithTrustedRedirectsAsync(
+                    http, checksumsAsset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+                if (!sumResp.IsSuccessStatusCode)
                 {
-                    long? sumLen = sumResp.Content.Headers.ContentLength;
-                    if (!sumLen.HasValue || sumLen.Value <= MaxChecksumsBytes)
-                    {
-                        string sumText = await sumResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                        expectedSha = ParseSha256ForFile(sumText, safeName);
-                    }
+                    return new AppUpdateDownloadResult(false, null, false, null, null,
+                        Pick($"无法下载 SHA256SUMS.txt 校验清单（HTTP {(int)sumResp.StatusCode}），已中止更新。",
+                             $"Failed to download SHA256SUMS.txt manifest (HTTP {(int)sumResp.StatusCode}). Update aborted for safety."));
+                }
+
+                long? sumLen = sumResp.Content.Headers.ContentLength;
+                if (sumLen.HasValue && sumLen.Value > MaxChecksumsBytes)
+                {
+                    return new AppUpdateDownloadResult(false, null, false, null, null,
+                        Pick("SHA256SUMS.txt 体积超出安全限制，已中止更新。",
+                             "SHA256SUMS.txt exceeds the safety size limit. Update aborted."));
+                }
+
+                string sumText = await ReadBoundedStringAsync(sumResp.Content, MaxChecksumsBytes, ct).ConfigureAwait(false);
+                expectedSha = ParseSha256ForFile(sumText, safeName);
+                if (string.IsNullOrEmpty(expectedSha))
+                {
+                    return new AppUpdateDownloadResult(false, null, false, null, null,
+                        Pick($"校验清单中未找到 {safeName} 对应的 SHA-256 记录，已中止更新。",
+                             $"No SHA-256 entry found for {safeName} in SHA256SUMS.txt. Update aborted for safety."));
                 }
             }
 
-            using (var resp = await http.GetAsync(asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
+            using (var resp = await SendWithTrustedRedirectsAsync(
+                http, asset.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
             {
                 if (!resp.IsSuccessStatusCode)
                 {
@@ -361,6 +394,7 @@ public static class AppUpdateService
                 await using var fs = new FileStream(partPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
                 byte[] buf = new byte[81920];
                 long downloaded = 0;
+                long lastReportTick = 0;
                 int read;
                 while ((read = await netStream.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
                 {
@@ -368,8 +402,17 @@ public static class AppUpdateService
                     if (downloaded > MaxDownloadBytes)
                         throw new InvalidDataException("Download exceeded max size limit.");
                     await fs.WriteAsync(buf.AsMemory(0, read), ct).ConfigureAwait(false);
-                    progress?.Report((downloaded, totalBytes));
+                    if (progress != null)
+                    {
+                        long nowTick = Stopwatch.GetTimestamp();
+                        if (lastReportTick == 0 || nowTick - lastReportTick >= ProgressThrottleTicks)
+                        {
+                            lastReportTick = nowTick;
+                            progress.Report((downloaded, totalBytes));
+                        }
+                    }
                 }
+                progress?.Report((downloaded, totalBytes));
             }
 
             string? actualSha = null;
@@ -383,6 +426,12 @@ public static class AppUpdateService
                     return new AppUpdateDownloadResult(false, null, false, expectedSha, actualSha,
                         Pick("SHA-256 校验失败，已自动删除损坏的安装文件。", "SHA-256 checksum mismatch. The downloaded file was deleted for safety."));
                 }
+            }
+            else if (requireChecksum)
+            {
+                TryDelete(partPath);
+                return new AppUpdateDownloadResult(false, null, false, null, null,
+                    Pick("缺少有效 SHA-256 校验值，已删除未验证文件。", "Missing valid SHA-256 checksum. Unverified file deleted."));
             }
 
             File.Move(partPath, finalPath, overwrite: true);
@@ -664,11 +713,11 @@ public static class AppUpdateService
     {
         try
         {
-            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+            using var resp = await SendWithTrustedRedirectsAsync(http, url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
             if (!resp.IsSuccessStatusCode) return null;
             long? len = resp.Content.Headers.ContentLength;
-            if (len.HasValue && len.Value > 2 * 1024 * 1024) return null;
-            return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (len.HasValue && len.Value > MaxMetadataBytes) return null;
+            return await ReadBoundedStringAsync(resp.Content, MaxMetadataBytes, ct).ConfigureAwait(false);
         }
         catch
         {
@@ -676,9 +725,86 @@ public static class AppUpdateService
         }
     }
 
-    private static HttpClient CreateClient(string currentVersion, HttpMessageHandler? handler, TimeSpan timeout)
+    private static async Task<HttpResponseMessage> SendWithTrustedRedirectsAsync(
+        HttpClient http,
+        string initialUrl,
+        HttpCompletionOption completionOption,
+        CancellationToken ct,
+        Action<HttpRequestMessage>? configure = null,
+        bool enforceTrustedHost = true)
     {
-        var client = handler != null ? new HttpClient(handler, disposeHandler: false) : new HttpClient();
+        string currentUrl = initialUrl;
+        for (int hop = 0; hop <= MaxTrustedRedirects; hop++)
+        {
+            if (enforceTrustedHost && !IsTrustedGitHubUrl(currentUrl))
+                throw new InvalidDataException(Pick("目标地址不在受信任的 GitHub 域名范围内。", "Target URL is outside trusted GitHub hosts."));
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, currentUrl);
+            configure?.Invoke(req);
+            var resp = await http.SendAsync(req, completionOption, ct).ConfigureAwait(false);
+
+            bool isRedirect = resp.StatusCode is HttpStatusCode.MovedPermanently
+                or HttpStatusCode.Found
+                or HttpStatusCode.SeeOther
+                or HttpStatusCode.TemporaryRedirect
+                or HttpStatusCode.PermanentRedirect;
+
+            if (!isRedirect)
+                return resp;
+
+            Uri? loc = resp.Headers.Location;
+            resp.Dispose();
+            if (loc == null)
+                throw new InvalidDataException(Pick("服务器返回了缺少 Location 的重定向。", "Server returned redirect without Location header."));
+            if (hop == MaxTrustedRedirects)
+                throw new InvalidDataException(Pick("重定向次数过多，已中止请求。", "Too many redirects; request aborted."));
+
+            Uri nextUri = loc.IsAbsoluteUri ? loc : new Uri(new Uri(currentUrl), loc);
+            if (!IsTrustedGitHubUrl(nextUri.AbsoluteUri))
+                throw new InvalidDataException(Pick($"已阻止跳转到不受信任的重定向主机：{nextUri.Host}", $"Blocked redirect to untrusted host: {nextUri.Host}"));
+            currentUrl = nextUri.AbsoluteUri;
+        }
+
+        throw new InvalidDataException("Too many redirects.");
+    }
+
+    private static async Task<string> ReadBoundedStringAsync(HttpContent content, long maxBytes, CancellationToken ct)
+    {
+        long? declared = content.Headers.ContentLength;
+        if (declared.HasValue && declared.Value > maxBytes)
+            throw new InvalidDataException($"Response length {declared.Value} exceeds limit {maxBytes} bytes.");
+
+        await using var stream = await content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var ms = new MemoryStream(declared is > 0 and <= 65536 ? (int)declared.Value : 4096);
+        byte[] buf = new byte[8192];
+        long total = 0;
+        int read;
+        while ((read = await stream.ReadAsync(buf, ct).ConfigureAwait(false)) > 0)
+        {
+            total += read;
+            if (total > maxBytes)
+                throw new InvalidDataException($"Response body exceeded {maxBytes} bytes limit.");
+            ms.Write(buf, 0, read);
+        }
+        return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+    }
+
+    private static HttpClient CreateClient(string currentVersion, HttpMessageHandler? handler, TimeSpan timeout, bool allowAutoRedirect = false)
+    {
+        HttpClient client;
+        if (handler != null)
+        {
+            client = new HttpClient(handler, disposeHandler: false);
+        }
+        else
+        {
+            var owned = new SocketsHttpHandler
+            {
+                AllowAutoRedirect = allowAutoRedirect,
+                AutomaticDecompression = DecompressionMethods.All
+            };
+            client = new HttpClient(owned, disposeHandler: true);
+        }
         client.Timeout = timeout;
         client.DefaultRequestHeaders.UserAgent.Clear();
         client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("RFPlanner", NormalizeVersionLabel(currentVersion)));

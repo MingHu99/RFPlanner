@@ -27,6 +27,50 @@ public static class LibraryAssetKindExtensions
         LibraryAssetKind.DatasheetPdf => "规格书 PDF",
         _ => "阻抗匹配文件"
     };
+
+    private static readonly HashSet<string> AllowedS2pExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".s2p", ".s1p", ".s3p", ".s4p", ".txt", ".csv"
+    };
+
+    private static readonly HashSet<string> AllowedPdfExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".pdf"
+    };
+
+    private static readonly HashSet<string> AllowedMatchingExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".s2p", ".s1p", ".s3p", ".s4p", ".pdf",
+        ".png", ".jpg", ".jpeg", ".bmp", ".webp",
+        ".txt", ".csv", ".md", ".json"
+    };
+
+    /// <summary>
+    /// Strict per-kind file extension allowlist enforced across vault attachment, .rflib import,
+    /// SQLite persistence, and OS shell opening (prevents executable/script RCE via crafted .rflib).
+    /// </summary>
+    public static bool IsAllowedExtension(this LibraryAssetKind kind, string? pathOrFileName)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrFileName)) return false;
+        string trimmed = pathOrFileName.Trim();
+        if (trimmed.EndsWith('.') || trimmed.EndsWith(' ')) return false;
+        string ext = Path.GetExtension(trimmed);
+        if (string.IsNullOrEmpty(ext)) return false;
+        return kind switch
+        {
+            LibraryAssetKind.S2p => AllowedS2pExtensions.Contains(ext),
+            LibraryAssetKind.DatasheetPdf => AllowedPdfExtensions.Contains(ext),
+            LibraryAssetKind.MatchingFile => AllowedMatchingExtensions.Contains(ext),
+            _ => false
+        };
+    }
+
+    public static string AllowedExtensionsDisplay(this LibraryAssetKind kind) => kind switch
+    {
+        LibraryAssetKind.S2p => ".s2p/.s1p/.s3p/.s4p/.txt/.csv",
+        LibraryAssetKind.DatasheetPdf => ".pdf",
+        _ => ".s2p/.pdf/.png/.jpg/.txt/.csv/.md/.json"
+    };
 }
 
 public sealed class LibraryAsset

@@ -163,7 +163,7 @@ public partial class DiagramView
                     : (_app.DiagramDetailed
                         ? DiagramExporter.RenderDetailedDiagramSvg(_app.Project, _app.GetCachedEval())
                         : DiagramExporter.RenderBriefDiagramSvg(_app.Project, _app.GetCachedEval()));
-                File.WriteAllText(dlg.FileName, svg, new UTF8Encoding(false));
+                WorkspacePaths.WriteAllTextAtomic(dlg.FileName, svg, new UTF8Encoding(false));
                 _app.StatusMessage = Pick($"已导出矢量 SVG：{Path.GetFileName(dlg.FileName)}", $"Exported SVG: {Path.GetFileName(dlg.FileName)}");
                 _app.Notify();
             }
@@ -197,7 +197,7 @@ public partial class DiagramView
                 string xml = _app.DiagramMode == DiagramViewMode.CustomEditor
                     ? CustomDiagramExporter.RenderDrawioXml(CustomCanvas.Document)
                     : DiagramExporter.RenderDrawioXml(_app.Project, _app.GetCachedEval(), _app.DiagramDetailed);
-                File.WriteAllText(dlg.FileName, xml, new UTF8Encoding(false));
+                WorkspacePaths.WriteAllTextAtomic(dlg.FileName, xml, new UTF8Encoding(false));
                 _app.StatusMessage = Pick($"已导出 Draw.io 框图：{Path.GetFileName(dlg.FileName)}", $"Exported Draw.io diagram: {Path.GetFileName(dlg.FileName)}");
                 _app.Notify();
             }

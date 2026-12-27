@@ -170,11 +170,27 @@ public partial class CascadeView
             {
                 double attDb = s.Bypassed ? 0.0 : Math.Max(-s.StageGainDb, 0.0);
                 AttenInputText = FormatAtten(attDb);
-                AttenMinusTip = Pick($"减少衰减 {AttenStepDb:0.##} dB（提高链路增益）", $"Decrease attenuation by {AttenStepDb:0.##} dB (higher gain)");
-                AttenPlusTip = Pick($"增加衰减 {AttenStepDb:0.##} dB（降低输出电平）", $"Increase attenuation by {AttenStepDb:0.##} dB (lower level)");
-                AttenBoxTip = Pick(
-                    $"{s.EffectiveAttenuatorType.DisplayName()} · 步进 {AttenStepDb:0.##} dB · 输入衰减量(dB)回车生效，↑/↓ 步进",
-                    $"{s.EffectiveAttenuatorType.DisplayName()} · Step {AttenStepDb:0.##} dB · Enter dB or use ↑/↓");
+                if (s.EffectiveAttenuatorType == AttenuatorType.Vva)
+                {
+                    string vStr = s.VvaControlVoltageV.HasValue
+                        ? (s.VvaOutOfCurveRange
+                            ? Pick($" · Vctrl ≈ {s.VvaControlVoltageV.Value:0.##} V（超曲线范围）", $" · Vctrl ≈ {s.VvaControlVoltageV.Value:0.##} V (out of curve)")
+                            : $" · Vctrl = {s.VvaControlVoltageV.Value:0.##} V")
+                        : "";
+                    AttenMinusTip = Pick("微调减小压控衰减（提高链路增益）", "Nudge VVA attenuation down (higher gain)");
+                    AttenPlusTip = Pick("微调增大压控衰减（降低输出电平）", "Nudge VVA attenuation up (lower level)");
+                    AttenBoxTip = Pick(
+                        $"压控衰减器 VVA · 连续压控曲线{vStr} · 输入任意衰减量(dB)回车生效",
+                        $"Voltage-Variable Attenuator (VVA) · Continuous curve{vStr} · Enter any dB value");
+                }
+                else
+                {
+                    AttenMinusTip = Pick($"减少衰减 {AttenStepDb:0.##} dB（提高链路增益）", $"Decrease attenuation by {AttenStepDb:0.##} dB (higher gain)");
+                    AttenPlusTip = Pick($"增加衰减 {AttenStepDb:0.##} dB（降低输出电平）", $"Increase attenuation by {AttenStepDb:0.##} dB (lower level)");
+                    AttenBoxTip = Pick(
+                        $"{s.EffectiveAttenuatorType.DisplayName()} · 步进 {AttenStepDb:0.##} dB · 输入衰减量(dB)回车生效，↑/↓ 步进",
+                        $"{s.EffectiveAttenuatorType.DisplayName()} · Step {AttenStepDb:0.##} dB · Enter dB or use ↑/↓");
+                }
             }
             else
             {

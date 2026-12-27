@@ -321,10 +321,11 @@ public static class ExcelExporter
                 string maxPinLbl = Pick("超最大输入 Pin", "Exceeds Max Pin");
                 string clampLbl = Pick("限幅钳位", "Clamped");
                 string nearLbl = Pick("临近压缩", "Near Comp");
+                string nearThr = CascadeEngine.NearCompressionMarginDb.ToString("0.####", Inv);
                 string innerExpr = isClampingLimiter
-                    ? $"IF(O{r}<0,\"{clampLbl}\",\"{okLbl}\")"
+                    ? $"IF(O{r}<=0,\"{clampLbl}\",\"{okLbl}\")"
                     : hasFiniteOp1
-                        ? $"IF(O{r}<0,\"{ovLbl}\",IF(O{r}<=3,\"{nearLbl}\",\"{okLbl}\"))"
+                        ? $"IF(O{r}<=0,\"{ovLbl}\",IF(O{r}<={nearThr},\"{nearLbl}\",\"{okLbl}\"))"
                         : $"\"{okLbl}\"";
                 if (st.MaxPinDbm is double mp && double.IsFinite(mp))
                     statusFormula = $"IF(M{r}>{mp.ToString("0.####", Inv)},\"{maxPinLbl}\",{innerExpr})";
@@ -342,9 +343,22 @@ public static class ExcelExporter
 
             bool passiveUsesS2pThermalSep = isActivePassive
                 && Math.Abs(res.StageNfDb - CascadeEngine.ComputePassiveEffectiveNfDb(-res.StageGainDb, sum.EffectiveTempK)) > 1e-4;
-            string nfCell = isActivePassive && !passiveUsesS2pThermalSep
-                ? FormulaCell(8, r, $"10*LOG10(1+(10^(MAX(-({gExpr}),0)/10)-1)*(MAX($H$2,1)/290))", res.StageNfDb, SNum2)
-                : NumCell(8, r, res.StageNfDb, SNum2);
+            string nfCell;
+            if (isActivePassive && !passiveUsesS2pThermalSep)
+            {
+                nfCell = FormulaCell(8, r, $"10*LOG10(1+(10^(MAX(-({gExpr}),0)/10)-1)*(MAX($H$2,1)/290))", res.StageNfDb, SNum2);
+            }
+            else if (isActivePassive && passiveUsesS2pThermalSep)
+            {
+                // Preserve exact live temperature linkage for S2P dissipative thermal noise: F(T) = 1 + (Ld - 1) * (T / 290)
+                double fNow = Math.Pow(10.0, res.StageNfDb / 10.0);
+                double ldMinus1 = Math.Max((fNow - 1.0) / Math.Max(sum.EffectiveTempK / CascadeEngine.T0Kelvin, 1e-6), 0.0);
+                nfCell = FormulaCell(8, r, $"10*LOG10(1+({ldMinus1.ToString("G10", Inv)})*(MAX($H$2,1)/290))", res.StageNfDb, SNum2);
+            }
+            else
+            {
+                nfCell = NumCell(8, r, res.StageNfDb, SNum2);
+            }
 
             double rawGain = double.IsFinite(st.GainDb) ? st.GainDb : 0.0;
             double nomGainDb = st.Kind == StageKind.Coupler
@@ -419,13 +433,18 @@ public static class ExcelExporter
             }
 
             string totOp1Cell;
-            bool exactRappSolved = project.Config.EnableCompressionPropagation
-                && (smoothOp1Rows.Count >= 2 || (smoothOp1Rows.Count >= 1 && limiterOp1Rows.Count >= 1));
-            if (!exactRappSolved && (smoothOp1Rows.Count > 0 || limiterOp1Rows.Count > 0) && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
+            bool mixedRappAndLimiter = project.Config.EnableCompressionPropagation
+                && smoothOp1Rows.Count >= 1 && limiterOp1Rows.Count >= 1;
+            if (!mixedRappAndLimiter && (smoothOp1Rows.Count > 0 || limiterOp1Rows.Count > 0) && sum.TotalOp1dbDbm.HasValue && double.IsFinite(sum.TotalOp1dbDbm.Value))
             {
                 var terms = new List<string>();
                 if (smoothOp1Rows.Count > 0)
-                    terms.Add($"K{lastRow}-10*LOG10({string.Join("+", smoothOp1Rows.Select(r => $"10^((K{r}-J{r})/10)"))})");
+                {
+                    // Pure p=2 Rapp compression propagation has exact closed-form live formula: G_tot - 5*log10(sum 10^((G_i - OP1_i)/5))
+                    terms.Add(project.Config.EnableCompressionPropagation
+                        ? $"K{lastRow}-5*LOG10({string.Join("+", smoothOp1Rows.Select(r => $"10^((K{r}-J{r})/5)"))})"
+                        : $"K{lastRow}-10*LOG10({string.Join("+", smoothOp1Rows.Select(r => $"10^((K{r}-J{r})/10)"))})");
+                }
                 foreach (int lr in limiterOp1Rows)
                     terms.Add($"J{lr}+K{lastRow}-K{lr}");
                 string op1Formula = terms.Count == 1 ? terms[0] : $"MIN({string.Join(",", terms)})";

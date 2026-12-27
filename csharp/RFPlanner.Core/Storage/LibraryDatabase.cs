@@ -88,6 +88,7 @@ public sealed partial class LibraryDatabase
             CREATE INDEX IF NOT EXISTS idx_comp_vendor ON components(vendor COLLATE NOCASE);
             CREATE INDEX IF NOT EXISTS idx_comp_kind ON components(kind);
             CREATE INDEX IF NOT EXISTS idx_comp_vendor_kind ON components(vendor COLLATE NOCASE, kind);
+            CREATE INDEX IF NOT EXISTS idx_comp_kind_vendor_nf_gain ON components(kind, vendor COLLATE NOCASE, nf_db, gain_db);
             CREATE INDEX IF NOT EXISTS idx_comp_gain ON components(gain_db);
             CREATE INDEX IF NOT EXISTS idx_comp_nf ON components(nf_db);
             CREATE INDEX IF NOT EXISTS idx_comp_oip3 ON components(oip3_dbm);
@@ -400,6 +401,7 @@ public sealed partial class LibraryDatabase
     private bool UpsertAssetInternal(SqliteConnection conn, SqliteTransaction tx, LibraryAsset asset)
     {
         if (!TryNormalizeManagedAssetRelPath(asset.RelativePath, out string normPath) || ResolveSafePath(normPath) == null) return false;
+        if (!asset.Kind.IsAllowedExtension(normPath)) return false;
         if (IsAssetOwnedByOtherComponent(conn, tx, normPath, asset.ComponentId)) return false;
         asset.RelativePath = normPath;
 
@@ -529,6 +531,10 @@ public sealed partial class LibraryDatabase
     {
         var entry = GetById(componentId) ?? throw new InvalidOperationException(Pick($"未找到器件 {componentId}", $"Component not found: {componentId}"));
         if (!File.Exists(sourceFilePath)) throw new FileNotFoundException(Pick("找不到目标文件", "Target file not found"), sourceFilePath);
+        if (!kind.IsAllowedExtension(sourceFilePath))
+            throw new InvalidDataException(Pick(
+                $"不支持的附件类型：{Path.GetExtension(sourceFilePath)}（允许：{kind.AllowedExtensionsDisplay()}）",
+                $"Unsupported attachment file type: {Path.GetExtension(sourceFilePath)} (allowed: {kind.AllowedExtensionsDisplay()})"));
 
         string safeVendor = WorkspacePaths.SanitizeFileName(entry.Vendor);
         string safePart = WorkspacePaths.SanitizeFileName(entry.Stage.PartNumber);

@@ -430,15 +430,27 @@ public sealed partial class RfChartCanvas
 
             if (sr.FillArea && pts.Count >= 2)
             {
-                var geo = new StreamGeometry();
-                using (var ctx = geo.Open())
+                // Fill each contiguous non-null segment independently so missing/infeasible gaps are never bridged
+                int segStart = 0;
+                while (segStart < pts.Count)
                 {
-                    ctx.BeginFigure(new Point(pts[0].Pt.X, padT + plotH), true, true);
-                    foreach (var p in pts) ctx.LineTo(p.Pt, false, false);
-                    ctx.LineTo(new Point(pts[^1].Pt.X, padT + plotH), false, false);
+                    int segEnd = segStart;
+                    while (segEnd + 1 < pts.Count && pts[segEnd + 1].Idx == pts[segEnd].Idx + 1)
+                        segEnd++;
+                    if (segEnd > segStart)
+                    {
+                        var geo = new StreamGeometry();
+                        using (var ctx = geo.Open())
+                        {
+                            ctx.BeginFigure(new Point(pts[segStart].Pt.X, padT + plotH), true, true);
+                            for (int k = segStart; k <= segEnd; k++) ctx.LineTo(pts[k].Pt, false, false);
+                            ctx.LineTo(new Point(pts[segEnd].Pt.X, padT + plotH), false, false);
+                        }
+                        geo.Freeze();
+                        dc.DrawGeometry(GetAreaGradient(srCol), null, geo);
+                    }
+                    segStart = segEnd + 1;
                 }
-                geo.Freeze();
-                dc.DrawGeometry(GetAreaGradient(srCol), null, geo);
             }
 
             for (int k = 1; k < pts.Count; k++)
@@ -446,6 +458,18 @@ public sealed partial class RfChartCanvas
                 // Do not bridge straight across null/missing stages (e.g., linear passive stages without single-stage OP1dB)
                 if (pts[k].Idx == pts[k - 1].Idx + 1)
                     dc.DrawLine(pen, pts[k - 1].Pt, pts[k].Pt);
+            }
+
+            // Always draw a crisp marker for isolated single points even when Marker == None
+            if (sr.Marker == ChartMarkerShape.None)
+            {
+                for (int k = 0; k < pts.Count; k++)
+                {
+                    bool prevConn = k > 0 && pts[k].Idx == pts[k - 1].Idx + 1;
+                    bool nextConn = k + 1 < pts.Count && pts[k + 1].Idx == pts[k].Idx + 1;
+                    if (!prevConn && !nextConn)
+                        DrawSeriesMarker(dc, pts[k].Pt, srCol, ChartMarkerShape.Circle, radius: 3.2, filled: true);
+                }
             }
 
             if (sr.Marker != ChartMarkerShape.None)
