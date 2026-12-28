@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using RFPlanner.Core.Models;
+using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Engines;
@@ -113,7 +114,9 @@ public static class TradeStudyEngine
             bool isActive = string.Equals(v.Id, project.ActiveVariantId, StringComparison.Ordinal)
                 || (project.Variants == null || project.Variants.Count == 0);
             var subProj = isActive ? project.Clone() : v.ToStandaloneProject();
-            var s2pMap = s2pResolver?.Invoke(subProj);
+            var s2pMap = s2pResolver != null
+                ? s2pResolver(subProj)
+                : ProjectStorage.ResolveProjectS2pMap(subProj).Map;
             var eval = CascadeEngine.EvaluateChain(subProj, s2pMap);
             var sum = eval.Summary;
 

@@ -116,7 +116,7 @@ public partial class StageEditorDialog
             else box.Tag = null;
         }
 
-        void CheckOpt(TextBox box, string label, double? minClamp = null)
+        void CheckOpt(TextBox box, string label, double? minClamp = null, double? maxClamp = null)
         {
             string raw = (box.Text ?? "").Trim();
             if (string.IsNullOrEmpty(raw)) { box.Tag = null; return; }
@@ -126,10 +126,10 @@ public partial class StageEditorDialog
                 errors.Add(Pick($"{label}须为数字", $"{label} must be numeric"));
                 return;
             }
-            if (minClamp.HasValue && v < minClamp.Value)
+            if ((minClamp.HasValue && v < minClamp.Value) || (maxClamp.HasValue && v > maxClamp.Value))
             {
                 box.Tag = "Clamped";
-                notices.Add(Pick($"{label}将限幅≥{minClamp.Value:0.##}", $"{label} will clamp to ≥{minClamp.Value:0.##}"));
+                notices.Add(Pick($"{label}超界将自动限幅", $"{label} out of range (auto-clamped)"));
             }
             else box.Tag = null;
         }
@@ -198,6 +198,25 @@ public partial class StageEditorDialog
         bool idErr = string.IsNullOrWhiteSpace(NameBox.Text);
         NameBox.Tag = idErr ? "Invalid" : null;
         ValidateStageSpecificInputs(errors, notices);
+        CheckOpt(TdRefTempBox, Pick("温漂参考温度", "Drift Ref Temp"), -100.0, 150.0);
+        CheckOpt(TdGainBox, "ΔG/°C", -1.0, 1.0);
+        CheckOpt(TdNfBox, "ΔNF/°C", -1.0, 1.0);
+        CheckOpt(TdOip3Box, "ΔOIP3/°C", -1.0, 1.0);
+        CheckOpt(TdOp1dbBox, "ΔOP1dB/°C", -1.0, 1.0);
+        if (!Stage.TryParseFreqParamTable(FreqParamTableBox.Text, out _, out string? fpErr) && !string.IsNullOrEmpty(fpErr))
+        {
+            FreqParamTableBox.Tag = "Invalid";
+            errors.Add(fpErr);
+        }
+        else
+        {
+            FreqParamTableBox.Tag = null;
+        }
+        bool hasTdGain = TryParse(TdGainBox, out double tdg) && Math.Abs(tdg) > 1e-9;
+        bool hasStateGainOv = _app.Project.ActiveState > 0 && TryParse(StateDeltaGainBox, out double sdg) && Math.Abs(sdg) > 1e-9;
+        if (hasTdGain && hasStateGainOv)
+            notices.Add(Pick("当前级同时配置了温漂 ΔG/°C 与非标称工况增益偏移，两者会叠加计算，请确认未重复计入温漂",
+                "Both TempDrift ΔG/°C and state ΔGain are set; they combine additively — avoid double-counting temperature drift"));
         if (_draftS2pError != null) errors.Add(_draftS2pError);
         if (idErr) errors.Add(Pick("器件名称不能为空", "Stage name is required"));
 

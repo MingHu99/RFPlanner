@@ -141,7 +141,8 @@ public sealed class StageFreqParamPoint
 
 public sealed partial class Stage
 {
-    private static readonly Regex FreqUnitStripRx = new(@"\s*(?:MHz|GHz|dBm|dB)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DbUnitStripRx = new(@"\s*(?:dBm|dB)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex FreqColRx = new(@"^\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\s*(GHz|MHz|kHz|Hz)?\s*$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     /// <summary>Explicit user-selected data provenance tier; null auto-infers from S2P / part metadata.</summary>
     [JsonPropertyName("data_provenance")]
@@ -267,23 +268,58 @@ public sealed partial class Stage
             lineNum++;
             string line = rawLine.Trim();
             if (string.IsNullOrEmpty(line) || line.StartsWith('#') || line.StartsWith("//")) continue;
-            string cleaned = FreqUnitStripRx.Replace(line, "");
-            string[] cols = cleaned.Split([',', ';', '\t'], StringSplitOptions.None)
+            string[] cols = line.Split([',', ';', '\t'], StringSplitOptions.None)
                 .Select(c => c.Trim()).ToArray();
             if (cols.Length < 3)
             {
-                cols = cleaned.Split([' '], StringSplitOptions.RemoveEmptyEntries);
+                // Support whitespace-delimited paste while preserving attached/space-separated units (e.g. "2 GHz 18 dB 1.5 dB")
+                var tokens = line.Split([' '], StringSplitOptions.RemoveEmptyEntries);
+                var merged = new List<string>(5);
+                for (int t = 0; t < tokens.Length; t++)
+                {
+                    string tok = tokens[t];
+                    if (merged.Count > 0 && (tok.Equals("GHz", StringComparison.OrdinalIgnoreCase)
+                        || tok.Equals("MHz", StringComparison.OrdinalIgnoreCase)
+                        || tok.Equals("kHz", StringComparison.OrdinalIgnoreCase)
+                        || tok.Equals("Hz", StringComparison.OrdinalIgnoreCase)
+                        || tok.Equals("dBm", StringComparison.OrdinalIgnoreCase)
+                        || tok.Equals("dB", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        merged[^1] = $"{merged[^1]} {tok}";
+                    }
+                    else
+                    {
+                        merged.Add(tok);
+                    }
+                }
+                cols = merged.ToArray();
             }
             if (cols.Length < 3)
             {
                 error = Pick(
-                    $"第 {lineNum} 行格式错误：至少需要「频率(MHz), 增益(dB), NF(dB)」三列",
-                    $"Line {lineNum}: at least 3 columns required (Freq MHz, Gain dB, NF dB)");
+                    $"第 {lineNum} 行格式错误：至少需要「频率(MHz/GHz), 增益(dB), NF(dB)」三列",
+                    $"Line {lineNum}: at least 3 columns required (Freq MHz/GHz, Gain dB, NF dB)");
                 return false;
             }
-            if (!double.TryParse(cols[0], NumberStyles.Float, inv, out double f) || !double.IsFinite(f) || f <= 0.0
-                || !double.TryParse(cols[1], NumberStyles.Float, inv, out double g) || !double.IsFinite(g)
-                || !double.TryParse(cols[2], NumberStyles.Float, inv, out double nf) || !double.IsFinite(nf) || nf < 0.0)
+            var fm = FreqColRx.Match(cols[0]);
+            if (!fm.Success || !double.TryParse(fm.Groups[1].Value, NumberStyles.Float, inv, out double rawFreq) || !double.IsFinite(rawFreq) || rawFreq <= 0.0)
+            {
+                error = Pick($"第 {lineNum} 行频率无效（支持 MHz / GHz / kHz / Hz，须 > 0）", $"Line {lineNum}: invalid frequency (supports MHz / GHz / kHz / Hz, must be > 0)");
+                return false;
+            }
+            double freqScale = fm.Groups[2].Value.ToLowerInvariant() switch
+            {
+                "ghz" => 1000.0,
+                "khz" => 0.001,
+                "hz" => 1e-6,
+                _ => 1.0
+            };
+            double f = rawFreq * freqScale;
+
+            string gStr = DbUnitStripRx.Replace(cols[1], "").Trim();
+            string nfStr = DbUnitStripRx.Replace(cols[2], "").Trim();
+            if (!double.TryParse(gStr, NumberStyles.Float, inv, out double g) || !double.IsFinite(g)
+                || !double.TryParse(nfStr, NumberStyles.Float, inv, out double nf) || !double.IsFinite(nf) || nf < 0.0)
             {
                 error = Pick($"第 {lineNum} 行包含无效数值（频率须 > 0，NF 须 ≥ 0）", $"Line {lineNum} has invalid numbers (Freq > 0, NF >= 0)");
                 return false;
@@ -291,7 +327,8 @@ public sealed partial class Stage
             double? oip3 = null, op1db = null;
             if (cols.Length >= 4 && !string.IsNullOrWhiteSpace(cols[3]))
             {
-                if (!double.TryParse(cols[3], NumberStyles.Float, inv, out double o3) || !double.IsFinite(o3))
+                string o3Str = DbUnitStripRx.Replace(cols[3], "").Trim();
+                if (!double.TryParse(o3Str, NumberStyles.Float, inv, out double o3) || !double.IsFinite(o3))
                 {
                     error = Pick($"第 {lineNum} 行 OIP3 数值无效", $"Line {lineNum}: invalid OIP3 value");
                     return false;
@@ -300,7 +337,8 @@ public sealed partial class Stage
             }
             if (cols.Length >= 5 && !string.IsNullOrWhiteSpace(cols[4]))
             {
-                if (!double.TryParse(cols[4], NumberStyles.Float, inv, out double p1) || !double.IsFinite(p1))
+                string p1Str = DbUnitStripRx.Replace(cols[4], "").Trim();
+                if (!double.TryParse(p1Str, NumberStyles.Float, inv, out double p1) || !double.IsFinite(p1))
                 {
                     error = Pick($"第 {lineNum} 行 OP1dB 数值无效", $"Line {lineNum}: invalid OP1dB value");
                     return false;

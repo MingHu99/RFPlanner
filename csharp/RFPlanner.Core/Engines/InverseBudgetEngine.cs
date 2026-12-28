@@ -204,14 +204,37 @@ public static class InverseBudgetEngine
         }
 
         // 5. Monotonic binary search for MinAllowedOp1dbDbm
+        // Freeze stage idx on a dedicated probe clone to its exact evaluated Gain/NF/OIP3 (removing FreqParamTable,
+        // TempDrift, state deltas, and S2P override for stage idx only) so the searched candOp1 is never masked.
         double? minOp1dbDbm = null;
         if (targets.MinOp1dbDbm is double targetOp1 && double.IsFinite(targetOp1) && !sr.Bypassed)
         {
+            var probe = project.Clone();
+            var probeStage = probe.Stages[idx];
+            probeStage.FreqParamTable = null;
+            probeStage.TempDrift = null;
+            probeStage.GainDb = sr.StageGainDb;
+            probeStage.NfDb = sr.StageNfDb;
+            probeStage.Oip3Dbm = sr.StageOip3Dbm;
+            probeStage.Oip2Dbm = sr.StageOip2Dbm;
+            if (probe.States.Count > 0)
+            {
+                int actIdx = Math.Clamp(probe.ActiveState, 0, probe.States.Count - 1);
+                probe.States[actIdx].StageGainDeltas.Remove(probeStage.Id);
+                probe.States[actIdx].StageNfDeltas.Remove(probeStage.Id);
+            }
+            IReadOnlyDictionary<string, Touchstone2Port>? probeS2p = s2pMap;
+            if (s2pMap != null && s2pMap.ContainsKey(probeStage.Id))
+            {
+                var filteredS2p = new Dictionary<string, Touchstone2Port>(s2pMap);
+                filteredS2p.Remove(probeStage.Id);
+                probeS2p = filteredS2p;
+            }
+
             double EvalSysOp1(double candOp1)
             {
-                var probe = project.Clone();
-                probe.Stages[idx].Op1dbDbm = candOp1;
-                var res = CascadeEngine.EvaluateChain(probe, s2pMap);
+                probeStage.Op1dbDbm = candOp1;
+                var res = CascadeEngine.EvaluateChain(probe, probeS2p);
                 return res.Summary.TotalOp1dbDbm ?? double.PositiveInfinity;
             }
             if (EvalSysOp1(80.0) >= targetOp1 - 1e-6)

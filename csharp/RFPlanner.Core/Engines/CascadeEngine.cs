@@ -258,15 +258,21 @@ public static partial class CascadeEngine
             double tempDriftGainDb = 0.0;
             bool stageHasLoadedS2p = useS2p && stage.Kind != StageKind.SwitchFilterBank
                 && s2pMap!.TryGetValue(stage.Id, out var tsCheck) && tsCheck.Points.Count > 0;
-            if (!stageHasLoadedS2p && stage.Kind != StageKind.SwitchFilterBank
+            // Per-metric fusion priority when both S2P and FreqParamTable exist:
+            // - Gain: S2P S21 > FreqParamTable.GainDb > Stage.GainDb
+            // - Active NF: S2P 5-col noise params > FreqParamTable.NfDb > Stage.NfDb
+            // - Linearity (OIP3 / OP1dB): FreqParamTable > Stage scalar (S2P has no large-signal linearity)
+            if (stage.Kind != StageKind.SwitchFilterBank
                 && stage.TrySampleFreqParamTable(freqInMhz, out double ftG, out double ftNf, out double? ftO3, out double? ftP1))
             {
                 usedFreqTable = true;
-                stageGainDb = SanitizeFinite(ftG, stageGainDb);
+                if (!stageHasLoadedS2p)
+                    stageGainDb = SanitizeFinite(ftG, stageGainDb);
                 stageNfDb = SanitizeFinite(ftNf, stageNfDb);
                 stageOip3 = SanitizeNullable(ftO3);
                 stageOp1db = SanitizeNullable(ftP1);
             }
+            // TempDrift is additive with explicit OperatingState deltas (avoid entering the same thermal delta in both).
             var (tDGain, tDNf, tDOip3, tDOp1db) = stage.TempDrift != null
                 ? stage.TempDrift.EvaluateDelta(effTempK)
                 : (0.0, 0.0, 0.0, 0.0);

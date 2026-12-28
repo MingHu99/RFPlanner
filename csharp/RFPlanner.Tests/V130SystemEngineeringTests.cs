@@ -217,5 +217,168 @@ internal static class V130SystemEngineeringTests
                 try { Directory.Delete(tmpDir, true); } catch { }
             }
         });
+
+        RunTest("v130_bug1_s2p_and_freq_param_table_per_metric_fusion_and_agc_isolation", () =>
+        {
+            // S2P without noise block (S21 = 16 dB across 2-10 GHz)
+            string s2pNoNoise = "# GHz S DB R 50\n2.0 -15 0 16.0 0 -30 0 -15 0\n10.0 -15 0 16.0 0 -30 0 -15 0\n";
+            var tsNoNoise = Touchstone2Port.Parse("lna_vna.s2p", s2pNoNoise);
+
+            // S2P with 5-column noise block (Fmin = 1.9 dB, matched GammaOpt = 0 -> NF50 = 1.9 dB)
+            string s2pWithNoise = "# GHz S DB R 50\n2.0 -15 0 16.0 0 -30 0 -15 0\n10.0 -15 0 16.0 0 -30 0 -15 0\n2.0 1.9 0.0 0.0 0.0\n10.0 1.9 0.0 0.0 0.0\n";
+            var tsWithNoise = Touchstone2Port.Parse("lna_noise.s2p", s2pWithNoise);
+
+            var proj = Presets.BlankChain();
+            proj.Config.CenterFreqMhz = 6000.0;
+            proj.Config.FollowS2pInCascade = true;
+            proj.Stages =
+            [
+                new Stage
+                {
+                    Id = "lna-fuse", Name = "Fused LNA", Kind = StageKind.Amplifier,
+                    GainDb = 10.0, NfDb = 3.5, Oip3Dbm = 25.0, Op1dbDbm = 14.0,
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 12.0, NfDb = 1.4, Oip3Dbm = 31.0, Op1dbDbm = 19.0 },
+                        new StageFreqParamPoint { FreqMhz = 10000.0, GainDb = 12.0, NfDb = 1.4, Oip3Dbm = 31.0, Op1dbDbm = 19.0 }
+                    ]
+                }
+            ];
+
+            // Case 1: S2P (no noise) + FreqParamTable => Gain from S2P (16.0), NF/OIP3/OP1dB from FreqParamTable (1.4 / 31.0 / 19.0)
+            var evalNoNoise = CascadeEngine.EvaluateChain(proj, new Dictionary<string, Touchstone2Port> { ["lna-fuse"] = tsNoNoise });
+            var sr1 = evalNoNoise.Stages[0];
+            Assert(sr1.UsedFreqParamTable, "UsedFreqParamTable must remain true when fusing with S2P");
+            Assert(Math.Abs(sr1.StageGainDb - 16.0) < 1e-3, $"Gain must come from S2P S21 (16.0), got {sr1.StageGainDb}");
+            Assert(Math.Abs(sr1.StageNfDb - 1.4) < 1e-3, $"NF must fall back to FreqParamTable (1.4) when S2P lacks noise block, got {sr1.StageNfDb}");
+            Assert(Math.Abs((sr1.StageOip3Dbm ?? 0) - 31.0) < 1e-3, $"OIP3 must fuse from FreqParamTable (31.0), got {sr1.StageOip3Dbm}");
+            Assert(Math.Abs((sr1.StageOp1dbDbm ?? 0) - 19.0) < 1e-3, $"OP1dB must fuse from FreqParamTable (19.0), got {sr1.StageOp1dbDbm}");
+
+            // Case 2: S2P (with 5-col noise) + FreqParamTable => Gain (16.0) & NF (1.9) from S2P, OIP3 (31.0) & OP1dB (19.0) from FreqParamTable
+            var evalWithNoise = CascadeEngine.EvaluateChain(proj, new Dictionary<string, Touchstone2Port> { ["lna-fuse"] = tsWithNoise });
+            var sr2 = evalWithNoise.Stages[0];
+            Assert(Math.Abs(sr2.StageGainDb - 16.0) < 1e-3 && Math.Abs(sr2.StageNfDb - 1.9) < 1e-3,
+                $"S2P noise block (1.9 dB) must beat FreqParamTable NF, got G={sr2.StageGainDb}, NF={sr2.StageNfDb}");
+            Assert(Math.Abs((sr2.StageOip3Dbm ?? 0) - 31.0) < 1e-3 && Math.Abs((sr2.StageOp1dbDbm ?? 0) - 19.0) < 1e-3,
+                "OIP3/OP1dB must still fuse from FreqParamTable alongside noisy S2P");
+
+            // Case 3: AGC sweep on VVA/DSA with FreqParamTable must not be overwritten by FreqParamTable
+            var agcProj = Presets.BlankChain();
+            agcProj.Config.CenterFreqMhz = 6000.0;
+            agcProj.Stages =
+            [
+                new Stage
+                {
+                    Id = "vva1", Name = "VVA", Kind = StageKind.Attenuator, AttenuatorType = AttenuatorType.Vva,
+                    VvaCurve = VvaCurveSpec.DefaultPositive5V(), GainDb = -5.0, NfDb = 5.0, Oip3Dbm = 35.0, Op1dbDbm = 20.0,
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = -5.0, NfDb = 5.0 },
+                        new StageFreqParamPoint { FreqMhz = 10000.0, GainDb = -5.0, NfDb = 5.0 }
+                    ]
+                }
+            ];
+            var (_, _, agcPts) = CascadeEngine.SweepAttenuation(agcProj, 0, 20.0, 5);
+            Assert(agcPts.Count >= 2 && Math.Abs(agcPts[^1].TotalGainDb - agcPts[0].TotalGainDb) > 5.0,
+                "AGC sweep must vary VVA attenuation instead of being pinned by FreqParamTable");
+        });
+
+        RunTest("v130_bug3_montecarlo_lightweight_preserves_temp_drift_freq_table_and_oip3_tol", () =>
+        {
+            var proj = Presets.BlankChain();
+            proj.Config.CenterFreqMhz = 6000.0;
+            proj.Config.TemperatureK = 85.0 + 273.15; // +85°C hot corner (ΔT = +60°C)
+            proj.Stages =
+            [
+                new Stage
+                {
+                    Id = "mc-lna", Name = "MC LNA", Kind = StageKind.Amplifier,
+                    GainDb = 10.0, NfDb = 3.0, Oip3Dbm = 22.0, Op1dbDbm = 14.0,
+                    GainTolDb = 0.0, NfTolDb = 0.0, Oip3TolDb = 0.0,
+                    DataProvenance = StageDataProvenance.Datasheet,
+                    TempDrift = new StageTempDriftSpec { RefTempC = 25.0, GainDbPerC = -0.02, NfDbPerC = 0.01, Oip3DbPerC = -0.01, Op1dbDbPerC = -0.01 },
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 15.0, NfDb = 1.5, Oip3Dbm = 30.0, Op1dbDbm = 18.0 },
+                        new StageFreqParamPoint { FreqMhz = 10000.0, GainDb = 15.0, NfDb = 1.5, Oip3Dbm = 30.0, Op1dbDbm = 18.0 }
+                    ]
+                }
+            ];
+
+            var nom = CascadeEngine.EvaluateChain(proj).Summary;
+            var cm = ComplianceMatrixEngine.Evaluate(proj, null, new ComplianceMatrixConfig { FreqSampleCount = 3, CustomTempsC = [85.0], IncludeAllStates = false });
+            var mc = MonteCarloEngine.Run(proj, new MonteCarloConfig { Iterations = 200, Seed = 1234 });
+
+            // Expected at +85°C: Gain = 15 - 1.2 = 13.8, NF = 1.5 + 0.6 = 2.1, OIP3 = 30 - 0.6 = 29.4 -> IIP3 = 15.6
+            Assert(Math.Abs(nom.TotalGainDb - 13.8) < 1e-6 && Math.Abs(nom.TotalNfDb - 2.1) < 1e-6, "Nominal hot FreqParamTable+TempDrift mismatch");
+            Assert(Math.Abs(mc.Gain.P50 - nom.TotalGainDb) < 1e-6, $"MC Gain P50 ({mc.Gain.P50}) must match nominal ({nom.TotalGainDb})");
+            Assert(Math.Abs(mc.Nf.P50 - nom.TotalNfDb) < 1e-6, $"MC NF P50 ({mc.Nf.P50}) must match nominal ({nom.TotalNfDb})");
+            Assert(Math.Abs(mc.Iip3.P50 - (nom.TotalIip3Dbm ?? 0)) < 1e-6, $"MC IIP3 P50 ({mc.Iip3.P50}) must match nominal ({nom.TotalIip3Dbm})");
+            Assert(Math.Abs(cm.Cells[0].GainDb - nom.TotalGainDb) < 1e-6 && Math.Abs(cm.Cells[0].NfDb - nom.TotalNfDb) < 1e-6,
+                "ComplianceMatrix hot corner must match nominal & MC P50");
+
+            // Non-zero OIP3 tolerance must actually perturb IIP3 even when FreqParamTable specifies Oip3Dbm
+            proj.Stages[0].Oip3TolDb = 2.0;
+            var mcTol = MonteCarloEngine.Run(proj, new MonteCarloConfig { Iterations = 300, Seed = 5678 });
+            Assert(mcTol.Iip3.StdDev > 0.2, $"MC OIP3 tolerance must not be masked by FreqParamTable (StdDev={mcTol.Iip3.StdDev})");
+        });
+
+        RunTest("v130_bug4b_freq_param_table_ghz_khz_hz_unit_scaling", () =>
+        {
+            string input = "2 GHz, 18.5 dB, 1.4 dB, 30 dBm, 18 dBm\n2.5GHz, 17.5, 1.6\n500 kHz, 20.0, 1.1\n1000000 Hz, 19.8, 1.2\n6000 MHz 16.0 dB 2.0 dB";
+            Assert(Stage.TryParseFreqParamTable(input, out var pts, out var err) && err == null,
+                $"Unit-aware FreqParamTable parse failed: {err}");
+            Assert(pts.Count == 5, $"Expected 5 rows, got {pts.Count}");
+            Assert(Math.Abs(pts[0].FreqMhz - 0.5) < 1e-6, $"500 kHz must become 0.5 MHz, got {pts[0].FreqMhz}");
+            Assert(Math.Abs(pts[1].FreqMhz - 1.0) < 1e-6, $"1000000 Hz must become 1.0 MHz, got {pts[1].FreqMhz}");
+            Assert(Math.Abs(pts[2].FreqMhz - 2000.0) < 1e-6, $"2 GHz must become 2000 MHz, got {pts[2].FreqMhz}");
+            Assert(Math.Abs(pts[3].FreqMhz - 2500.0) < 1e-6, $"2.5GHz must become 2500 MHz, got {pts[3].FreqMhz}");
+            Assert(Math.Abs(pts[4].FreqMhz - 6000.0) < 1e-6 && Math.Abs(pts[4].GainDb - 16.0) < 1e-6, "Space-delimited MHz/dB row must parse cleanly");
+        });
+
+        RunTest("v130_bug5_inverse_budget_op1db_not_masked_by_freq_param_table_or_s2p", () =>
+        {
+            string s2p = "# GHz S DB R 50\n2.0 -15 0 18.0 0 -30 0 -15 0\n10.0 -15 0 18.0 0 -30 0 -15 0\n";
+            var ts = Touchstone2Port.Parse("pa.s2p", s2p);
+            var proj = Presets.BlankChain();
+            proj.Config.CenterFreqMhz = 6000.0;
+            proj.Config.TemperatureK = 85.0 + 273.15;
+            proj.Config.FollowS2pInCascade = true;
+            proj.Config.TargetMinOp1dbDbm = 16.0;
+            proj.Stages =
+            [
+                new Stage
+                {
+                    Id = "s1", Name = "Driver", Kind = StageKind.Amplifier,
+                    GainDb = 15.0, NfDb = 2.0, Oip3Dbm = 30.0, Op1dbDbm = 25.0,
+                    TempDrift = StageTempDriftSpec.PaTypical(),
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 15.0, NfDb = 2.0, Oip3Dbm = 30.0, Op1dbDbm = 12.0 },
+                        new StageFreqParamPoint { FreqMhz = 10000.0, GainDb = 15.0, NfDb = 2.0, Oip3Dbm = 30.0, Op1dbDbm = 12.0 }
+                    ]
+                },
+                new Stage
+                {
+                    Id = "s2", Name = "Final PA", Kind = StageKind.Amplifier,
+                    GainDb = 10.0, NfDb = 4.0, Oip3Dbm = 38.0, Op1dbDbm = 26.0
+                }
+            ];
+            var map = new Dictionary<string, Touchstone2Port> { ["s1"] = ts };
+            var eval = CascadeEngine.EvaluateChain(proj, map);
+            var inv = InverseBudgetEngine.SolveStageLimits(proj, eval, 0, map);
+
+            Assert(inv.MinAllowedOp1dbDbm.HasValue && inv.MinAllowedOp1dbDbm.Value > 0.0 && inv.MinAllowedOp1dbDbm.Value < 30.0,
+                $"Expected valid solved MinAllowedOp1dbDbm, got {inv.MinAllowedOp1dbDbm}");
+            // Verify plugging solved effective OP1dB back into stage 0 (at its evaluated Gain) hits TargetMinOp1dbDbm == 16.0 dBm
+            var checkProj = proj.Clone();
+            checkProj.Stages[0].FreqParamTable = null;
+            checkProj.Stages[0].TempDrift = null;
+            checkProj.Stages[0].GainDb = eval.Stages[0].StageGainDb;
+            checkProj.Stages[0].Op1dbDbm = inv.MinAllowedOp1dbDbm!.Value;
+            var checkEval = CascadeEngine.EvaluateChain(checkProj);
+            Assert(Math.Abs((checkEval.Summary.TotalOp1dbDbm ?? -999) - 16.0) < 1e-2,
+                $"Solved MinAllowedOp1dbDbm ({inv.MinAllowedOp1dbDbm:F3}) must close system OP1dB at 16.0 dBm, got {checkEval.Summary.TotalOp1dbDbm:F4}");
+        });
     }
 }

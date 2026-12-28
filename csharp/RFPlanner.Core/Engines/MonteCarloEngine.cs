@@ -304,11 +304,18 @@ public static class MonteCarloEngine
             bypassedFlags[i] = i < nomEval.Stages.Count && nomEval.Stages[i].Bypassed;
             baseGainDeltas[i] = srcActive != null && srcActive.StageGainDeltas.TryGetValue(s.Id, out double gd) ? gd : 0.0;
             baseNfDeltas[i] = srcActive != null && srcActive.StageNfDeltas.TryGetValue(s.Id, out double nd) ? nd : 0.0;
-            baseOip3[i] = s.Oip3Dbm;
+            double? effectiveBaseOip3 = s.Oip3Dbm;
+            if (i < nomEval.Stages.Count && s.Kind != StageKind.SwitchFilterBank
+                && s.TrySampleFreqParamTable(nomEval.Stages[i].FreqInMhz, out _, out _, out double? ftO3, out _)
+                && ftO3.HasValue)
+            {
+                effectiveBaseOip3 = ftO3;
+            }
+            baseOip3[i] = effectiveBaseOip3;
         }
 
         // Reuse a single lightweight workspace for all 6 worst-case corners + Tornado perturbations (zero full project.Clone() bloat)
-        var work = CreateLightweightProject(project);
+        var work = CreateLightweightProject(project, baseOip3);
         var workState = work.States[0];
 
         void ResetWorkToNominal()
@@ -460,7 +467,7 @@ public static class MonteCarloEngine
         Parallel.For(
             0,
             iters,
-            () => CreateLightweightProject(project),
+            () => CreateLightweightProject(project, baseOip3),
             (trial, _, p) =>
             {
                 var rng = new FastRng(seed ^ ((ulong)trial * 0x517CC1B727220A95UL));
@@ -563,7 +570,7 @@ public static class MonteCarloEngine
         };
     }
 
-    private static ChainProject CreateLightweightProject(ChainProject src)
+    private static ChainProject CreateLightweightProject(ChainProject src, double?[]? bakedBaseOip3 = null)
     {
         int? activeIdx = src.States.Count > 0
             ? Math.Clamp(src.ActiveState, 0, src.States.Count - 1)
@@ -580,6 +587,17 @@ public static class MonteCarloEngine
             // Pre-seed delta dictionaries so the hot parallel loop only overwrites slots without resizing or removing.
             if (!activeCopy.StageGainDeltas.ContainsKey(s.Id)) activeCopy.StageGainDeltas[s.Id] = 0.0;
             if (!s.Kind.IsPassive() && !activeCopy.StageNfDeltas.ContainsKey(s.Id)) activeCopy.StageNfDeltas[s.Id] = 0.0;
+            List<StageFreqParamPoint>? lightFreqTable = null;
+            if (s.FreqParamTable != null && s.FreqParamTable.Count > 0)
+            {
+                lightFreqTable = s.FreqParamTable.Where(p => p != null).Select(p =>
+                {
+                    var cp = p.Clone();
+                    // OIP3 is baked into baseOip3 so MC OIP3 tolerance perturbations are never masked by FreqParamTable.
+                    if (bakedBaseOip3 != null) cp.Oip3Dbm = null;
+                    return cp;
+                }).ToList();
+            }
             lightStages.Add(new Stage
             {
                 Id = s.Id,
@@ -590,7 +608,7 @@ public static class MonteCarloEngine
                 Kind = s.Kind,
                 GainDb = s.GainDb,
                 NfDb = s.NfDb,
-                Oip3Dbm = s.Oip3Dbm,
+                Oip3Dbm = bakedBaseOip3 != null && i < bakedBaseOip3.Length ? bakedBaseOip3[i] : s.Oip3Dbm,
                 Oip2Dbm = s.Oip2Dbm,
                 Op1dbDbm = s.Op1dbDbm,
                 VswrIn = s.VswrIn,
@@ -616,7 +634,10 @@ public static class MonteCarloEngine
                 FilterApplyOutOfBandRejection = s.FilterApplyOutOfBandRejection,
                 EqualizerSlopeDb = s.EqualizerSlopeDb,
                 AttenStepDb = s.AttenStepDb,
-                VvaCurve = s.VvaCurve,
+                VvaCurve = s.VvaCurve?.Clone(),
+                DataProvenance = s.DataProvenance,
+                TempDrift = s.TempDrift?.Clone(),
+                FreqParamTable = lightFreqTable,
                 AttenuatorType = s.AttenuatorType,
                 SwitchType = s.SwitchType,
                 SplitterType = s.SplitterType,

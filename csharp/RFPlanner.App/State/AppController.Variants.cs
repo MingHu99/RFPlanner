@@ -1,6 +1,7 @@
 using System.IO;
 using RFPlanner.Core.Engines;
 using RFPlanner.Core.Models;
+using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.State;
@@ -173,7 +174,31 @@ public sealed partial class AppController
     public TradeStudyResult EvaluateTradeStudy(TradeStudyWeights? weights = null)
     {
         SyncActiveVariantFromCurrent();
-        return TradeStudyEngine.CompareVariants(Project, _ => S2pMap, weights);
+        return TradeStudyEngine.CompareVariants(Project, ResolveS2pMapForVariantProject, weights);
+    }
+
+    private IReadOnlyDictionary<string, Touchstone2Port> ResolveS2pMapForVariantProject(ChainProject variantProject)
+    {
+        string? baseDir = !string.IsNullOrWhiteSpace(CurrentFilePath) ? Path.GetDirectoryName(CurrentFilePath) : null;
+        var (resolved, _, _) = ProjectStorage.ResolveProjectS2pMap(variantProject, baseDir);
+        if (S2pMap.Count == 0)
+            return resolved;
+        // Fallback to active in-memory S2pMap ONLY if this variant stage has the exact same S2P identity
+        // (S2pPath & S2pEmbeddedText) as the active project's stage, preventing cross-variant S2P contamination
+        // when two variants share a Stage.Id with different parts/S2P files.
+        var activeById = Project.Stages.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        foreach (var st in variantProject.Stages)
+        {
+            if (resolved.ContainsKey(st.Id)) continue;
+            if (S2pMap.TryGetValue(st.Id, out var ts)
+                && activeById.TryGetValue(st.Id, out var actSt)
+                && string.Equals(st.S2pPath, actSt.S2pPath, StringComparison.Ordinal)
+                && string.Equals(st.S2pEmbeddedText, actSt.S2pEmbeddedText, StringComparison.Ordinal))
+            {
+                resolved[st.Id] = ts;
+            }
+        }
+        return resolved;
     }
 
     public void JumpToComplianceCorner(int stateIndex, double tempC, double inputFreqMhz)
@@ -212,41 +237,11 @@ public sealed partial class AppController
     {
         S2pMap.Clear();
         string? baseDir = !string.IsNullOrWhiteSpace(CurrentFilePath) ? Path.GetDirectoryName(CurrentFilePath) : null;
-        foreach (var st in Project.Stages)
-        {
-            if (TryResolveStageS2p(st, baseDir, out var ts) && ts != null)
-                S2pMap[st.Id] = ts;
-        }
+        // Delegate to ProjectStorage.ResolveProjectS2pMap so disk-first / embedded-fallback priority
+        // stays 100% consistent with project open/reload semantics.
+        var (resolved, _, _) = ProjectStorage.ResolveProjectS2pMap(Project, baseDir);
+        foreach (var kv in resolved)
+            S2pMap[kv.Key] = kv.Value;
         S2pRev++;
-    }
-
-    private static bool TryResolveStageS2p(Stage st, string? baseDir, out Touchstone2Port? ts)
-    {
-        ts = null;
-        if (!string.IsNullOrWhiteSpace(st.S2pEmbeddedText))
-        {
-            try
-            {
-                ts = Touchstone2Port.Parse(st.S2pPath ?? $"{st.PartNumber}.s2p", st.S2pEmbeddedText);
-                return ts.Points.Count > 0;
-            }
-            catch { }
-        }
-        if (!string.IsNullOrWhiteSpace(st.S2pPath))
-        {
-            string full = Path.IsPathRooted(st.S2pPath)
-                ? st.S2pPath
-                : (!string.IsNullOrWhiteSpace(baseDir) ? Path.Combine(baseDir, st.S2pPath) : st.S2pPath);
-            if (File.Exists(full))
-            {
-                try
-                {
-                    ts = Touchstone2Port.Parse(full, File.ReadAllText(full));
-                    return ts.Points.Count > 0;
-                }
-                catch { }
-            }
-        }
-        return false;
     }
 }

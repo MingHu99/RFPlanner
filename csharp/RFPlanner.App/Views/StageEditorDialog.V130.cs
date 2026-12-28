@@ -16,27 +16,33 @@ public partial class StageEditorDialog
         V130ProvenanceCombo.Items.Add(StageDataProvenance.Datasheet.DisplayName());
         V130ProvenanceCombo.Items.Add(StageDataProvenance.Estimated.DisplayName());
         V130ProvenanceCombo.Items.Add(StageDataProvenance.Placeholder.DisplayName());
-        V130ProvenanceCombo.SelectedIndex = _stage.DataProvenance.HasValue ? ((int)_stage.DataProvenance.Value + 1) : 0;
 
-        var inv = CultureInfo.InvariantCulture;
-        var td = _stage.TempDrift;
-        TdRefTempBox.Text = td != null ? td.RefTempC.ToString("0.#", inv) : "25";
-        TdGainBox.Text = td != null && Math.Abs(td.GainDbPerC) > 1e-9 ? td.GainDbPerC.ToString("0.####", inv) : "";
-        TdNfBox.Text = td != null && Math.Abs(td.NfDbPerC) > 1e-9 ? td.NfDbPerC.ToString("0.####", inv) : "";
-        TdOip3Box.Text = td != null && Math.Abs(td.Oip3DbPerC) > 1e-9 ? td.Oip3DbPerC.ToString("0.####", inv) : "";
-        TdOp1dbBox.Text = td != null && Math.Abs(td.Op1dbDbPerC) > 1e-9 ? td.Op1dbDbPerC.ToString("0.####", inv) : "";
-
-        FreqParamTableBox.Text = Stage.FormatFreqParamTable(_stage.FreqParamTable);
         TdPresetLnaBtn.Content = "LNA";
         TdPresetPaBtn.Content = "PA";
         TdPresetMixBtn.Content = Pick("混频", "Mixer");
         TdPresetPassBtn.Content = Pick("无源", "Passive");
         TdPresetClearBtn.Content = Pick("清空", "Clear");
         FreqParamHintText.Text = Pick(
-            "无 S2P 时生效：每行「频率(MHz), 增益(dB), NF(dB)[, OIP3(dBm), OP1dB(dBm)]」，宽带扫频与全角点验证自动线性插值。",
-            "Active when no S2P: one row per frequency 'Freq(MHz), Gain(dB), NF(dB)[, OIP3, OP1dB]'; linearly interpolated across sweeps & corners.");
-        if ((td != null && td.HasAnyDrift) || (_stage.FreqParamTable != null && _stage.FreqParamTable.Count > 0))
-            V130ModelExpander.IsExpanded = true;
+            "频率表（支持 MHz/GHz）：每行「频率, 增益(dB), NF(dB)[, OIP3, OP1dB]」；若已加载 S2P，增益用 S2P，NF/OIP3/OP1dB 仍可由本表补充。温漂系数与工况 Δ 叠加，请勿重复录入。",
+            "Freq table (MHz/GHz): 'Freq, Gain(dB), NF(dB)[, OIP3, OP1dB]'; with S2P loaded, Gain uses S2P while NF/OIP3/OP1dB still fuse from this table. TempDrift adds to per-state deltas — avoid double-counting.");
+
+        PopulateV130FieldsFromStage(_stage);
+    }
+
+    private void PopulateV130FieldsFromStage(Stage src)
+    {
+        V130ProvenanceCombo.SelectedIndex = src.DataProvenance.HasValue ? ((int)src.DataProvenance.Value + 1) : 0;
+
+        var inv = CultureInfo.InvariantCulture;
+        var td = src.TempDrift;
+        TdRefTempBox.Text = td != null ? td.RefTempC.ToString("0.#", inv) : "25";
+        TdGainBox.Text = td != null && Math.Abs(td.GainDbPerC) > 1e-9 ? td.GainDbPerC.ToString("0.####", inv) : "";
+        TdNfBox.Text = td != null && Math.Abs(td.NfDbPerC) > 1e-9 ? td.NfDbPerC.ToString("0.####", inv) : "";
+        TdOip3Box.Text = td != null && Math.Abs(td.Oip3DbPerC) > 1e-9 ? td.Oip3DbPerC.ToString("0.####", inv) : "";
+        TdOp1dbBox.Text = td != null && Math.Abs(td.Op1dbDbPerC) > 1e-9 ? td.Op1dbDbPerC.ToString("0.####", inv) : "";
+
+        FreqParamTableBox.Text = Stage.FormatFreqParamTable(src.FreqParamTable);
+        V130ModelExpander.IsExpanded = (td != null && td.HasAnyDrift) || (src.FreqParamTable != null && src.FreqParamTable.Count > 0);
     }
 
     private void ApplyV130FieldsToDraft(Stage draft)

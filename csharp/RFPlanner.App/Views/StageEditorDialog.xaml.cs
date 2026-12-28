@@ -296,6 +296,7 @@ public partial class StageEditorDialog : Window
             DcVoltBox.Text = src.DcVoltageV > 0 ? src.DcVoltageV.ToString(CultureInfo.InvariantCulture) : "";
             DcCurrBox.Text = src.DcCurrentMa > 0 ? src.DcCurrentMa.ToString(CultureInfo.InvariantCulture) : "";
             UnitCostBox.Text = src.UnitCost > 0 ? src.UnitCost.ToString(CultureInfo.InvariantCulture) : "";
+            PopulateV130FieldsFromStage(src);
 
             if (_draftKind == StageKind.Filter)
             {

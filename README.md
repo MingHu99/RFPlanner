@@ -48,7 +48,7 @@
 ### 4. Multi-Threaded Monte Carlo Tolerance, Multi-Corner Verification & Trade-Study Workbench
 - **Monte Carlo Tolerance & Sensitivity**: Parallel 100–20,000 trial Gaussian/Uniform simulation for Gain, NF, IIP3/OIP3, Pout, and cascaded OP1dB, with histograms, P5/P50/P95 intervals, $C_{pk}$, joint & per-metric Yield %, and orthogonal stage sensitivity breakdown.
 - **Multi-Corner Automated Compliance Matrix**: Cross-sweeps `Frequency Band × Temperature Corners × Operating States` against gain min/max, peak-to-peak in-band flatness, and subband differentiated spec rules, rendering a clickable green/amber/red **Spec Margin Heatmap** with one-click worst-case corner drilldown.
-- **Multi-Dimensional Stage Modeling**: Optional per-stage temperature drift coefficients (`ΔGain/°C`, `ΔNF/°C`, `ΔOIP3/°C`, `ΔOP1dB/°C`), datasheet multi-frequency parametric tables (linear interpolation when `.s2p` is absent), and **Data Provenance** tiers (`Measured S2P` / `Datasheet` / `Estimated` / `Placeholder`) with chain maturity rollups.
+- **Multi-Dimensional Stage Modeling**: Optional per-stage temperature drift coefficients (`ΔGain/°C`, `ΔNF/°C`, `ΔOIP3/°C`, `ΔOP1dB/°C`), datasheet multi-frequency parametric tables (linear interpolation & per-metric fusion with `.s2p` files), and **Data Provenance** tiers (`Measured S2P` / `Datasheet` / `Estimated` / `Placeholder`) with chain maturity rollups.
 - **Baseline Diff, Multi-Architecture Trade Study & 2D Inverse Feasible Region**: Pin a design baseline for live `ΔGain / ΔNF / ΔIIP3 / ΔEVM / ΔDC` readouts; compare up to 6 independent architecture variants side-by-side with weighted scoring; and analytically invert system specs into a **2D Stage Gain vs. Max Allowed NF Feasible Region** chart and segment budget check.
 
 ![RFPlanner Multi-Corner Compliance Matrix & Margin Heatmap](docs/screenshots/en-verify-compliance-light.png)
@@ -111,10 +111,10 @@ Two Windows x64 distributions are provided on GitHub Releases:
 # 1. Build Release solution
 dotnet build csharp/RFPlanner.sln -c Release
 
-# 2. Run Core RF physics, storage & export tests (222 tests)
+# 2. Run Core RF physics, storage & export tests (226 tests)
 dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --no-build
 
-# 3. Run Desktop WPF UI, layout & localization tests (164 tests)
+# 3. Run Desktop WPF UI, layout & localization tests (166 tests)
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
 # 4. Run all 7 static UI, WCAG AA contrast & modularity quality gates
@@ -128,10 +128,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### Offline Packaging (Installer + Portable ZIP)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.0
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.1
 ```
 
-Outputs `RFPlanner_Setup_v1.3.0_win-x64.exe`, `RFPlanner_Portable_v1.3.0_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
+Outputs `RFPlanner_Setup_v1.3.1_win-x64.exe`, `RFPlanner_Portable_v1.3.1_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
 
 ---
 

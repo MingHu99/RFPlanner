@@ -1,5 +1,6 @@
 using RFPlanner.Core.Engines;
 using RFPlanner.Core.Models;
+using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.Core.Export;
@@ -242,7 +243,7 @@ public sealed class EngineeringReportSnapshot
         {
             complianceMatrix = ComplianceMatrixEngine.Evaluate(project, s2pMap, new ComplianceMatrixConfig { FreqSampleCount = 5, IncludeAllStates = true });
             if (includeHeavyAnalytics && project.Variants != null && project.Variants.Count >= 2)
-                tradeStudy = TradeStudyEngine.CompareVariants(project, _ => s2pMap);
+                tradeStudy = TradeStudyEngine.CompareVariants(project, subProj => ResolveVariantS2pForReport(project, subProj, s2pMap));
         }
 
         return new EngineeringReportSnapshot
@@ -266,6 +267,31 @@ public sealed class EngineeringReportSnapshot
             BomGroups = bomGroups,
             IsConfirmedLinearPassive = isLinearPassive
         };
+    }
+
+    private static IReadOnlyDictionary<string, Touchstone2Port> ResolveVariantS2pForReport(
+        ChainProject activeProject,
+        ChainProject variantProject,
+        IReadOnlyDictionary<string, Touchstone2Port>? activeS2pMap)
+    {
+        var (resolved, _, _) = ProjectStorage.ResolveProjectS2pMap(variantProject);
+        if (activeS2pMap == null || activeS2pMap.Count == 0)
+            return resolved;
+        // Fallback to activeS2pMap ONLY when a stage matches the active project's exact S2P identity (path & embedded text)
+        // so two variants sharing a Stage.Id with different S2Ps never cross-contaminate.
+        var activeById = activeProject.Stages.ToDictionary(s => s.Id, StringComparer.Ordinal);
+        foreach (var st in variantProject.Stages)
+        {
+            if (resolved.ContainsKey(st.Id)) continue;
+            if (activeS2pMap.TryGetValue(st.Id, out var ts)
+                && activeById.TryGetValue(st.Id, out var actSt)
+                && string.Equals(st.S2pPath, actSt.S2pPath, StringComparison.Ordinal)
+                && string.Equals(st.S2pEmbeddedText, actSt.S2pEmbeddedText, StringComparison.Ordinal))
+            {
+                resolved[st.Id] = ts;
+            }
+        }
+        return resolved;
     }
 
     private static ChainProject ForEvaluationState(ChainProject project, EvaluationResult eval)

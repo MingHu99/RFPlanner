@@ -105,5 +105,78 @@ internal static class V130DesktopTests
             cv.Refresh();
             assert(pill.Visibility == Visibility.Collapsed, "Baseline pill must collapse after clearing");
         });
+
+        check("v130_bug2_trade_study_isolates_per_variant_s2p_for_shared_stage_id", app =>
+        {
+            string s2p10 = "# GHz S DB R 50\n2.0 -20 0 10.0 0 -40 0 -20 0\n12.0 -20 0 10.0 0 -40 0 -20 0\n";
+            string s2p20 = "# GHz S DB R 50\n2.0 -20 0 20.0 0 -40 0 -20 0\n12.0 -20 0 20.0 0 -40 0 -20 0\n";
+
+            app.LoadPreset(3); // Single-stage amplifier chain
+            app.Project.Config.CenterFreqMhz = 6000.0;
+            app.Project.Config.FollowS2pInCascade = true;
+            var stA = app.Project.Stages[0];
+            string sharedId = stA.Id;
+            stA.GainDb = 5.0; // scalar differs from both S2Ps so S2P resolution is unmistakable
+            stA.S2pPath = "lna_10db.s2p";
+            stA.S2pEmbeddedText = s2p10;
+            app.S2pMap[sharedId] = RFPlanner.Core.Engines.Touchstone2Port.Parse("lna_10db.s2p", s2p10);
+
+            // Clone into Variant B keeping exact same Stage.Id but different embedded S2P (20 dB)
+            var varB = app.CloneCurrentAsVariant("Variant B (20 dB S2P)");
+            app.Project.Stages[0].S2pPath = "lna_20db.s2p";
+            app.Project.Stages[0].S2pEmbeddedText = s2p20;
+            app.S2pMap[sharedId] = RFPlanner.Core.Engines.Touchstone2Port.Parse("lna_20db.s2p", s2p20);
+
+            // Evaluate while Variant B is active
+            var tsWhenBActive = app.EvaluateTradeStudy();
+            var rowA_fromB = tsWhenBActive.Rows.First(r => r.VariantId == "var-a");
+            var rowB_fromB = tsWhenBActive.Rows.First(r => r.VariantId == varB.Id);
+            assert(Math.Abs(rowA_fromB.TotalGainDb - 10.0) < 0.05 && Math.Abs(rowB_fromB.TotalGainDb - 20.0) < 0.05,
+                $"When B is active, expected A=10 dB / B=20 dB, got A={rowA_fromB.TotalGainDb:F2} / B={rowB_fromB.TotalGainDb:F2}");
+
+            // Switch to Variant A and evaluate again: results MUST be 100% invariant
+            assert(app.SwitchVariant("var-a"), "SwitchVariant to var-a must succeed");
+            var tsWhenAActive = app.EvaluateTradeStudy();
+            var rowA_fromA = tsWhenAActive.Rows.First(r => r.VariantId == "var-a");
+            var rowB_fromA = tsWhenAActive.Rows.First(r => r.VariantId == varB.Id);
+            assert(Math.Abs(rowA_fromA.TotalGainDb - 10.0) < 0.05 && Math.Abs(rowB_fromA.TotalGainDb - 20.0) < 0.05,
+                $"When A is active, expected A=10 dB / B=20 dB, got A={rowA_fromA.TotalGainDb:F2} / B={rowB_fromA.TotalGainDb:F2}");
+        });
+
+        check("v130_bug4a_stage_editor_apply_library_entry_resets_v130_fields_and_validates_freq_table", app =>
+        {
+            app.LoadPreset(3);
+            var st = app.Project.Stages[0];
+            st.DataProvenance = StageDataProvenance.Placeholder;
+            st.TempDrift = StageTempDriftSpec.LnaTypical();
+            st.FreqParamTable = [new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 21.0, NfDb = 1.5 }];
+
+            var ed = new StageEditorDialog(app, 0);
+            var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+
+            // 1. Replacing with a clean library part must reset Provenance, TempDrift, and FreqParamTable (zero stale leak)
+            var cleanEntry = new RFPlanner.Core.Storage.LibraryEntry
+            {
+                Id = "lib-clean-lna",
+                Vendor = "ADI",
+                Stage = new Stage
+                {
+                    Name = "Clean LNA", PartNumber = "HMC902", Vendor = "ADI", Kind = StageKind.Amplifier,
+                    GainDb = 19.0, NfDb = 1.8, Oip3Dbm = 28.0, Op1dbDbm = 16.0
+                }
+            };
+            typeof(StageEditorDialog).GetMethod("ApplyLibraryEntry", flags)!.Invoke(ed, [cleanEntry]);
+            var draft = (Stage)typeof(StageEditorDialog).GetMethod("BuildDraftStage", flags)!.Invoke(ed, null)!;
+            assert(draft.PartNumber == "HMC902", "Library part number must be applied");
+            assert(draft.DataProvenance == null, "Stale DataProvenance must be cleared on library replacement");
+            assert(draft.TempDrift == null, "Stale TempDrift must be cleared on library replacement");
+            assert(draft.FreqParamTable == null || draft.FreqParamTable.Count == 0, "Stale FreqParamTable must be cleared on library replacement");
+
+            // 2. Malformed FreqParamTable row must block SaveBtn
+            ((TextBox)ed.FindName("FreqParamTableBox")!).Text = "bad_row_only_two_cols, 12.0";
+            assert(!((Button)ed.FindName("SaveBtn")!).IsEnabled, "Invalid FreqParamTable row must disable SaveBtn");
+            ((TextBox)ed.FindName("FreqParamTableBox")!).Text = "2 GHz, 19.0, 1.8";
+            assert(((Button)ed.FindName("SaveBtn")!).IsEnabled, "Valid GHz FreqParamTable row must re-enable SaveBtn");
+        });
     }
 }

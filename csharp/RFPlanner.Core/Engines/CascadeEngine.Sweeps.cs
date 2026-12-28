@@ -629,6 +629,8 @@ public static partial class CascadeEngine
 
         var work = project.Clone();
         var workStage = work.Stages[targetIdx];
+        // Prevent any attached multi-frequency table from overwriting the swept attenuation value.
+        workStage.FreqParamTable = null;
         OperatingState? workState = work.States.Count > 0
             ? work.States[Math.Clamp(work.ActiveState, 0, work.States.Count - 1)]
             : null;
