@@ -634,7 +634,8 @@ public static class MonteCarloEngine
                 FilterApplyOutOfBandRejection = s.FilterApplyOutOfBandRejection,
                 EqualizerSlopeDb = s.EqualizerSlopeDb,
                 AttenStepDb = s.AttenStepDb,
-                VvaCurve = s.VvaCurve?.Clone(),
+                // MC only reads Gain/NF/IIP3/OIP3/Pout/OP1dB; omitting VvaCurve avoids 20,000 redundant voltage inversions.
+                VvaCurve = null,
                 DataProvenance = s.DataProvenance,
                 TempDrift = s.TempDrift?.Clone(),
                 FreqParamTable = lightFreqTable,

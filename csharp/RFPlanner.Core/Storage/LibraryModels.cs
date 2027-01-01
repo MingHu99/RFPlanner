@@ -23,9 +23,9 @@ public static class LibraryAssetKindExtensions
 
     public static string DisplayName(this LibraryAssetKind kind) => kind switch
     {
-        LibraryAssetKind.S2p => "S2P 模型",
-        LibraryAssetKind.DatasheetPdf => "规格书 PDF",
-        _ => "阻抗匹配文件"
+        LibraryAssetKind.S2p => RFPlanner.Core.Localization.AppLanguage.Pick("S2P 模型", "S2P Model"),
+        LibraryAssetKind.DatasheetPdf => RFPlanner.Core.Localization.AppLanguage.Pick("规格书 PDF", "Datasheet PDF"),
+        _ => RFPlanner.Core.Localization.AppLanguage.Pick("阻抗匹配文件", "Matching File")
     };
 
     private static readonly HashSet<string> AllowedS2pExtensions = new(StringComparer.OrdinalIgnoreCase)

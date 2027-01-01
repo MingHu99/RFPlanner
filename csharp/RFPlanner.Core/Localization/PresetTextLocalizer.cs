@@ -329,6 +329,32 @@ public static class PresetTextLocalizer
                 n.Subtitle = Localize(n.Subtitle, lang);
             }
         }
+
+        if (project.Config.BandSpecRules != null)
+        {
+            foreach (var r in project.Config.BandSpecRules)
+            {
+                if (r != null && !string.IsNullOrWhiteSpace(r.Name))
+                    r.Name = Localize(r.Name, lang);
+            }
+        }
+        if (project.Baseline != null && !string.IsNullOrWhiteSpace(project.Baseline.Name))
+            project.Baseline.Name = Localize(project.Baseline.Name, lang);
+
+        if (project.Variants != null)
+        {
+            foreach (var v in project.Variants)
+            {
+                if (v == null) continue;
+                if (!string.IsNullOrWhiteSpace(v.Name)) v.Name = Localize(v.Name, lang);
+                if (!string.IsNullOrWhiteSpace(v.Notes)) v.Notes = Localize(v.Notes, lang);
+                var sub = v.ToStandaloneProject();
+                LocalizeProjectInPlace(sub, lang);
+                v.Config = sub.Config;
+                v.Stages = sub.Stages;
+                v.States = sub.States;
+            }
+        }
     }
 
     /// <summary>

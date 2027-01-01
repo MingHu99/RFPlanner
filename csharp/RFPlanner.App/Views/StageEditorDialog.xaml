@@ -512,6 +512,7 @@
                                 <StackPanel Grid.Column="0">
                                     <TextBlock Text="{loc:Tr StgEd.Att.VvaPointsHdr}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
                                     <TextBox x:Name="VvaPointsBox" Height="106" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
+                                             VerticalContentAlignment="Top"
                                              FontFamily="Consolas" FontSize="11.5" Padding="6,4"
                                              TextChanged="VvaPointsBox_Changed" />
                                 </StackPanel>
@@ -521,7 +522,8 @@
                                             SizeChanged="VvaCurveCanvas_SizeChanged"
                                             MouseLeftButtonDown="VvaCurveCanvas_MouseDown"
                                             MouseMove="VvaCurveCanvas_MouseMove"
-                                            MouseLeftButtonUp="VvaCurveCanvas_MouseUp" />
+                                            MouseLeftButtonUp="VvaCurveCanvas_MouseUp"
+                                            LostMouseCapture="VvaCurveCanvas_LostMouseCapture" />
                                 </Border>
                             </Grid>
                         </StackPanel>
@@ -809,6 +811,7 @@
                             </UniformGrid>
                             <TextBlock x:Name="FreqParamHintText" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                             <TextBox x:Name="FreqParamTableBox" AcceptsReturn="True" Height="62" VerticalScrollBarVisibility="Auto"
+                                     VerticalContentAlignment="Top" Padding="6,4"
                                      FontFamily="Consolas" FontSize="11.5" TextChanged="LiveValidateAndImpact_Changed" />
                         </StackPanel>
                     </Border>

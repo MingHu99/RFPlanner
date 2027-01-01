@@ -221,8 +221,8 @@ public partial class CascadeView : UserControl
         var compactNormStyle = (Style)FindResource("CompactPillButton");
         var miniPillStyle = (Style)FindResource("MiniPillButton");
 
-        // V1.3.0 Live Design Baseline Diff Pill & Button state
-        var baseDelta = _app.GetBaselineDelta();
+        // V1.3.0 Live Design Baseline Diff Pill & Button state (skip EVM recompute since pill displays Gain/NF/IP3 only)
+        var baseDelta = _app.GetBaselineDelta(includeEvm: false);
         PinBaselineBtn.Content = baseDelta != null ? Loc.Get("Cascade.ClearBaseline") : Loc.Get("Cascade.PinBaseline");
         PinBaselineBtn.Style = baseDelta != null ? compactActStyle : compactNormStyle;
         if (baseDelta != null)

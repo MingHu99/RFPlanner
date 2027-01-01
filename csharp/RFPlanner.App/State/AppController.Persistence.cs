@@ -276,10 +276,11 @@ public sealed partial class AppController
 
     public void SaveToFile(string path)
     {
-        // Ensure persisted MonteCarlo, PhaseNoise, analysis settings & portable S2P snapshots are up to date before writing
+        // Ensure persisted MonteCarlo, PhaseNoise, analysis settings, active variant & portable S2P snapshots are up to date before writing
         _ = McConfig;
         SyncPhaseNoiseProfilesToChain();
         CaptureProjectAnalysisSettings();
+        SyncActiveVariantFromCurrent();
 
         string? oldProjectDir = !string.IsNullOrEmpty(CurrentFilePath) ? Path.GetDirectoryName(CurrentFilePath) : null;
         string? newProjectDir = Path.GetDirectoryName(path);
@@ -307,6 +308,28 @@ public sealed partial class AppController
             }
             resolvedPaths.Add((i, st.S2pPath, st.S2pEmbeddedText));
         }
+        // Rebase portable S2P paths inside all stored Variants too (and sync active variant with updated portable paths)
+        if (saveSnapshot.Variants != null)
+        {
+            foreach (var v in saveSnapshot.Variants)
+            {
+                bool isAct = string.Equals(v.Id, saveSnapshot.ActiveVariantId, StringComparison.Ordinal);
+                if (isAct)
+                {
+                    v.Stages = saveSnapshot.Stages.Select(s => s.Clone()).ToList();
+                }
+                else if (v.Stages != null)
+                {
+                    foreach (var vst in v.Stages)
+                    {
+                        if (string.IsNullOrWhiteSpace(vst.S2pPath)) continue;
+                        bool allowSib = string.IsNullOrWhiteSpace(vst.S2pEmbeddedText);
+                        string? full = ProjectStorage.ResolveStageS2pPath(vst.S2pPath, oldProjectDir, allowSiblingFallback: allowSib);
+                        vst.S2pPath = ProjectStorage.ToPortableS2pPath(!string.IsNullOrEmpty(full) ? full : vst.S2pPath, newProjectDir);
+                    }
+                }
+            }
+        }
 
         ProjectStorage.SaveProject(path, saveSnapshot);
 
@@ -318,6 +341,11 @@ public sealed partial class AppController
                 Project.Stages[idx].S2pPath = newS2pPath;
                 Project.Stages[idx].S2pEmbeddedText = newEmbedded;
             }
+        }
+        if (Project.Variants != null && saveSnapshot.Variants != null)
+        {
+            for (int vi = 0; vi < Project.Variants.Count && vi < saveSnapshot.Variants.Count; vi++)
+                Project.Variants[vi].Stages = saveSnapshot.Variants[vi].Stages.Select(s => s.Clone()).ToList();
         }
         RebaseHistoryS2pPaths(oldProjectDir, newProjectDir);
         CurrentFilePath = path;

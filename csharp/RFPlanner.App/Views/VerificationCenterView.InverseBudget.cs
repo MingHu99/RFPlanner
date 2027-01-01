@@ -1,9 +1,13 @@
 using System.Globalization;
+using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 using RFPlanner.App.Controls;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
 namespace RFPlanner.App.Views;
@@ -38,10 +42,16 @@ public partial class VerificationCenterView
         RenderInverseStageAndSegments(_app.GetCachedEval());
     }
 
+    private StageInverseBudgetResult? _lastInverseResult;
+    private List<SegmentBudgetRow>? _lastSegmentBudget;
+
     private void RenderInverseStageAndSegments(RFPlanner.Core.Models.EvaluationResult eval)
     {
         int idx = Math.Clamp(InvStageCombo.SelectedIndex, 0, Math.Max(eval.Stages.Count - 1, 0));
         var invRes = InverseBudgetEngine.SolveStageLimits(_app.Project, eval, idx, _app.S2pMap);
+        var segRows = InverseBudgetEngine.AllocateSegmentBudget(_app.Project, eval);
+        _lastInverseResult = invRes;
+        _lastSegmentBudget = segRows;
 
         InvDiagnosisText.Text = invRes.Diagnosis;
         InvVerdictBadge.SetResourceReference(Border.BackgroundProperty, invRes.CurrentPointFeasible ? "SuccessSoftBrush" : "DangerSoftBrush");
@@ -51,7 +61,50 @@ public partial class VerificationCenterView
 
         BuildInverseLimitsCards(invRes);
         RenderFeasibleRegionChart(invRes);
-        BuildSegmentBudgetList(InverseBudgetEngine.AllocateSegmentBudget(_app.Project, eval));
+        BuildSegmentBudgetList(segRows);
+    }
+
+    private void InvEditStage_Click(object sender, RoutedEventArgs e)
+    {
+        int idx = InvStageCombo.SelectedIndex;
+        if (idx < 0 || idx >= _app.Project.Stages.Count) return;
+        StageEditorDialog.ShowSteppable(_app, idx, Window.GetWindow(this));
+    }
+
+    private void InvExportCsv_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastInverseResult == null) return;
+        string safeName = WorkspacePaths.SanitizeFileName(_app.Project.Config.Name);
+        var dlg = new SaveFileDialog
+        {
+            InitialDirectory = WorkspacePaths.ExportsDir(),
+            Filter = "CSV (*.csv)|*.csv",
+            FileName = $"{safeName}_InverseBudget_S{_lastInverseResult.StageIndex + 1}.csv"
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+        var r = _lastInverseResult;
+        var inv = CultureInfo.InvariantCulture;
+        static string Fmt(double? v) => v.HasValue && double.IsFinite(v.Value) ? v.Value.ToString("0.###", CultureInfo.InvariantCulture) : "";
+        var sb = new StringBuilder();
+        sb.AppendLine($"Stage,S{r.StageIndex + 1} {r.StageName.Replace(",", " ")}");
+        sb.AppendLine($"CurrentGain_dB,{r.CurrentGainDb.ToString("0.###", inv)},MinAllowedGain_dB,{Fmt(r.MinAllowedGainDb)},MaxAllowedGain_dB,{Fmt(r.MaxAllowedGainDb)}");
+        sb.AppendLine($"CurrentNF_dB,{r.CurrentNfDb.ToString("0.###", inv)},MaxAllowedNF_dB,{Fmt(r.MaxAllowedNfDb)}");
+        sb.AppendLine($"CurrentOIP3_dBm,{Fmt(r.CurrentOip3Dbm)},MinAllowedOIP3_dBm,{Fmt(r.MinAllowedOip3Dbm)}");
+        sb.AppendLine($"CurrentOP1dB_dBm,{Fmt(r.CurrentOp1dbDbm)},MinAllowedOP1dB_dBm,{Fmt(r.MinAllowedOp1dbDbm)}");
+        sb.AppendLine();
+        sb.AppendLine("StageGain_dB,MaxAllowedNF_dB,MinAllowedOIP3_dBm");
+        foreach (var pt in r.FeasibleCurve)
+            sb.AppendLine($"{pt.StageGainDb.ToString("0.###", inv)},{Fmt(pt.MaxAllowedNfDb)},{Fmt(pt.MinAllowedOip3Dbm)}");
+        if (_lastSegmentBudget is { Count: > 0 } segs)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Segment,Stages,Gain_dB,NFShare_pct,RecNFMax_pct,IP3Share_pct,RecIP3Max_pct,OverBudget");
+            foreach (var seg in segs)
+                sb.AppendLine($"{seg.SegmentName.Replace(",", " ")},{seg.StageCount},{seg.ActualGainDb.ToString("0.##", inv)},{seg.NfSharePct.ToString("0.#", inv)},{seg.RecommendedNfShareMaxPct.ToString("0.#", inv)},{seg.Iip3SharePct.ToString("0.#", inv)},{seg.RecommendedIip3ShareMaxPct.ToString("0.#", inv)},{(seg.OverBudget ? "YES" : "NO")}");
+        }
+        File.WriteAllText(dlg.FileName, sb.ToString(), new UTF8Encoding(true));
+        _app.SetStatus(Pick($"已导出反向可行域数据：{Path.GetFileName(dlg.FileName)}", $"Exported inverse budget CSV: {Path.GetFileName(dlg.FileName)}"), State.StatusSeverity.Success);
+        _app.NotifyShellMeta();
     }
 
     private void BuildInverseLimitsCards(StageInverseBudgetResult r)

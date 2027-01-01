@@ -27,7 +27,7 @@ public partial class ShortcutsDialog : Window
                 ("Ctrl + Z / Y", Pick("撤销 / 重做", "Undo / Redo")),
                 ("Ctrl + L", Pick("打开或关闭器件库抽屉（自动聚焦搜索）", "Toggle Component Library drawer (auto-focus search)")),
                 ("Ctrl + B", Pick("折叠 / 展开左侧工作点栏", "Collapse / Expand left operating-point rail")),
-                ("Ctrl + 1 ~ 8", Pick("快速切换 8 个主功能工作台", "Jump across the 8 main workspaces")),
+                ("Ctrl + 1 ~ 9", Pick("快速切换 9 个主功能工作台（含验证决策中心）", "Jump across all 9 workspaces (incl. Verify & Trade)")),
                 ("F1", Pick("打开快捷键速查", "Show Keyboard Shortcuts"))
             ]),
             (Pick("级联链路与器件编辑", "Cascade & Stage Editor"),

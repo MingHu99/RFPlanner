@@ -8,7 +8,7 @@ namespace RFPlanner.Core.Engines;
 /// Creation, chain-import, alignment, and smart one-click Auto-Arrange ("一键整理") engine
 /// for user-editable custom RF system block diagrams.
 /// </summary>
-public static class CustomDiagramEngine
+public static partial class CustomDiagramEngine
 {
     public const double GridStep = 20.0;
 
@@ -148,96 +148,6 @@ public static class CustomDiagramEngine
 
         AutoArrange(doc);
         return doc;
-    }
-
-    /// <summary>
-    /// Incrementally updates RF parameters, titles, frequencies, and LO annotations on nodes linked
-    /// to the active chain without resetting node positions, wires, or hand-drawn power/FPGA/PLL blocks.
-    /// </summary>
-    public static int SyncLinkedNodesFromChain(CustomDiagramDocument doc, ChainProject project, EvaluationResult eval)
-    {
-        var sum = eval.Summary;
-        bool isTx = sum.Direction == ChainDirection.Transmit;
-        var stageById = new Dictionary<string, StageResult>(StringComparer.Ordinal);
-        foreach (var s in eval.Stages) if (!string.IsNullOrEmpty(s.Id)) stageById.TryAdd(s.Id, s);
-        var modelById = new Dictionary<string, Stage>(StringComparer.Ordinal);
-        foreach (var s in project.Stages) if (!string.IsNullOrEmpty(s.Id)) modelById.TryAdd(s.Id, s);
-        int updated = 0;
-
-        foreach (var node in doc.Nodes)
-        {
-            if (node.UnlinkedFromChain && string.IsNullOrEmpty(node.StageId))
-                continue;
-            if (node.StageId == "__IN__" || (string.IsNullOrEmpty(node.StageId) && node.Symbol == DiagramSymbolKind.RfPort && (node.Title == "RF IN" || node.Title == "TX IN")))
-            {
-                node.StageId = "__IN__";
-                node.Title = isTx ? "TX IN" : "RF IN";
-                node.Subtitle = CascadeEngine.FormatFreq(sum.EffectiveFreqMhz);
-                node.ParamText = FormattableString.Invariant($"{sum.EffectivePinDbm:+0.0;-0.0;0.0} dBm");
-                updated++;
-                continue;
-            }
-            if (node.StageId == "__OUT__" || (string.IsNullOrEmpty(node.StageId) && node.Symbol == DiagramSymbolKind.RfPort && (node.Title == "RF OUT" || node.Title == "IF / RF OUT")))
-            {
-                node.StageId = "__OUT__";
-                node.Title = isTx ? "RF OUT" : "IF / RF OUT";
-                node.Subtitle = CascadeEngine.FormatFreq(sum.FinalFreqMhz);
-                node.ParamText = FormattableString.Invariant($"{sum.OutputPowerDbm:+0.0;-0.0;0.0} dBm");
-                updated++;
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(node.StageId) && node.StageId.StartsWith("__LO__", StringComparison.Ordinal))
-            {
-                string mixStageId = node.StageId[6..];
-                if (stageById.TryGetValue(mixStageId, out var mixRes) && modelById.TryGetValue(mixStageId, out var mixModel) && mixModel.Mixer != null)
-                {
-                    double loMhz = mixRes.EffectiveLoFreqMhz ?? mixModel.Mixer.LoFreqMhz;
-                    node.Subtitle = CascadeEngine.FormatFreq(loMhz);
-                    node.ParamText = FormattableString.Invariant($"{mixModel.Mixer.LoDriveDbm:+0.0;-0.0;0.0} dBm");
-                    foreach (var w in doc.Wires.Where(w => w.FromNodeId == node.Id && w.Kind == DiagramWireKind.LoFeed))
-                        w.Label = $"LO {CascadeEngine.FormatFreq(loMhz)}";
-                    updated++;
-                }
-                continue;
-            }
-
-            bool isRfChainSymbol = node.Symbol is DiagramSymbolKind.Lna or DiagramSymbolKind.Pa
-                or DiagramSymbolKind.Mixer or DiagramSymbolKind.Bpf or DiagramSymbolKind.Lpf
-                or DiagramSymbolKind.Hpf or DiagramSymbolKind.SwitchFilterBank or DiagramSymbolKind.Attenuator
-                or DiagramSymbolKind.Dsa or DiagramSymbolKind.Equalizer or DiagramSymbolKind.Switch
-                or DiagramSymbolKind.Splitter or DiagramSymbolKind.Coupler or DiagramSymbolKind.Limiter;
-
-            StageResult? matched = null;
-            if (!string.IsNullOrEmpty(node.StageId) && stageById.TryGetValue(node.StageId, out var byId))
-            {
-                matched = byId;
-            }
-            else if (!node.UnlinkedFromChain && isRfChainSymbol && string.IsNullOrEmpty(node.StageId) && !string.IsNullOrEmpty(node.Title) && node.Title.StartsWith("S", StringComparison.Ordinal) && node.Title.Length >= 3)
-            {
-                int sp = node.Title.IndexOf(' ');
-                if (sp > 1 && int.TryParse(node.Title[1..sp], NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx) && idx >= 1 && idx <= eval.Stages.Count)
-                {
-                    matched = eval.Stages[idx - 1];
-                    node.StageId = matched.Id;
-                }
-            }
-
-            if (matched != null)
-            {
-                node.Symbol = MapStageToSymbol(matched);
-                node.Title = $"S{matched.Index} {matched.Name}";
-                node.Subtitle = matched.PartNumber;
-                node.ParamText = FormatStageParamText(matched, sum.Direction == ChainDirection.Transmit);
-                updated++;
-            }
-        }
-
-        if (updated > 0)
-        {
-            doc.Subtitle = FormatDiagramSubtitle(sum);
-        }
-        return updated;
     }
 
     public static string FormatDiagramSubtitle(ChainSummary sum)

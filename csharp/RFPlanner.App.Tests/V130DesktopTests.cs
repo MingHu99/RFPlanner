@@ -1,10 +1,13 @@
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using RFPlanner.App.State;
 using RFPlanner.App.Views;
+using RFPlanner.Core.Engines;
 using RFPlanner.Core.Localization;
 using RFPlanner.Core.Models;
+using RFPlanner.Core.Storage;
 
 namespace RFPlanner.App.Tests;
 
@@ -177,6 +180,104 @@ internal static class V130DesktopTests
             assert(!((Button)ed.FindName("SaveBtn")!).IsEnabled, "Invalid FreqParamTable row must disable SaveBtn");
             ((TextBox)ed.FindName("FreqParamTableBox")!).Text = "2 GHz, 19.0, 1.8";
             assert(((Button)ed.FindName("SaveBtn")!).IsEnabled, "Valid GHz FreqParamTable row must re-enable SaveBtn");
+        });
+
+        check("v132_variant_switch_preserves_pn_analysis_save_and_corner_restore", app =>
+        {
+            app.LoadPreset(0);
+            string firstMixId = app.Project.Stages.First(s => s.Mixer != null).Id;
+            app.EvmConfig = ModulationEvmConfig.FromPreset(ModulationPreset.Qam64Ofdm);
+            app.Project.PhaseNoiseProfiles = [new PhaseNoiseConfig { StageId = firstMixId, Profile = [new PhaseNoisePoint { OffsetHz = 1000, DbcHz = -115 }] }];
+            app.CloneCurrentAsVariant("Variant B");
+            app.EvmConfig = ModulationEvmConfig.FromPreset(ModulationPreset.Qam1024Ofdm);
+            app.Project.PhaseNoiseProfiles = [new PhaseNoiseConfig { StageId = firstMixId, Profile = [new PhaseNoisePoint { OffsetHz = 1000, DbcHz = -85 }] }];
+
+            // Switch back to Variant A and verify AnalysisSettings + PhaseNoiseProfiles restored
+            string varAId = app.Project.Variants![0].Id;
+            string varBId = app.Project.Variants![1].Id;
+            app.SwitchVariant(varAId);
+            assert(app.EvmConfig.Preset == ModulationPreset.Qam64Ofdm, "Switching variant must restore AnalysisSettings.ModulationEvm");
+            assert(Math.Abs((app.Project.PhaseNoiseProfiles?.FirstOrDefault()?.Profile.FirstOrDefault()?.DbcHz ?? 0.0) - (-115.0)) < 1e-3,
+                "Switching variant must restore PhaseNoiseProfiles");
+
+            // Rename variant and verify SaveToFile syncs active variant
+            assert(app.RenameVariant(varBId, "Variant B Renamed"), "RenameVariant must succeed");
+            string tmpProj = Path.Combine(Path.GetTempPath(), $"rfp_v132_var_{Guid.NewGuid():N}.rfp.json");
+            try
+            {
+                app.Project.Stages[0].GainDb = 13.5;
+                app.SaveToFile(tmpProj);
+                var reloaded = ProjectStorage.LoadProject(tmpProj);
+                var savedActive = reloaded.Variants!.First(v => v.Id == varAId);
+                assert(Math.Abs(savedActive.Stages[0].GainDb - 13.5) < 1e-6, "SaveToFile must sync live edits into active Variant on disk");
+                assert(reloaded.Variants!.Any(v => v.Name == "Variant B Renamed"), "Renamed variant must persist on disk");
+            }
+            finally { try { File.Delete(tmpProj); } catch { } }
+
+            // Compliance corner jump & RestorePreJumpCorner roundtrip
+            double origFreq = app.Project.Config.CenterFreqMhz;
+            double origTemp = app.Project.Config.TemperatureK;
+            app.JumpToComplianceCorner(0, 85.0, 2500.0);
+            assert(app.HasPreJumpCorner && Math.Abs(app.Project.Config.CenterFreqMhz - 2500.0) < 1e-6, "JumpToComplianceCorner must move active corner");
+            assert(app.RestorePreJumpCorner(), "RestorePreJumpCorner must return true");
+            assert(!app.HasPreJumpCorner && Math.Abs(app.Project.Config.CenterFreqMhz - origFreq) < 1e-6 && Math.Abs(app.Project.Config.TemperatureK - origTemp) < 1e-6,
+                "RestorePreJumpCorner must restore original nominal operating point");
+        });
+
+        check("v132_system_settings_v130_validation_and_vva_slider_bounds_and_lang_cache", app =>
+        {
+            app.LoadPreset(0);
+
+            // 1. SystemSettingsDialog must block invalid MaxGain / negative Flatness / inverted Min>Max
+            var dlg = new SystemSettingsDialog(app);
+            ((TextBox)dlg.FindName("TargetGainBox")!).Text = "25";
+            ((TextBox)dlg.FindName("TargetGainMaxBox")!).Text = "abc";
+            assert(!((Button)dlg.FindName("OkBtn")!).IsEnabled, "Non-numeric TargetMaxGainDb must disable OkBtn");
+            ((TextBox)dlg.FindName("TargetGainMaxBox")!).Text = "10";
+            assert(!((Button)dlg.FindName("OkBtn")!).IsEnabled, "TargetMaxGainDb < TargetMinGainDb must disable OkBtn");
+            ((TextBox)dlg.FindName("TargetGainMaxBox")!).Text = "40";
+            ((TextBox)dlg.FindName("TargetFlatnessBox")!).Text = "-1.5";
+            assert(!((Button)dlg.FindName("OkBtn")!).IsEnabled, "Negative TargetMaxGainFlatnessDb must disable OkBtn");
+            ((TextBox)dlg.FindName("TargetFlatnessBox")!).Text = "2.5";
+            assert(((Button)dlg.FindName("OkBtn")!).IsEnabled, "Valid V1.3.0 spec bounds must re-enable OkBtn");
+
+            // 2. StageEditorDialog editing VvaPointsBox must update VvaCtrlSlider Minimum/Maximum
+            app.Project.Stages.Add(new Stage
+            {
+                Id = "vva1", Name = "VVA", Kind = StageKind.Attenuator, AttenuatorType = AttenuatorType.Vva,
+                GainDb = -6.0, NfDb = 6.0, VvaCurve = VvaCurveSpec.DefaultPositive5V()
+            });
+            var ed = new StageEditorDialog(app, app.Project.Stages.Count - 1);
+            var ptsBox = (TextBox)ed.FindName("VvaPointsBox")!;
+            var slider = (Slider)ed.FindName("VvaCtrlSlider")!;
+            ptsBox.Text = "-5, 2.0\n-2.5, 12.0\n0, 30.0";
+            assert(Math.Abs(slider.Minimum - (-5.0)) < 1e-6 && Math.Abs(slider.Maximum - 0.0) < 1e-6,
+                $"VvaCtrlSlider bounds must update to [-5, 0], got [{slider.Minimum}, {slider.Maximum}]");
+
+            // 3. Compliance cache must invalidate across ZH <-> EN switch & TradeStudy view renders without TransparentBrush error
+            var prevPref = AppLanguage.Preference;
+            try
+            {
+                AppLanguage.SetPreference(AppLanguagePreference.ZhHans);
+                var cmZh = app.GetCachedComplianceMatrix();
+                AppLanguage.SetPreference(AppLanguagePreference.En);
+                app.RefreshForLanguageChange(UiLanguage.En);
+                var cmEn = app.GetCachedComplianceMatrix();
+                assert(cmEn.WorstByMetric.All(w => !w.MetricName.Any(ch => ch >= 0x4E00 && ch <= 0x9FFF)),
+                    "ComplianceMatrix cache must not retain Chinese metric names after switching to English");
+
+                app.CloneCurrentAsVariant("Variant 2");
+                app.VerifyCenterSubTab = 1;
+                var vc = new VerificationCenterView(app);
+                vc.Measure(new Size(1280, 720));
+                vc.Arrange(new Rect(0, 0, 1280, 720));
+                assert(((Panel)vc.FindName("TradeTableHost")!).Children.Count > 0, "TradeStudy table must render cleanly");
+            }
+            finally
+            {
+                AppLanguage.SetPreference(prevPref);
+                app.RefreshForLanguageChange(AppLanguage.Current);
+            }
         });
     }
 }

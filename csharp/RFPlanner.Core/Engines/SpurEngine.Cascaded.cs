@@ -10,6 +10,8 @@ public sealed class CascadedSpurHit
 {
     public int SourceStageIndex { get; init; }
     public int TargetStageIndex { get; init; }
+    public int SourceM { get; init; }
+    public int SourceN { get; init; }
     public string SourceFormula { get; init; } = "";
     public string TranslatedFormula { get; init; } = "";
     public double InterstageRejectionDb { get; init; }
@@ -24,6 +26,8 @@ public static partial class SpurEngine
 {
     private readonly record struct PropagatedSpur(
         int SourceStageIndex,
+        int SourceM,
+        int SourceN,
         string Formula,
         double LowMhz,
         double HighMhz,
@@ -116,6 +120,8 @@ public static partial class SpurEngine
                             {
                                 SourceStageIndex = sp.SourceStageIndex,
                                 TargetStageIndex = mxIdx,
+                                SourceM = sp.SourceM,
+                                SourceN = sp.SourceN,
                                 SourceFormula = sp.Formula,
                                 TranslatedFormula = trFormula,
                                 InterstageRejectionDb = rejDb,
@@ -128,7 +134,7 @@ public static partial class SpurEngine
                         }
 
                         if (!isFinalMixer)
-                            nextCarried.Add(new PropagatedSpur(sp.SourceStageIndex, trFormula, tr.Lo, tr.Hi, levelOut));
+                            nextCarried.Add(new PropagatedSpur(sp.SourceStageIndex, sp.SourceM, sp.SourceN, trFormula, tr.Lo, tr.Hi, levelOut));
                     }
                 }
             }
@@ -158,12 +164,12 @@ public static partial class SpurEngine
                         if (m == 0)
                         {
                             if (nLo > 0.0)
-                                nextCarried.Add(new PropagatedSpur(mxIdx, $"{n}·fLO{k + 1}", nLo, nLo, lvl));
+                                nextCarried.Add(new PropagatedSpur(mxIdx, m, n, $"{n}·fLO{k + 1}", nLo, nLo, lvl));
                         }
                         else if (n == 0)
                         {
                             if (mHi > 0.0)
-                                nextCarried.Add(new PropagatedSpur(mxIdx, $"{m}·{inSym}", mLo, mHi, lvl));
+                                nextCarried.Add(new PropagatedSpur(mxIdx, m, n, $"{m}·{inSym}", mLo, mHi, lvl));
                         }
                         else
                         {
@@ -172,7 +178,7 @@ public static partial class SpurEngine
                             {
                                 double sLo = mLo + nLo;
                                 double sHi = mHi + nLo;
-                                nextCarried.Add(new PropagatedSpur(mxIdx, $"{m}·{inSym} + {n}·fLO{k + 1}", sLo, sHi, lvl));
+                                nextCarried.Add(new PropagatedSpur(mxIdx, m, n, $"{m}·{inSym} + {n}·fLO{k + 1}", sLo, sHi, lvl));
                             }
 
                             // Difference product: |m*fIn - n*fLO| (skip when it is the desired 1×1 Down/UpConvertDiff path)
@@ -181,7 +187,7 @@ public static partial class SpurEngine
                                 double dLo = ComputeAbsDiffMin(mLo, mHi, nLo);
                                 double dHi = ComputeAbsDiffMax(mLo, mHi, nLo);
                                 if (dHi > 0.0)
-                                    nextCarried.Add(new PropagatedSpur(mxIdx, $"|{m}·{inSym} - {n}·fLO{k + 1}|", dLo, dHi, lvl));
+                                    nextCarried.Add(new PropagatedSpur(mxIdx, m, n, $"|{m}·{inSym} - {n}·fLO{k + 1}|", dLo, dHi, lvl));
                             }
                         }
                     }

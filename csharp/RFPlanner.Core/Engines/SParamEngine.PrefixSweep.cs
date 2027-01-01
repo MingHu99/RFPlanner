@@ -48,9 +48,9 @@ public static partial class SParamEngine
             {
                 stateChOv = res.ActiveSfbChannelIndex;
             }
-            double stateGainDelta = activeState != null && activeState.StageGainDeltas.TryGetValue(stage.Id, out double gd)
+            double stateGainDelta = (activeState != null && activeState.StageGainDeltas.TryGetValue(stage.Id, out double gd)
                 ? gd
-                : 0.0;
+                : 0.0) + (res?.TempDriftAppliedGainDb ?? 0.0);
             Touchstone2Port? ts = stage.Kind != StageKind.SwitchFilterBank && s2pMap.TryGetValue(stage.Id, out var foundTs) && foundTs.Points.Count > 0
                 ? foundTs
                 : null;

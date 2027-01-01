@@ -105,6 +105,9 @@ public sealed class EngineeringReportSnapshot
     public BlockerAnalysisResult? BlockerResult { get; init; }
     public ComplianceMatrixResult? ComplianceMatrix { get; init; }
     public TradeStudyResult? TradeStudy { get; init; }
+    public BaselineDeltaResult? BaselineDelta { get; init; }
+    public double MaturityPct { get; init; }
+    public ChainDirection Direction { get; init; }
     public required List<ReportExporter.BomGroupRow> BomGroups { get; init; }
     public required bool IsConfirmedLinearPassive { get; init; }
 
@@ -116,7 +119,8 @@ public sealed class EngineeringReportSnapshot
         IReadOnlyList<PhaseNoiseConfig>? pnProfiles = null,
         int? spurMaxOrderOverride = null,
         bool includeHeavyAnalytics = true,
-        MonteCarloResult? precomputedMc = null)
+        MonteCarloResult? precomputedMc = null,
+        string? projectDir = null)
     {
         var analysisProject = ForEvaluationState(project, eval);
         var (spSegments, worstVswr) = ReportExporter.EvaluateAllSParamSegments(project, eval, s2pMap);
@@ -239,11 +243,18 @@ public sealed class EngineeringReportSnapshot
 
         ComplianceMatrixResult? complianceMatrix = null;
         TradeStudyResult? tradeStudy = null;
+        BaselineDeltaResult? baselineDelta = null;
         if (eval.Stages.Count > 0)
         {
-            complianceMatrix = ComplianceMatrixEngine.Evaluate(project, s2pMap, new ComplianceMatrixConfig { FreqSampleCount = 5, IncludeAllStates = true });
-            if (includeHeavyAnalytics && project.Variants != null && project.Variants.Count >= 2)
-                tradeStudy = TradeStudyEngine.CompareVariants(project, subProj => ResolveVariantS2pForReport(project, subProj, s2pMap));
+            // Match Verification Center default (9 frequency samples) so report pass-rate & worst-corner match UI exactly.
+            complianceMatrix = ComplianceMatrixEngine.Evaluate(project, s2pMap, new ComplianceMatrixConfig { FreqSampleCount = 9, IncludeAllStates = true });
+            if (project.Variants != null && project.Variants.Count >= 2)
+                tradeStudy = TradeStudyEngine.CompareVariants(project, subProj => ResolveVariantS2pForReport(project, subProj, s2pMap, projectDir));
+            if (project.Baseline != null)
+            {
+                double? curEvmPct = evmResult != null && double.IsFinite(evmResult.TotalEvmPct) ? evmResult.TotalEvmPct : null;
+                baselineDelta = TradeStudyEngine.ComputeBaselineDelta(project.Baseline, eval, curEvmPct);
+            }
         }
 
         return new EngineeringReportSnapshot
@@ -264,6 +275,9 @@ public sealed class EngineeringReportSnapshot
             BlockerResult = blockerResult,
             ComplianceMatrix = complianceMatrix,
             TradeStudy = tradeStudy,
+            BaselineDelta = baselineDelta,
+            MaturityPct = eval.Summary.MaturityPct,
+            Direction = eval.Summary.Direction,
             BomGroups = bomGroups,
             IsConfirmedLinearPassive = isLinearPassive
         };
@@ -272,9 +286,10 @@ public sealed class EngineeringReportSnapshot
     private static IReadOnlyDictionary<string, Touchstone2Port> ResolveVariantS2pForReport(
         ChainProject activeProject,
         ChainProject variantProject,
-        IReadOnlyDictionary<string, Touchstone2Port>? activeS2pMap)
+        IReadOnlyDictionary<string, Touchstone2Port>? activeS2pMap,
+        string? projectDir)
     {
-        var (resolved, _, _) = ProjectStorage.ResolveProjectS2pMap(variantProject);
+        var (resolved, _, _) = ProjectStorage.ResolveProjectS2pMap(variantProject, projectDir);
         if (activeS2pMap == null || activeS2pMap.Count == 0)
             return resolved;
         // Fallback to activeS2pMap ONLY when a stage matches the active project's exact S2P identity (path & embedded text)
@@ -307,7 +322,14 @@ public sealed class EngineeringReportSnapshot
             Config = project.Config,
             Stages = project.Stages,
             States = nominal ? [] : project.States,
-            ActiveState = nominal ? 0 : index
+            ActiveState = nominal ? 0 : index,
+            PhaseNoiseProfiles = project.PhaseNoiseProfiles,
+            AnalysisSettings = project.AnalysisSettings,
+            MonteCarlo = project.MonteCarlo,
+            Baseline = project.Baseline,
+            Variants = project.Variants,
+            ActiveVariantId = project.ActiveVariantId,
+            CustomDiagram = project.CustomDiagram
         };
     }
 }

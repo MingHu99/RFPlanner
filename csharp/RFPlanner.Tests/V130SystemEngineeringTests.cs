@@ -380,5 +380,226 @@ internal static class V130SystemEngineeringTests
             Assert(Math.Abs((checkEval.Summary.TotalOp1dbDbm ?? -999) - 16.0) < 1e-2,
                 $"Solved MinAllowedOp1dbDbm ({inv.MinAllowedOp1dbDbm:F3}) must close system OP1dB at 16.0 dBm, got {checkEval.Summary.TotalOp1dbDbm:F4}");
         });
+
+        RunTest("v132_tx_compliance_sweep_subband_flatness_and_pinned_temp_corners", () =>
+        {
+            var proj = Presets.BlankChain();
+            proj.Config.Direction = ChainDirection.Transmit;
+            proj.Config.CenterFreqMhz = 1000.0; // IF input
+            proj.Config.WorkFrequencyStartMhz = 2000.0;
+            proj.Config.WorkFrequencyStopMhz = 4000.0;
+            proj.Config.TargetMinGainDb = 5.0;
+            proj.Config.BandSpecRules =
+            [
+                new BandSpecRule { Name = "LowSub", FreqStartMhz = 2000.0, FreqStopMhz = 3000.0, MaxFlatnessDb = 1.5 },
+                new BandSpecRule { Name = "HighSub", FreqStartMhz = 3000.0, FreqStopMhz = 4000.0, MaxFlatnessDb = 5.0 }
+            ];
+            proj.Stages =
+            [
+                new Stage
+                {
+                    Id = "mx1", Name = "UpMixer", Kind = StageKind.Mixer,
+                    GainDb = -7.0, NfDb = 7.0, Oip3Dbm = 18.0, Op1dbDbm = 10.0,
+                    Mixer = new MixerSpec { Mode = MixerMode.UpConvert, LoFreqMhz = 2000.0, TargetIfMhz = 3000.0, AutoTrackLo = true }
+                },
+                new Stage
+                {
+                    Id = "pa1", Name = "PA", Kind = StageKind.Amplifier,
+                    GainDb = 20.0, NfDb = 4.0, Oip3Dbm = 40.0, Op1dbDbm = 30.0,
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 22.0, NfDb = 3.5, Oip3Dbm = 41.0, Op1dbDbm = 31.0 },
+                        new StageFreqParamPoint { FreqMhz = 4000.0, GainDb = 16.0, NfDb = 4.5, Oip3Dbm = 39.0, Op1dbDbm = 29.0 }
+                    ]
+                }
+            ];
+            proj.States =
+            [
+                OperatingState.Nominal("nom", "Nominal"),
+                new OperatingState { Id = "hot", Name = "Hot60", TemperatureK = 60.0 + 273.15 }
+            ];
+
+            var cm = ComplianceMatrixEngine.Evaluate(proj, null, new ComplianceMatrixConfig { FreqSampleCount = 5, IncludeAllStates = true });
+            var nomCells = cm.Cells.Where(c => c.StateIndex == 0 && Math.Abs(c.TempC - 25.0) < 0.2).OrderBy(c => c.FreqMhz).ToList();
+            Assert(nomCells.Count >= 5, "TX compliance must evaluate all frequency grid points");
+            Assert(nomCells.All(c => c.IsFeasible), "TX AutoTrackLo upconverter corners must be feasible");
+            double gSpan = nomCells.Max(c => c.GainDb) - nomCells.Min(c => c.GainDb);
+            Assert(gSpan > 5.0, $"TX sweep must track PA FreqParamTable gain rolloff (expected ~6 dB, got {gSpan:F2} dB)");
+            Assert(cm.FlatnessRows.Any(r => r.StateName.Contains("LowSub") && !r.Passed),
+                "Subband MaxFlatnessDb=1.5 dB must fail for 3 dB gain slope across 2-3 GHz");
+            Assert(cm.TempCornersC.Any(t => Math.Abs(t - 60.0) < 0.2),
+                "Pinned state temperature (60C) must appear in TempCornersC");
+        });
+
+        RunTest("v132_tx_inverse_oip3_slope_pout_and_trade_study_tx_scoring", () =>
+        {
+            var proj = Presets.BlankChain();
+            proj.Config.Direction = ChainDirection.Transmit;
+            proj.Config.InputPowerDbm = -10.0;
+            proj.Config.TargetMinPoutDbm = 20.0;
+            proj.Config.TargetMinOip3Dbm = 36.0;
+            proj.Stages =
+            [
+                new Stage { Id = "drv", Name = "Driver", Kind = StageKind.Amplifier, GainDb = 15.0, NfDb = 3.0, Oip3Dbm = 32.0, Op1dbDbm = 20.0 },
+                new Stage { Id = "pa", Name = "PA", Kind = StageKind.Amplifier, GainDb = 15.0, NfDb = 5.0, Oip3Dbm = 42.0, Op1dbDbm = 32.0 }
+            ];
+            var eval = CascadeEngine.EvaluateChain(proj);
+            var inv = InverseBudgetEngine.SolveStageLimits(proj, eval, 1);
+
+            Assert(inv.MinAllowedGainDb.HasValue && Math.Abs(inv.MinAllowedGainDb.Value - 15.0) < 0.05,
+                $"TX MinPout=20 dBm with Pin=-10 & Driver=15 dB must require PA Gain >= 15 dB, got {inv.MinAllowedGainDb}");
+            var pts = inv.FeasibleCurve.Where(p => p.MinAllowedOip3Dbm.HasValue).ToList();
+            Assert(pts.Count >= 10, "TX OIP3 feasible curve must contain solved points");
+            Assert(pts[^1].MinAllowedOip3Dbm!.Value <= pts[0].MinAllowedOip3Dbm!.Value + 0.05,
+                $"TX final PA MinAllowedOip3 must NOT climb with PA gain (first={pts[0].MinAllowedOip3Dbm:F2}, last={pts[^1].MinAllowedOip3Dbm:F2})");
+
+            // TX Trade Study must rank higher OIP3/Pout variant ahead even if NF is slightly higher
+            var projTrade = proj.Clone();
+            projTrade.Config.TargetMaxGainFlatnessDb = null;
+            projTrade.Variants =
+            [
+                ProjectVariant.FromProject(projTrade, "HighPowerPA", "v-hi"),
+                ProjectVariant.FromProject(projTrade, "LowPowerPA", "v-lo")
+            ];
+            projTrade.Variants[0].Stages[1].NfDb = 6.5;
+            projTrade.Variants[0].Stages[1].GainDb = 18.0;
+            projTrade.Variants[0].Stages[1].Oip3Dbm = 46.0;
+            projTrade.Variants[0].Stages[1].Op1dbDbm = 35.0;
+            projTrade.Variants[1].Stages[1].NfDb = 2.5;
+            projTrade.Variants[1].Stages[1].GainDb = 12.0;
+            projTrade.Variants[1].Stages[1].Oip3Dbm = 35.0;
+            projTrade.Variants[1].Stages[1].Op1dbDbm = 24.0;
+            projTrade.ActiveVariantId = "v-lo";
+            projTrade.Stages = projTrade.Variants[1].Stages.Select(s => s.Clone()).ToList();
+
+            var ts = TradeStudyEngine.CompareVariants(projTrade);
+            Assert(ts.RecommendedVariantId == "v-hi", $"TX Trade Study must recommend HighPowerPA, got {ts.RecommendedVariantId}");
+            Assert(ts.SummaryNote.Contains("Pout"), $"TX Trade Study summary note must cite Pout, got '{ts.SummaryNote}'");
+        });
+
+        RunTest("v132_evm_blocker_prefix_sparam_freqtable_and_excel_formula_anchor", () =>
+        {
+            // 1. SParam + Blocker honor FreqParamTable & TempDrift
+            var proj = Presets.BlankChain();
+            proj.Config.CenterFreqMhz = 4000.0;
+            proj.Config.TemperatureK = 85.0 + 273.15;
+            proj.Stages =
+            [
+                new Stage
+                {
+                    Id = "lna", Name = "LNA", Kind = StageKind.Amplifier,
+                    GainDb = 18.0, NfDb = 1.5, Oip3Dbm = 25.0, Op1dbDbm = 10.0,
+                    TempDrift = new StageTempDriftSpec { RefTempC = 25.0, GainDbPerC = -0.05 }, // -3 dB at 85C
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = 20.0, NfDb = 1.2, Oip3Dbm = 26.0, Op1dbDbm = 10.0 },
+                        new StageFreqParamPoint { FreqMhz = 6000.0, GainDb = 12.0, NfDb = 2.0, Oip3Dbm = 24.0, Op1dbDbm = 10.0 }
+                    ]
+                },
+                new Stage
+                {
+                    Id = "att", Name = "ATT", Kind = StageKind.Attenuator,
+                    GainDb = -3.0, NfDb = 3.0, Oip3Dbm = 45.0, Op1dbDbm = 30.0,
+                    FreqParamTable =
+                    [
+                        new StageFreqParamPoint { FreqMhz = 2000.0, GainDb = -5.0, NfDb = 5.0, Oip3Dbm = 38.0, Op1dbDbm = 24.0 },
+                        new StageFreqParamPoint { FreqMhz = 6000.0, GainDb = -5.0, NfDb = 5.0, Oip3Dbm = 38.0, Op1dbDbm = 24.0 }
+                    ]
+                }
+            ];
+            var eval = CascadeEngine.EvaluateChain(proj);
+            var sp = SParamEngine.SweepSParameters(proj, eval, new Dictionary<string, Touchstone2Port>(), null, 2000.0, 6000.0, 5);
+            Assert(sp.Points[0].S21Db > sp.Points[^1].S21Db + 5.0,
+                $"SParam sweep must honor FreqParamTable gain rolloff (2G={sp.Points[0].S21Db:F2}, 6G={sp.Points[^1].S21Db:F2})");
+
+            // 2. Blocker-compressed LNA must attribute compression desense to stage 0 in EVM progression
+            var blk = BlockerEngine.Analyze(proj, [new BlockerSource { Name = "StrongOOB", FreqMhz = 4200.0, PowerDbm = -2.0 }]);
+            Assert(blk.StageSummaries[0].SmallSignalGainDropDb > 0.5, "LNA should compress under strong blocker");
+            var evmCfg = ModulationEvmConfig.FromPreset(ModulationPreset.Qam64Ofdm);
+            evmCfg.IncludeBlockerDesense = true;
+            var evmRes = EvmEngine.EvaluateLink(proj, eval, evmCfg, blockerResult: blk);
+            Assert(evmRes.StageProgression[0].DeltaPowerSharePct > 1.0 && evmRes.StageProgression[0].CumTotalEvmPct > evmRes.InputBaselineEvmPct,
+                $"Stage 0 must receive its own blocker-compression NF desense attribution (share={evmRes.StageProgression[0].DeltaPowerSharePct:F2}%)");
+
+            // 3. Excel formula anchor for input-referred stage with FreqParamTable must use evaluated IIP3 = 38 - (-5) = 43, not scalar 45 - (-3) = 48
+            string tmpXlsx = Path.Combine(Path.GetTempPath(), $"rfp_v132_{Guid.NewGuid():N}.xlsx");
+            try
+            {
+                proj.Variants = [ProjectVariant.FromProject(proj, "VarA", "va"), ProjectVariant.FromProject(proj, "VarB", "vb")];
+                proj.ActiveVariantId = "va";
+                ExcelExporter.ExportWorkbookXlsx(tmpXlsx, proj, eval);
+                using var zip = ZipFile.OpenRead(tmpXlsx);
+                using var r2 = new StreamReader(zip.GetEntry("xl/worksheets/sheet2.xml")!.Open());
+                string sheet2 = r2.ReadToEnd();
+                Assert(sheet2.Contains("<f>43+") && !sheet2.Contains("<f>48+"),
+                    "Excel input-referred OIP3 formula must anchor to FreqParamTable evaluated point (43+...), not scalar (48+...)");
+                using var r5 = new StreamReader(zip.GetEntry("xl/worksheets/sheet5.xml")!.Open());
+                string sheet5 = r5.ReadToEnd();
+                Assert(sheet5.Contains("VarA") && sheet5.Contains("VarB"),
+                    "Excel sheet 5 must include Multi-Architecture Trade Study comparison rows");
+            }
+            finally { try { File.Delete(tmpXlsx); } catch { } }
+        });
+
+        RunTest("v132_custom_diagram_incremental_sync_sanitization_and_localization", () =>
+        {
+            var proj = Presets.BlankChain();
+            proj.Stages =
+            [
+                new Stage { Id = "s1", Name = "LNA", Kind = StageKind.Amplifier, GainDb = 20, NfDb = 1.5 },
+                new Stage { Id = "s2", Name = "Mixer", Kind = StageKind.Mixer, GainDb = -7, NfDb = 7, Mixer = new MixerSpec { LoFreqMhz = 3000 } }
+            ];
+            var eval1 = CascadeEngine.EvaluateChain(proj);
+            var doc = CustomDiagramEngine.ImportFromChain(proj, eval1);
+            // Add a hand-drawn manual block that must survive sync
+            doc.Nodes.Add(new DiagramNode { Id = "manual-psu", Symbol = DiagramSymbolKind.LdoReg, Title = "+5V LDO", X = 50, Y = 400 });
+
+            // Delete mixer s2 and add new filter s3
+            proj.Stages.RemoveAt(1);
+            proj.Stages.Add(new Stage { Id = "s3", Name = "BPF", Kind = StageKind.Filter, GainDb = -2, NfDb = 2 });
+            var eval2 = CascadeEngine.EvaluateChain(proj);
+
+            var dry = CustomDiagramEngine.SyncLinkedNodesIncremental(doc, proj, eval2, addMissingStages: false, removeOrphanNodes: false);
+            Assert(dry.MissingStageIds.Contains("s3"), "Must detect newly added stage s3");
+            Assert(dry.OrphanNodeIds.Count >= 2, $"Must detect orphaned mixer + __LO__ nodes, got {dry.OrphanNodeIds.Count}");
+
+            var applied = CustomDiagramEngine.SyncLinkedNodesIncremental(doc, proj, eval2, addMissingStages: true, removeOrphanNodes: true);
+            Assert(applied.AddedCount == 1 && applied.RemovedOrphanCount >= 2, "Must add missing stage and clean orphaned mixer+LO");
+            Assert(doc.Nodes.Any(n => n.Id == "manual-psu"), "Hand-drawn power block must be preserved");
+            Assert(doc.Nodes.Any(n => n.StageId == "s3") && !doc.Nodes.Any(n => n.StageId == "s2" || n.StageId == "__LO__s2"),
+                "Added s3 must exist and orphaned s2/LO must be removed");
+
+            // Sanitization via save/load roundtrip: zero-width BandSpecRule, inverted gain targets, negative DC baseline, stale ActiveVariantId
+            proj.Config.TargetMinGainDb = 30.0;
+            proj.Config.TargetMaxGainDb = 10.0;
+            proj.Config.BandSpecRules = [new BandSpecRule { Name = "ZeroWidth", FreqStartMhz = 2000, FreqStopMhz = 2000 }];
+            proj.Baseline = new DesignBaselineSnapshot { Name = "B", TotalGainDb = 10, TotalNfDb = 2, TotalDcPowerW = -5, TotalEvmPct = -2.0 };
+            proj.Variants = [ProjectVariant.FromProject(proj, "方案 A", "v1")];
+            proj.ActiveVariantId = "nonexistent-id";
+            string tmpProj = Path.Combine(Path.GetTempPath(), $"rfp_v132_san_{Guid.NewGuid():N}.rfp.json");
+            ChainProject san;
+            try
+            {
+                ProjectStorage.SaveProject(tmpProj, proj);
+                san = ProjectStorage.LoadProject(tmpProj);
+            }
+            finally { try { File.Delete(tmpProj); } catch { } }
+
+            Assert(san.Config.TargetMinGainDb == 10.0 && san.Config.TargetMaxGainDb == 30.0, "Inverted gain bounds must be normalized");
+            Assert(san.Config.BandSpecRules == null || san.Config.BandSpecRules.Count == 0, "Zero-width BandSpecRule must be pruned");
+            Assert(san.Baseline != null && san.Baseline.TotalDcPowerW == 0.0 && san.Baseline.TotalEvmPct == null, "Baseline negative DC / negative EVM must be sanitized");
+            Assert(san.ActiveVariantId == "v1", "Stale ActiveVariantId must fall back to first valid variant");
+
+            // Bilingual check: LibraryAssetKind.DisplayName & LocalizeProjectInPlace(Variants/Baseline)
+            var prevPref = AppLanguage.Preference;
+            try
+            {
+                AppLanguage.SetPreference(AppLanguagePreference.En);
+                Assert(!LibraryAssetKind.S2p.DisplayName().Any(ch => ch >= 0x4E00 && ch <= 0x9FFF),
+                    $"LibraryAssetKind.DisplayName leaked CJK in English: {LibraryAssetKind.S2p.DisplayName()}");
+                PresetTextLocalizer.LocalizeProjectInPlace(san, UiLanguage.En);
+            }
+            finally { AppLanguage.SetPreference(prevPref); }
+        });
     }
 }

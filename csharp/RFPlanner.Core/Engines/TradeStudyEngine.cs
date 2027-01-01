@@ -58,8 +58,8 @@ public sealed class TradeStudyWeights
 public sealed class TradeStudyResult
 {
     public List<VariantTradeStudyRow> Rows { get; init; } = new();
-    public string? RecommendedVariantId { get; init; }
-    public string SummaryNote { get; init; } = "";
+    public string? RecommendedVariantId { get; set; }
+    public string SummaryNote { get; set; } = "";
 }
 
 /// <summary>
@@ -125,9 +125,24 @@ public static class TradeStudyEngine
             double? evmPct = null;
             if (subProj.AnalysisSettings?.ModulationEvm != null)
             {
-                var evm = EvmEngine.EvaluateLink(subProj, eval, subProj.AnalysisSettings.ModulationEvm, s2pMap);
+                var evm = EvmEngine.EvaluateLink(subProj, eval, subProj.AnalysisSettings.ModulationEvm, s2pMap, subProj.PhaseNoiseProfiles);
                 if (double.IsFinite(evm.TotalEvmPct)) evmPct = evm.TotalEvmPct;
             }
+
+            // Include constrained flatness checks in compliance pass rate & worst margin so a flatness failure never reads 100% pass.
+            int checkedFlatTotal = 0, checkedFlatPass = 0;
+            double worstCornerMargin = comp.GlobalWorstCell?.WorstMarginDb ?? 0.0;
+            foreach (var fr in comp.FlatnessRows)
+            {
+                if (!fr.LimitDb.HasValue) continue;
+                checkedFlatTotal++;
+                if (fr.Passed) checkedFlatPass++;
+                double fm = fr.LimitDb.Value - fr.FlatnessDb;
+                if (fm < worstCornerMargin) worstCornerMargin = fm;
+            }
+            int totalChecks = comp.TotalCorners + checkedFlatTotal;
+            int totalPasses = (comp.PassCount + comp.TightCount) + checkedFlatPass;
+            double combinedPassRate = totalChecks > 0 ? 100.0 * totalPasses / totalChecks : 100.0;
 
             rows.Add(new VariantTradeStudyRow
             {
@@ -147,8 +162,8 @@ public static class TradeStudyEngine
                 OutputPowerDbm = sum.OutputPowerDbm,
                 TotalEvmPct = evmPct,
                 WorstSpurDbc = spur.HasActiveMixer ? spur.WorstInBandDbc : null,
-                CompliancePassRatePct = comp.PassRatePct,
-                WorstCornerMarginDb = comp.GlobalWorstCell?.WorstMarginDb ?? 0.0,
+                CompliancePassRatePct = combinedPassRate,
+                WorstCornerMarginDb = worstCornerMargin,
                 CompliancePassed = comp.OverallPassed,
                 TotalDcPowerW = sum.TotalDcPowerW,
                 TotalBomCost = sum.TotalBomCost,
@@ -156,20 +171,36 @@ public static class TradeStudyEngine
             });
         }
 
-        ScoreVariants(rows, w);
-        var best = rows.OrderByDescending(r => r.CompositeScore).FirstOrDefault();
-        string note = best != null
-            ? Pick(
-                $"综合推荐：{best.Name}（评分 {best.CompositeScore:F1}/100 · 全角点通过率 {best.CompliancePassRatePct:F0}% · NF {best.TotalNfDb:F2} dB）",
-                $"Recommended: {best.Name} (Score {best.CompositeScore:F1}/100 · Corner Pass {best.CompliancePassRatePct:F0}% · NF {best.TotalNfDb:F2} dB)")
-            : "";
+        var result = new TradeStudyResult { Rows = rows };
+        ApplyScores(result, w);
+        return result;
+    }
 
-        return new TradeStudyResult
+    /// <summary>Re-scores an existing TradeStudyResult in O(V) when the user switches weight presets without re-running compliance sweeps.</summary>
+    public static void ApplyScores(TradeStudyResult result, TradeStudyWeights? weights = null)
+    {
+        var w = weights ?? new TradeStudyWeights();
+        ScoreVariants(result.Rows, w);
+        var best = result.Rows.OrderByDescending(r => r.CompositeScore).FirstOrDefault();
+        result.RecommendedVariantId = best?.VariantId;
+        if (best == null)
         {
-            Rows = rows,
-            RecommendedVariantId = best?.VariantId,
-            SummaryNote = note
-        };
+            result.SummaryNote = "";
+            return;
+        }
+        if (best.Direction == ChainDirection.Transmit)
+        {
+            string oip3Text = best.TotalOip3Dbm.HasValue ? $" · OIP3 {best.TotalOip3Dbm.Value:+0.0;-0.0;0.0} dBm" : "";
+            result.SummaryNote = Pick(
+                $"综合推荐：{best.Name}（评分 {best.CompositeScore:F1}/100 · 全角点通过率 {best.CompliancePassRatePct:F0}% · Pout {best.OutputPowerDbm:+0.0;-0.0;0.0} dBm{oip3Text}）",
+                $"Recommended: {best.Name} (Score {best.CompositeScore:F1}/100 · Corner Pass {best.CompliancePassRatePct:F0}% · Pout {best.OutputPowerDbm:+0.0;-0.0;0.0} dBm{oip3Text})");
+        }
+        else
+        {
+            result.SummaryNote = Pick(
+                $"综合推荐：{best.Name}（评分 {best.CompositeScore:F1}/100 · 全角点通过率 {best.CompliancePassRatePct:F0}% · NF {best.TotalNfDb:F2} dB）",
+                $"Recommended: {best.Name} (Score {best.CompositeScore:F1}/100 · Corner Pass {best.CompliancePassRatePct:F0}% · NF {best.TotalNfDb:F2} dB)");
+        }
     }
 
     private static void ScoreVariants(List<VariantTradeStudyRow> rows, TradeStudyWeights w)
@@ -185,17 +216,31 @@ public static class TradeStudyEngine
         static double NormLower(double val, double min, double max) =>
             max - min > 1e-6 ? Math.Clamp((max - val) / (max - min), 0.0, 1.0) : 0.75;
 
+        bool isTx = rows.All(r => r.Direction == ChainDirection.Transmit);
         double nfMin = rows.Min(r => r.TotalNfDb), nfMax = rows.Max(r => r.TotalNfDb);
-        double ipMin = rows.Min(r => r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0);
-        double ipMax = rows.Max(r => r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0);
+        double ipMin = rows.Min(r => isTx ? (r.TotalOip3Dbm ?? 0.0) : (r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0));
+        double ipMax = rows.Max(r => isTx ? (r.TotalOip3Dbm ?? 0.0) : (r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0));
+        double poutMin = rows.Min(r => r.OutputPowerDbm), poutMax = rows.Max(r => r.OutputPowerDbm);
+        double op1Min = rows.Min(r => r.TotalOp1dbDbm ?? r.OutputPowerDbm), op1Max = rows.Max(r => r.TotalOp1dbDbm ?? r.OutputPowerDbm);
         double dcMin = rows.Min(r => r.TotalDcPowerW), dcMax = rows.Max(r => r.TotalDcPowerW);
         double bomMin = rows.Min(r => r.TotalBomCost), bomMax = rows.Max(r => r.TotalBomCost);
 
         foreach (var r in rows)
         {
-            double nfScore = NormLower(r.TotalNfDb, nfMin, nfMax);
-            double ipScore = NormHigher(r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0, ipMin, ipMax);
-            double rfScore = 0.55 * nfScore + 0.45 * ipScore;
+            double rfScore;
+            if (isTx)
+            {
+                double oip3Score = NormHigher(r.TotalOip3Dbm ?? 0.0, ipMin, ipMax);
+                double poutScore = NormHigher(r.OutputPowerDbm, poutMin, poutMax);
+                double op1Score = NormHigher(r.TotalOp1dbDbm ?? r.OutputPowerDbm, op1Min, op1Max);
+                rfScore = 0.35 * oip3Score + 0.35 * poutScore + 0.30 * op1Score;
+            }
+            else
+            {
+                double nfScore = NormLower(r.TotalNfDb, nfMin, nfMax);
+                double ipScore = NormHigher(r.TotalIip3Dbm ?? r.TotalOip3Dbm ?? 0.0, ipMin, ipMax);
+                rfScore = 0.55 * nfScore + 0.45 * ipScore;
+            }
 
             double marginBonus = Math.Clamp((r.WorstCornerMarginDb + 5.0) / 15.0, 0.0, 1.0);
             double compScore = 0.70 * (r.CompliancePassRatePct / 100.0) + 0.30 * marginBonus;

@@ -637,6 +637,7 @@ public partial class DiagramView : UserControl
                 _app.StatusMessage = Pick(
                     $"已选中 S{hitStage + 1} {st.Name}（双击可编辑参数）",
                     $"Selected S{hitStage + 1} {st.Name} (double-click to edit)");
+                _app.NotifyShellMeta();
             }
         }
     }
@@ -753,8 +754,20 @@ public partial class DiagramView : UserControl
             return;
         }
         PushCustomUndo();
-        int updated = CustomDiagramEngine.SyncLinkedNodesFromChain(doc, _app.Project, _app.GetCachedEval());
-        if (updated == 0)
+        var eval = _app.GetCachedEval();
+        var sync = CustomDiagramEngine.SyncLinkedNodesIncremental(doc, _app.Project, eval, addMissingStages: false, removeOrphanNodes: false);
+        if (sync.HasTopologyChanges && Window.GetWindow(this) is Window owner && owner.IsLoaded)
+        {
+            string prompt = Pick(
+                $"检测到链路增删变动：新增 {sync.MissingStageIds.Count} 级待补入，已删链路残留 {sync.OrphanNodeIds.Count} 个孤立节点。\n\n是否同时增量补入新增级并清理孤立节点？（现有手工排版与电源/控制模块将原样保留）",
+                $"Detected chain topology changes: {sync.MissingStageIds.Count} new stage(s) missing on canvas, {sync.OrphanNodeIds.Count} orphaned block(s) from deleted stages.\n\nIncrementally add missing stages and remove orphaned blocks while preserving manual layout & non-RF blocks?");
+            var ans = MessageBox.Show(owner, prompt, Pick("同步链路变动", "Sync Chain Changes"), MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (ans == MessageBoxResult.Yes)
+            {
+                sync = CustomDiagramEngine.SyncLinkedNodesIncremental(doc, _app.Project, eval, addMissingStages: true, removeOrphanNodes: true);
+            }
+        }
+        if (sync.UpdatedCount == 0 && sync.AddedCount == 0 && sync.RemovedOrphanCount == 0)
         {
             // No linked stage nodes found — roll back unused undo snapshot and restore any saved redo stack
             PopLastCustomUndo();
@@ -764,9 +777,13 @@ public partial class DiagramView : UserControl
         }
         CustomCanvas.RefreshVisual();
         SyncInspector();
-        _app.StatusMessage = Pick(
-            $"已增量同步 {updated} 个射频链路节点参数（手工布局与电源/控制模块已保留）",
-            $"Synced parameters for {updated} linked RF chain blocks (manual layout & non-RF blocks preserved).");
+        _app.StatusMessage = (sync.AddedCount > 0 || sync.RemovedOrphanCount > 0)
+            ? Pick(
+                $"已增量同步：更新 {sync.UpdatedCount} 项、新增 {sync.AddedCount} 级、清理 {sync.RemovedOrphanCount} 个孤立节点（手工布局已保留）",
+                $"Incremental sync: {sync.UpdatedCount} updated, {sync.AddedCount} added, {sync.RemovedOrphanCount} orphaned removed (manual layout preserved).")
+            : Pick(
+                $"已增量同步 {sync.UpdatedCount} 个射频链路节点参数（手工布局与电源/控制模块已保留）",
+                $"Synced parameters for {sync.UpdatedCount} linked RF chain blocks (manual layout & non-RF blocks preserved).");
         _app.MarkCustomDiagramDirty(fullNotify: true);
     }
 

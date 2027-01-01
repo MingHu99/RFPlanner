@@ -460,6 +460,12 @@ public static partial class EvmEngine
         double mdsDbm = sum.MdsDbm + extraDesenseDb;
         var mixerRfOverrides = activeMixerIndices.Count > 0 ? new Dictionary<int, double>(activeMixerIndices.Count) : null;
 
+        // Precompute Pin-independent in-band spur frequency/filter geometry ONCE before the 50~120 Pin sweep points.
+        // Only spur amplitude depends on mixer RF input power, which is re-evaluated exactly via EvaluateOperatingDbc/HendersonSpurDbc.
+        var cachedSpurTemplates = activeMixerIndices.Count > 0
+            ? BuildPinnedSpurTemplates(project, nominalEval, activeMixerIndices, spurMaxOrder)
+            : null;
+
         EvmBathtubPoint EvalAtPin(double pin)
         {
             double pout = pin;
@@ -483,8 +489,8 @@ public static partial class EvmEngine
                 project.Config.EnableLimiterClamping, cfg.AmPmDegPerDb, cfg.PaprDb, xGrid, wGrid);
             double evmNl = SanitizeRms(Math.Sqrt(Math.Max(evmIm3, evmAmAm) * Math.Max(evmIm3, evmAmAm) + evmAmPm * evmAmPm));
 
-            double evmSpurAtPin = activeMixerIndices.Count > 0
-                ? ComputeInBandSpurEvm(project, nominalEval, spurMaxOrder, mixerRfOverrides).TotalSpurRms
+            double evmSpurAtPin = (cachedSpurTemplates != null && cachedSpurTemplates.Count > 0 && mixerRfOverrides != null)
+                ? EvaluateSpurTemplatesAtPin(cachedSpurTemplates, mixerRfOverrides)
                 : 0.0;
             double floorSq = baseFloorSq + evmSpurAtPin * evmSpurAtPin;
             double floorPct = SanitizeRms(Math.Sqrt(floorSq)) * 100.0;
@@ -717,5 +723,116 @@ public static partial class EvmEngine
         }
 
         return (SanitizeRms(Math.Sqrt(totalLin)), byStage);
+    }
+
+    private readonly record struct PinnedSpurTemplate(
+        int SourceMixerStageIdx,
+        int M,
+        int N,
+        bool Is1x1Image,
+        double OverlapFrac,
+        double FixedPathDeltaDb,
+        MixerSpurTable? SpurTable,
+        double LoDriveDbm,
+        double ConversionGainDb);
+
+    private static List<PinnedSpurTemplate> BuildPinnedSpurTemplates(
+        ChainProject project,
+        EvaluationResult eval,
+        List<int> activeMixers,
+        int maxOrder)
+    {
+        var templates = new List<PinnedSpurTemplate>();
+        if (activeMixers.Count == 0) return templates;
+        int ord = Math.Clamp(maxOrder, 3, 9);
+
+        // Cache per-mixer SpurAnalysisConfig once
+        var cfgs = new Dictionary<int, SpurAnalysisConfig>(activeMixers.Count);
+        foreach (int mxIdx in activeMixers)
+        {
+            var c = SpurAnalysisConfig.FromChainMixer(project, eval, mxIdx);
+            if (c != null)
+            {
+                c.MaxM = ord;
+                c.MaxN = ord;
+                cfgs[mxIdx] = c;
+            }
+        }
+
+        int lastMxIdx = activeMixers[^1];
+        if (cfgs.TryGetValue(lastMxIdx, out var lastCfg))
+        {
+            var sres = SpurEngine.AnalyzeSpurs(lastCfg, includeCleanWindows: false);
+            foreach (var sp in sres.InBandSpurs)
+            {
+                int mAbs = Math.Abs(sp.M);
+                int nAbs = Math.Abs(sp.N);
+                if (mAbs == 1 && nAbs == 1 && Math.Abs(sp.LevelDbc) < 1e-6) continue;
+                double spWidth = sp.SpurMaxMhz - sp.SpurMinMhz;
+                double overlapFrac = 1.0;
+                if (spWidth > 1e-6)
+                {
+                    double ovLo = Math.Max(sp.SpurMinMhz, sres.IfLowMhz);
+                    double ovHi = Math.Min(sp.SpurMaxMhz, sres.IfHighMhz);
+                    overlapFrac = Math.Clamp((ovHi - ovLo) / spWidth, 0.0, 1.0);
+                }
+                double baseEval = (mAbs == 1 && nAbs == 1)
+                    ? 0.0
+                    : (lastCfg.SpurTable != null
+                        ? lastCfg.SpurTable.EvaluateOperatingDbc(mAbs, nAbs, lastCfg.RfInputDbm, lastCfg.LoDriveDbm, lastCfg.ConversionGainDb)
+                        : SpurEngine.HendersonSpurDbc(mAbs, nAbs, lastCfg.RfInputDbm, lastCfg.LoDriveDbm, lastCfg.ConversionGainDb));
+                templates.Add(new PinnedSpurTemplate(
+                    lastMxIdx, mAbs, nAbs, mAbs == 1 && nAbs == 1, overlapFrac,
+                    sp.LevelDbc - baseEval, lastCfg.SpurTable, lastCfg.LoDriveDbm, lastCfg.ConversionGainDb));
+            }
+        }
+
+        if (activeMixers.Count >= 2)
+        {
+            double finalLo = eval.Summary.FinalFreqMhz - eval.Summary.EffectiveBandwidthMhz * 0.5;
+            double finalHi = eval.Summary.FinalFreqMhz + eval.Summary.EffectiveBandwidthMhz * 0.5;
+            var cascHits = SpurEngine.AnalyzeCascadedChainSpurs(project, eval, ord);
+            foreach (var h in cascHits)
+            {
+                if (!h.InFinalPassband) continue;
+                if (!cfgs.TryGetValue(h.SourceStageIndex, out var srcCfg)) continue;
+                double w = h.SpurHighMhz - h.SpurLowMhz;
+                double frac = w > 1e-6
+                    ? Math.Clamp((Math.Min(h.SpurHighMhz, finalHi) - Math.Max(h.SpurLowMhz, finalLo)) / w, 0.0, 1.0)
+                    : 1.0;
+                int mAbs = Math.Abs(h.SourceM);
+                int nAbs = Math.Abs(h.SourceN);
+                bool is1x1 = mAbs == 1 && nAbs == 1;
+                double srcNom = is1x1
+                    ? 0.0
+                    : (srcCfg.SpurTable != null
+                        ? srcCfg.SpurTable.EvaluateOperatingDbc(mAbs, nAbs, srcCfg.RfInputDbm, srcCfg.LoDriveDbm, srcCfg.ConversionGainDb)
+                        : SpurEngine.HendersonSpurDbc(mAbs, nAbs, srcCfg.RfInputDbm, srcCfg.LoDriveDbm, srcCfg.ConversionGainDb));
+                templates.Add(new PinnedSpurTemplate(
+                    h.SourceStageIndex, mAbs, nAbs, is1x1, frac,
+                    h.LevelDbc - srcNom, srcCfg.SpurTable, srcCfg.LoDriveDbm, srcCfg.ConversionGainDb));
+            }
+        }
+        return templates;
+    }
+
+    private static double EvaluateSpurTemplatesAtPin(
+        List<PinnedSpurTemplate> templates,
+        Dictionary<int, double> mixerRfOverrides)
+    {
+        double totalLin = 0.0;
+        for (int i = 0; i < templates.Count; i++)
+        {
+            var t = templates[i];
+            double rfIn = mixerRfOverrides.TryGetValue(t.SourceMixerStageIdx, out double ov) ? ov : -30.0;
+            double srcDbc = t.Is1x1Image
+                ? 0.0
+                : (t.SpurTable != null
+                    ? t.SpurTable.EvaluateOperatingDbc(t.M, t.N, rfIn, t.LoDriveDbm, t.ConversionGainDb)
+                    : SpurEngine.HendersonSpurDbc(t.M, t.N, rfIn, t.LoDriveDbm, t.ConversionGainDb));
+            double levelDbc = srcDbc + t.FixedPathDeltaDb;
+            totalLin += Math.Pow(10.0, levelDbc / 10.0) * t.OverlapFrac;
+        }
+        return SanitizeRms(Math.Sqrt(totalLin));
     }
 }

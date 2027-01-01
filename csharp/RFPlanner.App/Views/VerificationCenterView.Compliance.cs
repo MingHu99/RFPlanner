@@ -35,6 +35,7 @@ public partial class VerificationCenterView
             $"通过率 {res.PassRatePct:F0}% · 通过 {res.PassCount} / 紧 {res.TightCount} / 败 {res.FailCount}",
             $"Pass {res.PassRatePct:F0}% · {res.PassCount} Pass / {res.TightCount} Tight / {res.FailCount} Fail");
         CompJumpWorstBtn.IsEnabled = res.GlobalWorstCell != null && res.GlobalWorstCell.IsFeasible;
+        CompRestorePointBtn.Visibility = _app.HasPreJumpCorner ? Visibility.Visible : Visibility.Collapsed;
 
         BuildHeatmapGrid(res);
         BuildWorstMetricsList(res);
@@ -162,7 +163,7 @@ public partial class VerificationCenterView
                     {
                         var captured = cell;
                         border.MouseLeftButtonUp += (_, _) =>
-                            _app.JumpToComplianceCorner(captured.StateIndex, captured.TempC, captured.InputFreqMhz);
+                            _app.JumpToComplianceCorner(captured.StateIndex, captured.TempC, captured.InputFreqMhz, CompAutoSfbChk.IsChecked == true);
                     }
 
                     Grid.SetRow(border, rowIdx);
@@ -251,7 +252,7 @@ public partial class VerificationCenterView
             card.Child = dp;
             var captured = w;
             card.MouseLeftButtonUp += (_, _) =>
-                _app.JumpToComplianceCorner(captured.StateIndex, captured.TempC, captured.InputFreqMhz);
+                _app.JumpToComplianceCorner(captured.StateIndex, captured.TempC, captured.InputFreqMhz, CompAutoSfbChk.IsChecked == true);
             WorstMetricsHost.Children.Add(card);
         }
     }
@@ -302,6 +303,11 @@ public partial class VerificationCenterView
     private void CompJumpWorst_Click(object sender, RoutedEventArgs e)
     {
         if (_lastCompliance?.GlobalWorstCell is { IsFeasible: true } wc)
-            _app.JumpToComplianceCorner(wc.StateIndex, wc.TempC, wc.InputFreqMhz);
+            _app.JumpToComplianceCorner(wc.StateIndex, wc.TempC, wc.InputFreqMhz, CompAutoSfbChk.IsChecked == true);
+    }
+
+    private void CompRestorePoint_Click(object sender, RoutedEventArgs e)
+    {
+        _app.RestorePreJumpCorner();
     }
 }

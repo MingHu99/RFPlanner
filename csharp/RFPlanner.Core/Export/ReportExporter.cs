@@ -134,7 +134,8 @@ public static class ReportExporter
         MonteCarloConfig? mcConfig = null,
         IReadOnlyList<PhaseNoiseConfig>? pnProfiles = null,
         int? spurMaxOrderOverride = null,
-        MonteCarloResult? precomputedMc = null)
+        MonteCarloResult? precomputedMc = null,
+        string? projectDir = null)
     {
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -146,7 +147,7 @@ public static class ReportExporter
         string detailedSvg = DiagramExporter.RenderDetailedDiagramSvg(project, eval, idPrefix: "det-");
 
         // Unified single-source snapshot shared with Word/Excel exporters
-        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true, precomputedMc: precomputedMc);
+        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true, precomputedMc: precomputedMc, projectDir: projectDir);
         var spSegments = snap.SParamSegments;
         double worstVswr = snap.WorstVswr;
         var specChecks = snap.SpecChecks;

@@ -130,8 +130,15 @@ public static class ComplianceMatrixEngine
         double fStop = sys.WorkFrequencyStopMhz is double we && we > fStart ? we : Math.Max(nomRefFreq * 1.15, fStart + 10.0);
         var freqGrid = BuildFrequencyGrid(fStart, fStop, Math.Clamp(cfg.FreqSampleCount, 3, 25), sys.BandSpecRules);
 
-        // Pre-clone working project so we never mutate caller state
-        var workProj = project.Clone();
+        // Pre-clone a lightweight working project (omitting Variants/CustomDiagram/Baseline/MonteCarlo/PhaseNoise)
+        // and reuse it across all corner evaluations so we never deep-clone the entire project inside the inner loop.
+        var workProj = new ChainProject
+        {
+            Config = project.Config.Clone(),
+            Stages = project.Stages.Select(s => s.Clone()).ToList(),
+            States = project.States.Select(s => s.Clone()).ToList(),
+            ActiveState = project.ActiveState
+        };
         if (cfg.AutoTrackFilterBanks)
         {
             foreach (var st in workProj.Stages)
@@ -139,8 +146,25 @@ public static class ComplianceMatrixEngine
                 if (st.Kind == StageKind.SwitchFilterBank && st.FilterBank != null)
                     st.FilterBank.AutoSelectByFreq = true;
             }
+            foreach (var stObj in workProj.States)
+            {
+                foreach (var st in workProj.Stages)
+                {
+                    if (st.Kind == StageKind.SwitchFilterBank)
+                        stObj.StageChannelOverrides.Remove(st.Id);
+                }
+            }
         }
 
+        // Snapshot nominal mixer settings & state fields so we can mutate workProj in-place per corner and restore cleanly
+        var origCenterFreqMhz = workProj.Config.CenterFreqMhz;
+        var origTempK = workProj.Config.TemperatureK;
+        var origStateFreqs = workProj.States.Select(s => s.CenterFreqMhz).ToArray();
+        var origStateTemps = workProj.States.Select(s => s.TemperatureK).ToArray();
+        var origStateLoOverrides = workProj.States.Select(s => new Dictionary<string, double>(s.StageLoOverrides)).ToArray();
+        var origMixerSpecs = workProj.Stages.Select(s => s.Mixer?.Clone()).ToArray();
+
+        var allEvaluatedTemps = new SortedSet<double>(tempsC);
         var cells = new List<ComplianceCornerCell>(states.Count * tempsC.Count * freqGrid.Count);
         var flatnessRows = new List<ComplianceFlatnessRow>(states.Count * tempsC.Count);
         var worstMap = new Dictionary<SpecMetric, ComplianceMetricWorstCase>();
@@ -154,6 +178,41 @@ public static class ComplianceMatrixEngine
                 && project.States[stateIdx].TemperatureK is double pinnedTk && double.IsFinite(pinnedTk) && pinnedTk >= 1.0)
                 ? new List<double> { Math.Round(pinnedTk - 273.15, 1) }
                 : tempsC;
+            foreach (double t in stateTemps) allEvaluatedTemps.Add(t);
+
+            // In TX upconverting chains, locate the final active upconverter mixer for this state (aligned with CascadeEngine.SweepFrequency)
+            int txTuneMixerIdx = -1;
+            double txTuneMixerInMhz = 0.0;
+            MixerMode txTuneMixerOrigMode = MixerMode.UpConvert;
+            if (isTx)
+            {
+                workProj.Config.CenterFreqMhz = origCenterFreqMhz;
+                workProj.Config.TemperatureK = origTempK;
+                if (workProj.States.Count > 0)
+                {
+                    int sIdx0 = Math.Clamp(stateIdx, 0, workProj.States.Count - 1);
+                    workProj.ActiveState = sIdx0;
+                    workProj.States[sIdx0].CenterFreqMhz = origStateFreqs[sIdx0];
+                    workProj.States[sIdx0].TemperatureK = origStateTemps[sIdx0];
+                    workProj.States[sIdx0].StageLoOverrides = new Dictionary<string, double>(origStateLoOverrides[sIdx0]);
+                }
+                for (int mi = 0; mi < workProj.Stages.Count; mi++)
+                {
+                    if (origMixerSpecs[mi] != null) workProj.Stages[mi].Mixer = origMixerSpecs[mi]!.Clone();
+                }
+                var stateNomEval = CascadeEngine.EvaluateChain(workProj, s2pMap);
+                for (int si = workProj.Stages.Count - 1; si >= 0; si--)
+                {
+                    if (si < stateNomEval.Stages.Count && !stateNomEval.Stages[si].Bypassed
+                        && workProj.Stages[si].Mixer is { } mx && mx.Mode.IsUpConversion())
+                    {
+                        txTuneMixerIdx = si;
+                        txTuneMixerInMhz = stateNomEval.Stages[si].FreqInMhz;
+                        txTuneMixerOrigMode = mx.Mode;
+                        break;
+                    }
+                }
+            }
 
             foreach (double tempC in stateTemps)
             {
@@ -161,10 +220,50 @@ public static class ComplianceMatrixEngine
                 double minG = double.PositiveInfinity, maxG = double.NegativeInfinity;
                 double minGFreq = freqGrid[0], maxGFreq = freqGrid[0];
                 int feasibleGCount = 0;
+                var cornerGainSamples = new List<(double FreqMhz, double GainDb)>(freqGrid.Count);
 
                 foreach (double sweepFreqMhz in freqGrid)
                 {
-                    double inputFreqMhz = ResolveInputFreqForSweep(workProj, stateIdx, sweepFreqMhz, isTx, out bool feasible);
+                    // Reset per-corner mutable mixer/state fields on the reused lightweight workspace
+                    for (int mi = 0; mi < workProj.Stages.Count; mi++)
+                    {
+                        if (origMixerSpecs[mi] != null) workProj.Stages[mi].Mixer = origMixerSpecs[mi]!.Clone();
+                    }
+                    int sIdx = workProj.States.Count > 0 ? Math.Clamp(stateIdx, 0, workProj.States.Count - 1) : -1;
+                    if (sIdx >= 0)
+                    {
+                        workProj.ActiveState = sIdx;
+                        workProj.States[sIdx].StageLoOverrides = new Dictionary<string, double>(origStateLoOverrides[sIdx]);
+                    }
+
+                    double inputFreqMhz;
+                    bool feasible = true;
+                    if (isTx && txTuneMixerIdx >= 0)
+                    {
+                        // Hold IF input constant and retune the final active upconverter LO so RF_out = sweepFreqMhz
+                        inputFreqMhz = (sIdx >= 0 && origStateFreqs[sIdx] is double sf && double.IsFinite(sf) && sf > 0.0)
+                            ? sf
+                            : origCenterFreqMhz;
+                        var mx = workProj.Stages[txTuneMixerIdx].Mixer!;
+                        if (sIdx >= 0) workProj.States[sIdx].StageLoOverrides.Remove(workProj.Stages[txTuneMixerIdx].Id);
+                        double? solvedLo = SpurEngine.ComputeLoForTargetIf(txTuneMixerInMhz, sweepFreqMhz, txTuneMixerOrigMode);
+                        if (solvedLo.HasValue)
+                        {
+                            mx.Mode = txTuneMixerOrigMode;
+                            mx.AutoTrackLo = false;
+                            mx.TargetIfMhz = sweepFreqMhz;
+                            mx.LoFreqMhz = solvedLo.Value;
+                        }
+                        else
+                        {
+                            feasible = false;
+                        }
+                    }
+                    else
+                    {
+                        inputFreqMhz = ResolveInputFreqForSweep(workProj, stateIdx, sweepFreqMhz, isTx, out feasible);
+                    }
+
                     if (!feasible || !double.IsFinite(inputFreqMhz) || inputFreqMhz <= 0.0)
                     {
                         failCount++;
@@ -183,35 +282,32 @@ public static class ComplianceMatrixEngine
                         continue;
                     }
 
-                    // Temporarily apply corner temperature & input frequency via an overlay clone of the active state
-                    var cornerProj = workProj.Clone();
-                    cornerProj.Config.CenterFreqMhz = inputFreqMhz;
-                    cornerProj.Config.TemperatureK = tempK;
-                    if (cornerProj.States.Count > 0)
+                    workProj.Config.CenterFreqMhz = inputFreqMhz;
+                    workProj.Config.TemperatureK = tempK;
+                    if (sIdx >= 0)
                     {
-                        int sIdx = Math.Clamp(stateIdx, 0, cornerProj.States.Count - 1);
-                        cornerProj.ActiveState = sIdx;
-                        cornerProj.States[sIdx].CenterFreqMhz = inputFreqMhz;
-                        cornerProj.States[sIdx].TemperatureK = tempK;
+                        workProj.States[sIdx].CenterFreqMhz = inputFreqMhz;
+                        workProj.States[sIdx].TemperatureK = tempK;
                     }
 
-                    var eval = CascadeEngine.EvaluateChain(cornerProj, s2pMap);
+                    var eval = CascadeEngine.EvaluateChain(workProj, s2pMap);
                     var sum = eval.Summary;
                     double evalSpecFreq = isTx && double.IsFinite(sum.FinalFreqMhz) && sum.FinalFreqMhz > 0.0
                         ? sum.FinalFreqMhz
                         : sweepFreqMhz;
-                    var targets = cornerProj.Config.ResolveTargetsAt(evalSpecFreq);
+                    var targets = workProj.Config.ResolveTargetsAt(evalSpecFreq);
 
-                    // Track in-band gain flatness
+                    // Track in-band gain flatness (full band + per-subband)
                     if (double.IsFinite(sum.TotalGainDb))
                     {
                         feasibleGCount++;
-                        if (sum.TotalGainDb < minG) { minG = sum.TotalGainDb; minGFreq = sweepFreqMhz; }
-                        if (sum.TotalGainDb > maxG) { maxG = sum.TotalGainDb; maxGFreq = sweepFreqMhz; }
+                        cornerGainSamples.Add((evalSpecFreq, sum.TotalGainDb));
+                        if (sum.TotalGainDb < minG) { minG = sum.TotalGainDb; minGFreq = evalSpecFreq; }
+                        if (sum.TotalGainDb > maxG) { maxG = sum.TotalGainDb; maxGFreq = evalSpecFreq; }
                     }
 
-                    // Evaluate fast spec checks (excluding slow spur/VSWR sweeps per cell so 100+ corners finish in <50ms)
-                    var checks = EvaluateCornerSpecs(cornerProj, eval, targets);
+                    // Evaluate fast spec checks (excluding slow spur/VSWR sweeps per cell)
+                    var checks = EvaluateCornerSpecs(workProj, eval);
                     double worstMargin = double.PositiveInfinity;
                     string worstMetricName = Pick("全部达标", "All Pass");
                     SpecMetric? worstMetric = null;
@@ -294,6 +390,54 @@ public static class ComplianceMatrixEngine
                         };
                         UpdateWorstMetric(worstMap, flatItem, fm, stateIdx, stateName, tempC, maxGFreq, maxGFreq);
                     }
+
+                    // Also enforce per-subband MaxFlatnessDb rules when configured
+                    if (sys.BandSpecRules != null)
+                    {
+                        foreach (var rule in sys.BandSpecRules)
+                        {
+                            if (rule == null || !rule.MaxFlatnessDb.HasValue || !double.IsFinite(rule.MaxFlatnessDb.Value)) continue;
+                            double rMinG = double.PositiveInfinity, rMaxG = double.NegativeInfinity;
+                            double rMinF = 0.0, rMaxF = 0.0;
+                            int rCnt = 0;
+                            foreach (var (fMhz, gDb) in cornerGainSamples)
+                            {
+                                if (!rule.Covers(fMhz)) continue;
+                                rCnt++;
+                                if (gDb < rMinG) { rMinG = gDb; rMinF = fMhz; }
+                                if (gDb > rMaxG) { rMaxG = gDb; rMaxF = fMhz; }
+                            }
+                            if (rCnt < 2) continue;
+                            string bLabel = string.IsNullOrWhiteSpace(rule.Name)
+                                ? $"{rule.FreqStartMhz:0.#}-{rule.FreqStopMhz:0.#} MHz"
+                                : rule.Name;
+                            var subRow = new ComplianceFlatnessRow
+                            {
+                                StateIndex = stateIdx,
+                                StateName = $"{stateName} [{bLabel}]",
+                                TempC = tempC,
+                                MinGainDb = rMinG,
+                                MaxGainDb = rMaxG,
+                                LimitDb = rule.MaxFlatnessDb.Value,
+                                MinGainFreqMhz = rMinF,
+                                MaxGainFreqMhz = rMaxF
+                            };
+                            flatnessRows.Add(subRow);
+
+                            double sfm = rule.MaxFlatnessDb.Value - subRow.FlatnessDb;
+                            var inv = CultureInfo.InvariantCulture;
+                            var subItem = new SpecCheckItem
+                            {
+                                Metric = SpecMetric.GainFlatness,
+                                Name = Pick($"带内增益平坦度 ({bLabel})", $"In-Band Gain Flatness ({bLabel})"),
+                                RequirementText = $"≤ {rule.MaxFlatnessDb.Value.ToString("0.00", inv)} dB",
+                                ActualText = $"{subRow.FlatnessDb.ToString("0.00", inv)} dB",
+                                MarginText = $"{sfm.ToString("+0.00;-0.00;0.00", inv)} dB",
+                                Passed = subRow.Passed
+                            };
+                            UpdateWorstMetric(worstMap, subItem, sfm, stateIdx, stateName, tempC, rMaxF, rMaxF);
+                        }
+                    }
                 }
             }
         }
@@ -306,7 +450,7 @@ public static class ComplianceMatrixEngine
         return new ComplianceMatrixResult
         {
             FreqPointsMhz = freqGrid,
-            TempCornersC = tempsC,
+            TempCornersC = allEvaluatedTemps.ToList(),
             States = states,
             Cells = cells,
             FlatnessRows = flatnessRows,
@@ -395,7 +539,7 @@ public static class ComplianceMatrixEngine
         return f;
     }
 
-    private static List<SpecCheckItem> EvaluateCornerSpecs(ChainProject proj, EvaluationResult eval, EffectiveSpecTargets targets)
+    private static List<SpecCheckItem> EvaluateCornerSpecs(ChainProject proj, EvaluationResult eval)
     {
         // Fast corner evaluation reusing CascadeEngine.EvaluateSpecCompliance with spurEvaluated=true (skip slow per-cell spur sweep)
         var saved = proj.Config.TargetMaxSpurDbc;

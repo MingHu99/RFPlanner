@@ -187,11 +187,35 @@ public sealed partial class Stage
         if (FreqParamTable == null || FreqParamTable.Count == 0 || !double.IsFinite(freqMhz) || freqMhz <= 0.0)
             return false;
 
-        var sorted = FreqParamTable
-            .Where(p => p != null && double.IsFinite(p.FreqMhz) && p.FreqMhz > 0.0 && double.IsFinite(p.GainDb) && double.IsFinite(p.NfDb))
-            .OrderBy(p => p.FreqMhz)
-            .ToList();
-        if (sorted.Count == 0) return false;
+        // Zero-allocation fast path when FreqParamTable is already clean & ascending (the common case after load/edit)
+        IReadOnlyList<StageFreqParamPoint> sorted = FreqParamTable;
+        bool alreadySorted = true;
+        double prevFreq = double.NegativeInfinity;
+        for (int i = 0; i < FreqParamTable.Count; i++)
+        {
+            var pt = FreqParamTable[i];
+            if (pt == null || !double.IsFinite(pt.FreqMhz) || pt.FreqMhz <= 0.0
+                || !double.IsFinite(pt.GainDb) || !double.IsFinite(pt.NfDb)
+                || pt.FreqMhz < prevFreq)
+            {
+                alreadySorted = false;
+                break;
+            }
+            prevFreq = pt.FreqMhz;
+        }
+        if (!alreadySorted)
+        {
+            var tmp = new List<StageFreqParamPoint>(FreqParamTable.Count);
+            for (int i = 0; i < FreqParamTable.Count; i++)
+            {
+                var pt = FreqParamTable[i];
+                if (pt != null && double.IsFinite(pt.FreqMhz) && pt.FreqMhz > 0.0 && double.IsFinite(pt.GainDb) && double.IsFinite(pt.NfDb))
+                    tmp.Add(pt);
+            }
+            if (tmp.Count == 0) return false;
+            tmp.Sort((a, b) => a.FreqMhz.CompareTo(b.FreqMhz));
+            sorted = tmp;
+        }
 
         if (sorted.Count == 1 || freqMhz <= sorted[0].FreqMhz)
         {
@@ -212,26 +236,29 @@ public sealed partial class Stage
             return true;
         }
 
-        for (int i = 0; i < sorted.Count - 1; i++)
+        // Binary search bracketing interval [lo, lo + 1]
+        int lo = 0, hi = sorted.Count - 1;
+        while (hi - lo > 1)
         {
-            var a = sorted[i];
-            var b = sorted[i + 1];
-            if (freqMhz >= a.FreqMhz && freqMhz <= b.FreqMhz)
-            {
-                double span = b.FreqMhz - a.FreqMhz;
-                double t = span > 1e-12 ? (freqMhz - a.FreqMhz) / span : 0.0;
-                gainDb = a.GainDb + (b.GainDb - a.GainDb) * t;
-                nfDb = a.NfDb + (b.NfDb - a.NfDb) * t;
-                oip3Dbm = (a.Oip3Dbm.HasValue && b.Oip3Dbm.HasValue)
-                    ? a.Oip3Dbm.Value + (b.Oip3Dbm.Value - a.Oip3Dbm.Value) * t
-                    : (a.Oip3Dbm ?? b.Oip3Dbm ?? Oip3Dbm);
-                op1dbDbm = (a.Op1dbDbm.HasValue && b.Op1dbDbm.HasValue)
-                    ? a.Op1dbDbm.Value + (b.Op1dbDbm.Value - a.Op1dbDbm.Value) * t
-                    : (a.Op1dbDbm ?? b.Op1dbDbm ?? Op1dbDbm);
-                return true;
-            }
+            int mid = (lo + hi) >> 1;
+            if (sorted[mid].FreqMhz <= freqMhz) lo = mid;
+            else hi = mid;
         }
-        return false;
+        {
+            var a = sorted[lo];
+            var b = sorted[lo + 1];
+            double span = b.FreqMhz - a.FreqMhz;
+            double t = span > 1e-12 ? (freqMhz - a.FreqMhz) / span : 0.0;
+            gainDb = a.GainDb + (b.GainDb - a.GainDb) * t;
+            nfDb = a.NfDb + (b.NfDb - a.NfDb) * t;
+            oip3Dbm = (a.Oip3Dbm.HasValue && b.Oip3Dbm.HasValue)
+                ? a.Oip3Dbm.Value + (b.Oip3Dbm.Value - a.Oip3Dbm.Value) * t
+                : (a.Oip3Dbm ?? b.Oip3Dbm ?? Oip3Dbm);
+            op1dbDbm = (a.Op1dbDbm.HasValue && b.Op1dbDbm.HasValue)
+                ? a.Op1dbDbm.Value + (b.Op1dbDbm.Value - a.Op1dbDbm.Value) * t
+                : (a.Op1dbDbm ?? b.Op1dbDbm ?? Op1dbDbm);
+            return true;
+        }
     }
 
     public static string FormatFreqParamTable(IEnumerable<StageFreqParamPoint>? points)

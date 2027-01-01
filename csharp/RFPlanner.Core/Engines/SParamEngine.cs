@@ -219,24 +219,34 @@ public static partial class SParamEngine
         }
         else
         {
-            // Avoid baking single-frequency live Filter OOB rejection into broadband S-parameter passband baseline
-            if (stage.Kind == StageKind.Filter && stage.FilterApplyOutOfBandRejection)
-                baseGainDb = stage.GainDb + stateGainDelta;
-            else if (stage.Kind == StageKind.Coupler)
-                baseGainDb = stage.ClampCouplerGainDb(stage.EffectiveCouplerBaseGainDb() + stateGainDelta);
-
-            double refSpan = Math.Max(Math.Max(stageCenterMhz * 1.4, stageBwMhz * 4.0), 1000.0);
-            double norm = Math.Clamp((freqMhz - stageCenterMhz) / refSpan, -1.0, 1.0);
-            slopeDb = stage.Kind switch
+            bool usedFreqTable = stage.TrySampleFreqParamTable(freqMhz, out double ftGainDb, out _, out _, out _);
+            if (usedFreqTable)
             {
-                StageKind.Amplifier => -0.9 * norm,
-                StageKind.Equalizer => stage.EqualizerSlopeDb * norm,
-                StageKind.Cable => -Math.Max(-baseGainDb, 0.0) * Math.Clamp(Math.Sqrt(freqMhz / Math.Max(stageCenterMhz, 1e-4)) - 1.0, -0.8, 1.5),
-                StageKind.Filter => (stage.FilterPassbandStartMhz.HasValue || stage.FilterPassbandStopMhz.HasValue || stage.FilterStopbandBands.Count > 0)
-                    ? ComputeStageFilterDeltaDb(freqMhz, stage, stageCenterMhz, stageBwMhz)
-                    : ComputeFilterSlope(freqMhz, stageCenterMhz, stageBwMhz, stage.EffectiveFilterType()),
-                _ => 0.0
-            };
+                // Honor datasheet multi-frequency gain table directly in S21 sweeps & EVM ripple
+                baseGainDb = ftGainDb + stateGainDelta;
+                slopeDb = 0.0;
+            }
+            else
+            {
+                // Avoid baking single-frequency live Filter OOB rejection into broadband S-parameter passband baseline
+                if (stage.Kind == StageKind.Filter && stage.FilterApplyOutOfBandRejection)
+                    baseGainDb = stage.GainDb + stateGainDelta;
+                else if (stage.Kind == StageKind.Coupler)
+                    baseGainDb = stage.ClampCouplerGainDb(stage.EffectiveCouplerBaseGainDb() + stateGainDelta);
+
+                double refSpan = Math.Max(Math.Max(stageCenterMhz * 1.4, stageBwMhz * 4.0), 1000.0);
+                double norm = Math.Clamp((freqMhz - stageCenterMhz) / refSpan, -1.0, 1.0);
+                slopeDb = stage.Kind switch
+                {
+                    StageKind.Amplifier => -0.9 * norm,
+                    StageKind.Equalizer => stage.EqualizerSlopeDb * norm,
+                    StageKind.Cable => -Math.Max(-baseGainDb, 0.0) * Math.Clamp(Math.Sqrt(freqMhz / Math.Max(stageCenterMhz, 1e-4)) - 1.0, -0.8, 1.5),
+                    StageKind.Filter => (stage.FilterPassbandStartMhz.HasValue || stage.FilterPassbandStopMhz.HasValue || stage.FilterStopbandBands.Count > 0)
+                        ? ComputeStageFilterDeltaDb(freqMhz, stage, stageCenterMhz, stageBwMhz)
+                        : ComputeFilterSlope(freqMhz, stageCenterMhz, stageBwMhz, stage.EffectiveFilterType()),
+                    _ => 0.0
+                };
+            }
         }
 
         double effectiveS21Db = stage.Kind == StageKind.Coupler
@@ -514,9 +524,9 @@ public static partial class SParamEngine
             int? stateChOv = activeState != null && activeState.StageChannelOverrides.TryGetValue(stage.Id, out int chOv)
                 ? chOv
                 : null;
-            double stateGainDelta = activeState != null && activeState.StageGainDeltas.TryGetValue(stage.Id, out double gd)
+            double stateGainDelta = (activeState != null && activeState.StageGainDeltas.TryGetValue(stage.Id, out double gd)
                 ? gd
-                : 0.0;
+                : 0.0) + (res?.TempDriftAppliedGainDb ?? 0.0);
             Touchstone2Port? ts = stage.Kind != StageKind.SwitchFilterBank && s2pMap.TryGetValue(stage.Id, out var foundTs) && foundTs.Points.Count > 0
                 ? foundTs
                 : null;

@@ -27,6 +27,7 @@ public partial class VerificationCenterView : UserControl
         CompAutoSfbChk.Content = Pick("滤波组按频点自动选通", "Auto-Track SFB");
         CompRunBtn.Content = Pick("重新扫描", "Re-Scan");
         CompJumpWorstBtn.Content = Pick("定位最差角点", "Jump to Worst");
+        CompRestorePointBtn.Content = Pick("恢复原工作点", "Restore Point");
         HeatmapTitleText.Text = Pick("指标裕量热力图（频点 × 温度 × 工况）", "Spec Margin Heatmap (Freq × Temp × State)");
         HeatmapLegendText.Text = Pick("绿 ≥ 1.5 dB · 黄 0~1.5 dB · 红 < 0 dB（点击格点跳转排查）", "Green ≥ 1.5 dB · Amber 0~1.5 dB · Red < 0 dB (Click cell to jump)");
         WorstTableTitleText.Text = Pick("各指标最差角点汇总", "Worst-Case Corner by Metric");
@@ -50,6 +51,8 @@ public partial class VerificationCenterView : UserControl
         _syncing = false;
 
         InvStageLbl.Text = Pick("目标分析级", "Target Stage");
+        InvEditStageBtn.Content = Pick("编辑该级…", "Edit Stage…");
+        InvExportCsvBtn.Content = Pick("导出可行域 (CSV)", "Export CSV");
         InvChartTitle.Text = Pick("单级 2D 参数可行域（Stage Gain vs 最大允许 NF）", "2D Parameter Feasible Region (Stage Gain vs Max Allowed NF)");
         InvLimitsTitle.Text = Pick("单级可容忍边界反解结果", "Solved Single-Stage Parameter Limits");
         SegmentBudgetTitle.Text = Pick("链路分段指标预算分配与超支检查", "Segment Budget Allocation & Check");

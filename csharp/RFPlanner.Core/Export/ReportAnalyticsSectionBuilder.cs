@@ -181,7 +181,7 @@ internal static class ReportAnalyticsSectionBuilder
                 $"<table><thead><tr><th>Blocker</th><th>Frequency</th><th>Input Power</th><th>Preselector Rej.</th><th>Peak Level</th><th>Min B1dB Margin</th><th>Max Comp.</th></tr></thead><tbody>{trRows}</tbody></table>"));
         }
 
-        if (snap.ComplianceMatrix != null && snap.ComplianceMatrix.WorstByMetric.Count > 0)
+        if (snap.ComplianceMatrix != null && (snap.ComplianceMatrix.WorstByMetric.Count > 0 || snap.ComplianceMatrix.FailCount > 0))
         {
             var cm = snap.ComplianceMatrix;
             string cmBadge = cm.OverallPassed ? "ok" : "fail";
@@ -190,21 +190,36 @@ internal static class ReportAnalyticsSectionBuilder
                 $"全频段 × 全温度 × 全工况 自动指标验证矩阵（通过率 {cm.PassRatePct:F0}% · {cm.TotalCorners} 角点）",
                 $"Multi-Corner Automated Compliance Matrix ({cm.PassRatePct:F0}% Pass · {cm.TotalCorners} Corners)")));
             sb.Append(Pick(
-                $"<p class=\"note\">扫描范围：{cm.FreqPointsMhz.Count} 频点 × {cm.TempCornersC.Count} 温度角（{string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}）× {cm.States.Count} 工况 ｜ 通过 {cm.PassCount} · 紧裕量 {cm.TightCount} · 未达标 {cm.FailCount} <span class=\"badge {cmBadge}\">{cmStatus}</span></p>",
-                $"<p class=\"note\">Envelope: {cm.FreqPointsMhz.Count} freqs × {cm.TempCornersC.Count} temps ({string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}) × {cm.States.Count} states | Pass {cm.PassCount} · Tight {cm.TightCount} · Fail {cm.FailCount} <span class=\"badge {cmBadge}\">{cmStatus}</span></p>"));
-            var cmRows = new StringBuilder();
-            foreach (var w in cm.WorstByMetric)
+                $"<p class=\"note\">扫描范围：{cm.FreqPointsMhz.Count} 频点 × {cm.TempCornersC.Count} 温度角（{string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}）× {cm.States.Count} 工况 ｜ 通过 {cm.PassCount} · 紧裕量 {cm.TightCount} · 未达标 {cm.FailCount} ｜ 数据成熟度 {snap.MaturityPct:F0}% <span class=\"badge {cmBadge}\">{cmStatus}</span></p>",
+                $"<p class=\"note\">Envelope: {cm.FreqPointsMhz.Count} freqs × {cm.TempCornersC.Count} temps ({string.Join("/", cm.TempCornersC.Select(t => $"{t:0}°C"))}) × {cm.States.Count} states | Pass {cm.PassCount} · Tight {cm.TightCount} · Fail {cm.FailCount} | Data Maturity {snap.MaturityPct:F0}% <span class=\"badge {cmBadge}\">{cmStatus}</span></p>"));
+            if (cm.WorstByMetric.Count > 0)
             {
-                string bCls = w.Passed ? "ok" : "fail";
-                string bTxt = w.Passed ? Pick("通过", "PASS") : Pick("未达标", "FAIL");
-                cmRows.AppendFormat(Inv,
-                    "<tr><td><b>{0}</b></td><td>{1}</td><td>{2}</td><td>{3:+0.00;-0.00;0.00} dB</td><td>{4} · {5:0}°C · {6:0.###} MHz</td><td><span class=\"badge {7}\">{8}</span></td></tr>\n",
-                    HtmlEsc(w.MetricName), HtmlEsc(w.RequirementText), HtmlEsc(w.ActualText), w.WorstMarginDb,
-                    HtmlEsc(w.StateName), w.TempC, w.FreqMhz, bCls, bTxt);
+                var cmRows = new StringBuilder();
+                foreach (var w in cm.WorstByMetric)
+                {
+                    string bCls = w.Passed ? "ok" : "fail";
+                    string bTxt = w.Passed ? Pick("通过", "PASS") : Pick("未达标", "FAIL");
+                    cmRows.AppendFormat(Inv,
+                        "<tr><td><b>{0}</b></td><td>{1}</td><td>{2}</td><td>{3:+0.00;-0.00;0.00} dB</td><td>{4} · {5:0}°C · {6:0.###} MHz</td><td><span class=\"badge {7}\">{8}</span></td></tr>\n",
+                        HtmlEsc(w.MetricName), HtmlEsc(w.RequirementText), HtmlEsc(w.ActualText), w.WorstMarginDb,
+                        HtmlEsc(w.StateName), w.TempC, w.FreqMhz, bCls, bTxt);
+                }
+                sb.Append(Pick(
+                    $"<table><thead><tr><th>指标</th><th>规格要求</th><th>最差实测</th><th>最差裕量</th><th>最差角点定位</th><th>判定</th></tr></thead><tbody>{cmRows}</tbody></table>",
+                    $"<table><thead><tr><th>Metric</th><th>Spec</th><th>Worst Value</th><th>Worst Margin</th><th>Worst Corner</th><th>Status</th></tr></thead><tbody>{cmRows}</tbody></table>"));
             }
+        }
+
+        if (snap.BaselineDelta != null)
+        {
+            var bd = snap.BaselineDelta;
+            string ipDelta = snap.Direction == ChainDirection.Transmit
+                ? (bd.DeltaOip3Db.HasValue ? $" · ΔOIP3 {bd.DeltaOip3Db.Value:+0.00;-0.00;0.00} dB" : "")
+                : (bd.DeltaIip3Db.HasValue ? $" · ΔIIP3 {bd.DeltaIip3Db.Value:+0.00;-0.00;0.00} dB" : "");
+            string evmDelta = bd.DeltaEvmPct.HasValue ? $" · ΔEVM {bd.DeltaEvmPct.Value:+0.00;-0.00;0.00}%" : "";
             sb.Append(Pick(
-                $"<table><thead><tr><th>指标</th><th>规格要求</th><th>最差实测</th><th>最差裕量</th><th>最差角点定位</th><th>判定</th></tr></thead><tbody>{cmRows}</tbody></table>",
-                $"<table><thead><tr><th>Metric</th><th>Spec</th><th>Worst Value</th><th>Worst Margin</th><th>Worst Corner</th><th>Status</th></tr></thead><tbody>{cmRows}</tbody></table>"));
+                $"<p class=\"note\"><b>基线对比（{HtmlEsc(bd.BaselineName)}）</b>：ΔGain {bd.DeltaGainDb:+0.00;-0.00;0.00} dB · ΔNF {bd.DeltaNfDb:+0.00;-0.00;0.00} dB{ipDelta}{evmDelta} · ΔDC {bd.DeltaDcPowerW:+0.00;-0.00;0.00} W</p>",
+                $"<p class=\"note\"><b>Baseline Diff ({HtmlEsc(bd.BaselineName)})</b>: ΔGain {bd.DeltaGainDb:+0.00;-0.00;0.00} dB · ΔNF {bd.DeltaNfDb:+0.00;-0.00;0.00} dB{ipDelta}{evmDelta} · ΔDC {bd.DeltaDcPowerW:+0.00;-0.00;0.00} W</p>"));
         }
 
         if (snap.TradeStudy != null && snap.TradeStudy.Rows.Count >= 2)
@@ -266,18 +281,52 @@ internal static class ReportAnalyticsSectionBuilder
             }
         }
 
-        if (snap.ComplianceMatrix != null && snap.ComplianceMatrix.WorstByMetric.Count > 0)
+        if (snap.ComplianceMatrix != null && (snap.ComplianceMatrix.WorstByMetric.Count > 0 || snap.ComplianceMatrix.FailCount > 0))
         {
             row++;
             var cm = snap.ComplianceMatrix;
             sb.Append($"<row r=\"{row}\">{strCell(1, row, Pick("全角点验证通过率 (%)", "Multi-Corner Pass (%)"), sLabel)}{numCell(2, row, cm.PassRatePct, sNum2)}{strCell(3, row, Pick("总角点数", "Total Corners"), sLabel)}{numCell(4, row, cm.TotalCorners, sNum2)}{strCell(5, row, cm.OverallPassed ? Pick("全部通过", "ALL PASS") : Pick($"未达标 {cm.FailCount} 角点", $"{cm.FailCount} FAIL"), cm.OverallPassed ? sPass : sFail)}</row>");
             row += 2;
-            sb.Append($"<row r=\"{row}\" ht=\"22\" customHeight=\"1\">{strCell(1, row, Pick("指标", "Metric"), sHeader)}{strCell(2, row, Pick("规格要求", "Spec"), sHeader)}{strCell(3, row, Pick("最差实测", "Worst Value"), sHeader)}{strCell(4, row, Pick("最差裕量 (dB)", "Margin (dB)"), sHeader)}{strCell(5, row, Pick("最差角点", "Worst Corner"), sHeader)}</row>");
-            row++;
-            foreach (var w in cm.WorstByMetric)
+            if (cm.WorstByMetric.Count > 0)
             {
-                string corner = string.Format(Inv, "{0} @ {1:0}C / {2:0.###} MHz", w.StateName, w.TempC, w.FreqMhz);
-                sb.Append($"<row r=\"{row}\">{strCell(1, row, w.MetricName, 0)}{strCell(2, row, w.RequirementText, 0)}{strCell(3, row, w.ActualText, 0)}{numCell(4, row, w.WorstMarginDb, sNumSign2)}{strCell(5, row, corner, w.Passed ? sPass : sFail)}</row>");
+                sb.Append($"<row r=\"{row}\" ht=\"22\" customHeight=\"1\">{strCell(1, row, Pick("指标", "Metric"), sHeader)}{strCell(2, row, Pick("规格要求", "Spec"), sHeader)}{strCell(3, row, Pick("最差实测", "Worst Value"), sHeader)}{strCell(4, row, Pick("最差裕量 (dB)", "Margin (dB)"), sHeader)}{strCell(5, row, Pick("最差角点", "Worst Corner"), sHeader)}</row>");
+                row++;
+                foreach (var w in cm.WorstByMetric)
+                {
+                    string corner = string.Format(Inv, "{0} @ {1:0}C / {2:0.###} MHz", w.StateName, w.TempC, w.FreqMhz);
+                    sb.Append($"<row r=\"{row}\">{strCell(1, row, w.MetricName, 0)}{strCell(2, row, w.RequirementText, 0)}{strCell(3, row, w.ActualText, 0)}{numCell(4, row, w.WorstMarginDb, sNumSign2)}{strCell(5, row, corner, w.Passed ? sPass : sFail)}</row>");
+                    row++;
+                }
+            }
+        }
+
+        if (snap.BaselineDelta != null)
+        {
+            row++;
+            var bd = snap.BaselineDelta;
+            sb.Append($"<row r=\"{row}\">{strCell(1, row, Pick($"基线对比 ({bd.BaselineName})", $"Baseline Diff ({bd.BaselineName})"), sLabel)}{strCell(2, row, Pick("ΔGain (dB)", "Delta Gain (dB)"), sLabel)}{numCell(3, row, bd.DeltaGainDb, sNumSign2)}{strCell(4, row, Pick("ΔNF (dB)", "Delta NF (dB)"), sLabel)}{numCell(5, row, bd.DeltaNfDb, sNumSign2)}</row>");
+            row++;
+        }
+
+        if (snap.TradeStudy != null && snap.TradeStudy.Rows.Count >= 2)
+        {
+            row++;
+            var ts = snap.TradeStudy;
+            sb.Append($"<row r=\"{row}\">{strCell(1, row, Pick("多架构方案横向比选", "Multi-Architecture Trade Study"), sLabel)}{strCell(2, row, ts.SummaryNote, 0)}</row>");
+            row += 2;
+            sb.Append($"<row r=\"{row}\" ht=\"22\" customHeight=\"1\">{strCell(1, row, Pick("方案名称", "Variant"), sHeader)}{strCell(2, row, Pick("增益 / NF (dB)", "Gain / NF (dB)"), sHeader)}{strCell(3, row, Pick("IP3 / OP1dB (dBm)", "IP3 / OP1dB (dBm)"), sHeader)}{strCell(4, row, Pick("通过率 / 评分", "Pass % / Score"), sHeader)}{strCell(5, row, Pick("直流功耗 / BOM / 成熟度", "DC / BOM / Maturity"), sHeader)}</row>");
+            row++;
+            foreach (var r in ts.Rows)
+            {
+                string star = r.VariantId == ts.RecommendedVariantId ? " *" : "";
+                string ipStr = r.Direction == ChainDirection.Transmit
+                    ? (r.TotalOip3Dbm.HasValue ? r.TotalOip3Dbm.Value.ToString("+0.0;-0.0;0.0", Inv) : "-")
+                    : (r.TotalIip3Dbm.HasValue ? r.TotalIip3Dbm.Value.ToString("+0.0;-0.0;0.0", Inv) : "-");
+                string op1Str = r.TotalOp1dbDbm.HasValue ? r.TotalOp1dbDbm.Value.ToString("+0.0;-0.0;0.0", Inv) : "-";
+                string gNf = string.Format(Inv, "{0:+0.00;-0.00;0.00} / {1:F2}", r.TotalGainDb, r.TotalNfDb);
+                string passScore = string.Format(Inv, "{0:F0}% / {1:F1}", r.CompliancePassRatePct, r.CompositeScore);
+                string swapStr = string.Format(Inv, "{0:F2} W / {1:F1} / {2:F0}%", r.TotalDcPowerW, r.TotalBomCost, r.MaturityPct);
+                sb.Append($"<row r=\"{row}\">{strCell(1, row, r.Name + star, r.VariantId == ts.RecommendedVariantId ? sPass : 0)}{strCell(2, row, gNf, 0)}{strCell(3, row, $"{ipStr} / {op1Str}", 0)}{strCell(4, row, passScore, 0)}{strCell(5, row, swapStr, 0)}</row>");
                 row++;
             }
         }

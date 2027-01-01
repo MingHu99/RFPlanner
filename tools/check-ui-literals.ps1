@@ -115,6 +115,19 @@ if ((Test-Path $lightPal) -and (Test-Path $darkPal)) {
     foreach ($k in $dKeys) { if (-not $lKeys.Contains($k)) { $failures.Add("[Palette-Parity] Key '$k' missing from LightPrecisionPalette.xaml") } }
 }
 
+# 8. Release Version Parity (RFPlanner.App.csproj <-> tools/package-release.ps1)
+$appCsproj = Join-Path $appDir 'RFPlanner.App.csproj'
+$packager  = Join-Path $RepoRoot 'tools\package-release.ps1'
+if ((Test-Path $appCsproj) -and (Test-Path $packager)) {
+    $csprojRaw = Get-Content -LiteralPath $appCsproj -Raw
+    $pkgRaw    = Get-Content -LiteralPath $packager -Raw
+    $vCsproj   = [regex]::Match($csprojRaw, '<Version>([^<]+)</Version>').Groups[1].Value.Trim()
+    $vPkg      = [regex]::Match($pkgRaw, '\[string\]\$Version\s*=\s*''([^'']+)''').Groups[1].Value.Trim()
+    if (-not $vCsproj -or -not $vPkg -or $vCsproj -ne $vPkg) {
+        $failures.Add("[Version-Parity] RFPlanner.App.csproj ($vCsproj) != tools/package-release.ps1 ($vPkg)")
+    }
+}
+
 Write-Host "=== RFPlanner Static UI, WCAG AA & Modularity Gate ==="
 Write-Host "Scanned: $($xamlFiles.Count) XAML files, $($allCs.Count) C# files (largest: $maxFile = $maxLines lines)"
 
@@ -126,5 +139,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host "PASS: 0 violations across all 7 static gates." -ForegroundColor Green
+Write-Host "PASS: 0 violations across all 8 static gates." -ForegroundColor Green
 exit 0

@@ -241,9 +241,29 @@ public static partial class EvmEngine
             return prefix;
 
         double mdsMw = Math.Max(CascadeEngine.DbmToMw(eval.Summary.MdsDbm), 1e-24);
+        double tRatio = Math.Max(eval.Summary.EffectiveTempK / CascadeEngine.T0Kelvin, 1e-6);
         double cumGainLin = 1.0;
-        double fNom = 1.0;
-        double fBlk = 1.0;
+        double cumGainCompLin = 1.0;
+        double fNom = tRatio;
+        double fBlk = tRatio;
+
+        int firstDirectInBandStage = n;
+        if (blockerResult.TotalDirectInBandInDbm.HasValue)
+        {
+            foreach (var tr in blockerResult.Traces)
+            {
+                if (!tr.HitsInBandSomewhere) continue;
+                for (int k = 0; k < tr.Stages.Count; k++)
+                {
+                    if (tr.Stages[k].InSignalPassband)
+                    {
+                        firstDirectInBandStage = Math.Min(firstDirectInBandStage, Math.Max(tr.Stages[k].StageIndex - 1, 0));
+                        break;
+                    }
+                }
+            }
+            if (firstDirectInBandStage >= n) firstDirectInBandStage = 0;
+        }
 
         for (int i = 0; i < n; i++)
         {
@@ -254,19 +274,16 @@ public static partial class EvmEngine
                 continue;
             }
 
+            double dI = (i < blockerResult.StageSummaries.Count) ? Math.Max(blockerResult.StageSummaries[i].SmallSignalGainDropDb, 0.0) : 0.0;
             double stageF = CascadeEngine.DbToLin(st.StageNfDb);
+            double stageFBlk = CascadeEngine.DbToLin(st.StageNfDb + dI);
             double stageG = Math.Max(CascadeEngine.DbToLin(st.StageGainDb), 1e-12);
-            fNom += (i == 0 ? (stageF - 1.0) : (stageF - 1.0) / Math.Max(cumGainLin, 1e-12));
+            double stageGComp = Math.Max(CascadeEngine.DbToLin(st.StageGainDb - dI), 1e-12);
 
-            double prevGainComp = 1.0;
-            for (int k = 0; k < i; k++)
-            {
-                if (eval.Stages[k].Bypassed) continue;
-                double dK = (k < blockerResult.StageSummaries.Count) ? Math.Max(blockerResult.StageSummaries[k].SmallSignalGainDropDb, 0.0) : 0.0;
-                prevGainComp *= Math.Max(CascadeEngine.DbToLin(eval.Stages[k].StageGainDb - dK), 1e-12);
-            }
-            fBlk += (i == 0 ? (stageF - 1.0) : (stageF - 1.0) / Math.Max(prevGainComp, 1e-12));
+            fNom += (stageF - 1.0) / Math.Max(cumGainLin, 1e-12);
+            fBlk += (stageFBlk - 1.0) / Math.Max(cumGainCompLin, 1e-12);
             cumGainLin *= stageG;
+            cumGainCompLin *= stageGComp;
 
             double blkDesenseI = Math.Max(0.0, 10.0 * Math.Log10(Math.Max(fBlk, 1e-12)) - 10.0 * Math.Log10(Math.Max(fNom, 1e-12)));
             double recMwI = 0.0;
@@ -275,7 +292,9 @@ public static partial class EvmEngine
             double im3MwI = 0.0;
             foreach (var im in blockerResult.Im3Products)
                 if (im.FallsInBand && im.DominantStageIdx - 1 <= i) im3MwI += CascadeEngine.DbmToMw(im.InputReferredIm3Dbm);
-            double directMwI = blockerResult.TotalDirectInBandInDbm.HasValue ? CascadeEngine.DbmToMw(blockerResult.TotalDirectInBandInDbm.Value) : 0.0;
+            double directMwI = (blockerResult.TotalDirectInBandInDbm.HasValue && i >= firstDirectInBandStage)
+                ? CascadeEngine.DbmToMw(blockerResult.TotalDirectInBandInDbm.Value)
+                : 0.0;
 
             double totMwI = mdsMw * CascadeEngine.DbToLin(blkDesenseI) + recMwI + im3MwI + directMwI;
             double rawDesenseI = Math.Max(0.0, 10.0 * Math.Log10(Math.Max(totMwI / mdsMw, 1.0)));

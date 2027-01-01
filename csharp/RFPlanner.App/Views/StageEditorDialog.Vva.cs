@@ -166,6 +166,11 @@ public partial class StageEditorDialog
         VvaCurveCanvas.ReleaseMouseCapture();
     }
 
+    private void VvaCurveCanvas_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+    {
+        _vvaDraggingCurve = false;
+    }
+
     private void SyncVvaControlVoltageFromGainBox()
     {
         if (_vvaSyncing || _draftKind != StageKind.Attenuator || _attenuatorType != AttenuatorType.Vva) return;
@@ -203,11 +208,18 @@ public partial class StageEditorDialog
                 try
                 {
                     VvaCtrlVoltageBox.Text = _vvaCurveDraft.ControlVoltageV.ToString("0.###", CultureInfo.InvariantCulture);
+                    SyncVvaSliderBoundsAndValue(_vvaCurveDraft, _vvaCurveDraft.ControlVoltageV);
                 }
                 finally
                 {
                     _vvaSyncing = false;
                 }
+            }
+            else
+            {
+                _vvaSyncing = true;
+                try { SyncVvaSliderBoundsAndValue(_vvaCurveDraft, _vvaCurveDraft.ControlVoltageV); }
+                finally { _vvaSyncing = false; }
             }
             UpdateVvaHintAndPlot();
         }

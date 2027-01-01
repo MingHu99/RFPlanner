@@ -55,6 +55,7 @@
                             <TextBlock x:Name="CompPassBadgeText" FontSize="12" FontWeight="Bold" Typography.NumeralAlignment="Tabular" />
                         </Border>
                         <Button x:Name="CompJumpWorstBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Click="CompJumpWorst_Click" />
+                        <Button x:Name="CompRestorePointBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Margin="6,0,0,0" Visibility="Collapsed" Click="CompRestorePoint_Click" />
                     </StackPanel>
                 </DockPanel>
             </Border>
@@ -167,7 +168,9 @@
                 <DockPanel LastChildFill="False">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBlock x:Name="InvStageLbl" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <ComboBox x:Name="InvStageCombo" Width="280" Height="26" SelectionChanged="InvStage_Changed" Margin="0,0,12,0" />
+                        <ComboBox x:Name="InvStageCombo" Width="280" Height="26" SelectionChanged="InvStage_Changed" Margin="0,0,8,0" />
+                        <Button x:Name="InvEditStageBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Margin="0,0,6,0" Click="InvEditStage_Click" />
+                        <Button x:Name="InvExportCsvBtn" Style="{StaticResource MiniPillButton}" Padding="10,4" Click="InvExportCsv_Click" />
                     </StackPanel>
                     <Border x:Name="InvVerdictBadge" DockPanel.Dock="Right" CornerRadius="6" Padding="8,3" BorderThickness="1" VerticalAlignment="Center">
                         <TextBlock x:Name="InvVerdictText" FontSize="12" FontWeight="Bold" />

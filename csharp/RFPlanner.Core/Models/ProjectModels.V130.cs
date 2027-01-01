@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using RFPlanner.Core.Engines;
 using RFPlanner.Core.Localization;
 
 namespace RFPlanner.Core.Models;
@@ -257,13 +258,18 @@ public sealed class ProjectVariant
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ProjectAnalysisSettings? AnalysisSettings { get; set; }
 
+    [JsonPropertyName("phase_noise_profiles")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<PhaseNoiseConfig>? PhaseNoiseProfiles { get; set; }
+
     public ChainProject ToStandaloneProject() => new()
     {
         Config = Config?.Clone() ?? new SystemConfig(),
         Stages = Stages?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<Stage>(),
         States = States?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<OperatingState>(),
         ActiveState = ActiveState,
-        AnalysisSettings = AnalysisSettings?.Clone()
+        AnalysisSettings = AnalysisSettings?.Clone(),
+        PhaseNoiseProfiles = PhaseNoiseProfiles?.Where(p => p != null).Select(p => p.Clone()).ToList()
     };
 
     public static ProjectVariant FromProject(ChainProject proj, string name, string? id = null, string notes = "") => new()
@@ -275,7 +281,8 @@ public sealed class ProjectVariant
         Stages = proj.Stages.Select(s => s.Clone()).ToList(),
         States = proj.States.Select(s => s.Clone()).ToList(),
         ActiveState = proj.ActiveState,
-        AnalysisSettings = proj.AnalysisSettings?.Clone()
+        AnalysisSettings = proj.AnalysisSettings?.Clone(),
+        PhaseNoiseProfiles = proj.PhaseNoiseProfiles?.Where(p => p != null).Select(p => p.Clone()).ToList()
     };
 
     public ProjectVariant Clone() => new()
@@ -287,7 +294,8 @@ public sealed class ProjectVariant
         Stages = Stages?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<Stage>(),
         States = States?.Where(s => s != null).Select(s => s.Clone()).ToList() ?? new List<OperatingState>(),
         ActiveState = ActiveState,
-        AnalysisSettings = AnalysisSettings?.Clone()
+        AnalysisSettings = AnalysisSettings?.Clone(),
+        PhaseNoiseProfiles = PhaseNoiseProfiles?.Where(p => p != null).Select(p => p.Clone()).ToList()
     };
 }
 

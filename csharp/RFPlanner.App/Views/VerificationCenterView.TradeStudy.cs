@@ -51,8 +51,36 @@ public partial class VerificationCenterView
                 delta.DeltaGainDb, delta.DeltaNfDb, ipPart, op1Part, evmPart, delta.DeltaDcPowerW, delta.DeltaBomCost);
         }
 
-        // 2. Multi-architecture trade study comparison table
-        var res = _app.EvaluateTradeStudy(ResolveSelectedWeights());
+        // 2. Multi-architecture trade study comparison table (cached; async when multi-variant recompute runs in live UI)
+        var weights = ResolveSelectedWeights();
+        if (IsLoaded && (_app.Project.Variants?.Count ?? 0) >= 2)
+        {
+            int gen = ++_tradeLoadGen;
+            var task = _app.EvaluateTradeStudyAsync(weights);
+            if (task.IsCompletedSuccessfully)
+            {
+                ApplyTradeStudyResult(task.Result);
+            }
+            else
+            {
+                TradeSummaryText.Text = Pick("正在计算多架构比选…", "Computing multi-architecture trade study…");
+                _ = task.ContinueWith(t =>
+                {
+                    if (t.IsCompletedSuccessfully)
+                        Dispatcher.BeginInvoke(() => { if (gen == _tradeLoadGen) ApplyTradeStudyResult(t.Result); });
+                });
+            }
+        }
+        else
+        {
+            ApplyTradeStudyResult(_app.EvaluateTradeStudy(weights));
+        }
+    }
+
+    private int _tradeLoadGen;
+
+    private void ApplyTradeStudyResult(TradeStudyResult res)
+    {
         _lastTradeStudy = res;
         TradeSummaryText.Text = res.SummaryNote;
         BuildTradeStudyTable(res);
@@ -79,7 +107,7 @@ public partial class VerificationCenterView
             Pick("评分", "Score"),
             Pick("操作", "Actions")
         ];
-        double[] widths = [170, 68, 72, 66, 84, 72, 70, 76, 66, 66, 64, 60, 150];
+        double[] widths = [170, 68, 72, 66, 84, 72, 70, 76, 66, 66, 64, 60, 196];
 
         var grid = new Grid();
         for (int c = 0; c < widths.Length; c++)
@@ -117,7 +145,10 @@ public partial class VerificationCenterView
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
 
             var rowBg = new Border { BorderThickness = new Thickness(0, 0, 0, 1) };
-            rowBg.SetResourceReference(Border.BackgroundProperty, row.IsActive ? "AccentSoftBrush" : "TransparentBrush");
+            if (row.IsActive)
+                rowBg.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
+            else
+                rowBg.Background = System.Windows.Media.Brushes.Transparent;
             rowBg.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
             Grid.SetRow(rowBg, r + 1);
             Grid.SetColumnSpan(rowBg, headers.Length);
@@ -169,7 +200,7 @@ public partial class VerificationCenterView
                 grid.Children.Add(tb);
             }
 
-            // Action buttons (Activate / Delete)
+            // Action buttons (Activate / Rename / Delete)
             var actPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
             var captured = row;
             if (!row.IsActive && _app.Project.Variants is { Count: > 1 })
@@ -178,11 +209,23 @@ public partial class VerificationCenterView
                 {
                     Content = Pick("切换", "Activate"),
                     Style = (Style)FindResource("MiniPillButton"),
-                    Padding = new Thickness(8, 2, 8, 2),
+                    Padding = new Thickness(7, 2, 7, 2),
                     Margin = new Thickness(0, 0, 4, 0)
                 };
                 swBtn.Click += (_, _) => _app.SwitchVariant(captured.VariantId);
                 actPanel.Children.Add(swBtn);
+            }
+            if (_app.Project.Variants is { Count: > 0 })
+            {
+                var renBtn = new Button
+                {
+                    Content = Pick("重命名", "Rename"),
+                    Style = (Style)FindResource("MiniPillButton"),
+                    Padding = new Thickness(7, 2, 7, 2),
+                    Margin = new Thickness(0, 0, 4, 0)
+                };
+                renBtn.Click += (_, _) => PromptRenameVariant(captured.VariantId, captured.Name);
+                actPanel.Children.Add(renBtn);
             }
             if (_app.Project.Variants is { Count: > 1 })
             {
@@ -190,7 +233,7 @@ public partial class VerificationCenterView
                 {
                     Content = Pick("删除", "Delete"),
                     Style = (Style)FindResource("MiniPillButton"),
-                    Padding = new Thickness(8, 2, 8, 2)
+                    Padding = new Thickness(7, 2, 7, 2)
                 };
                 delBtn.Click += (_, _) => _app.DeleteVariant(captured.VariantId);
                 actPanel.Children.Add(delBtn);
@@ -214,16 +257,49 @@ public partial class VerificationCenterView
         if (!_syncing && IsLoaded && _app.VerifyCenterSubTab == 1) RefreshTradeStudy();
     }
 
+    private void PromptRenameVariant(string variantId, string currentName)
+    {
+        var owner = Window.GetWindow(this);
+        var dlg = new Window
+        {
+            Title = Pick("重命名架构方案", "Rename Architecture Variant"),
+            Width = 360,
+            Height = 148,
+            WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            ResizeMode = ResizeMode.NoResize,
+            Owner = owner
+        };
+        dlg.SetResourceReference(Window.BackgroundProperty, "BgCanvasBrush");
+        var root = new StackPanel { Margin = new Thickness(16, 14, 16, 14) };
+        var tb = new TextBox { Text = currentName, Margin = new Thickness(0, 0, 0, 12) };
+        var btnBar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        var okBtn = new Button { Content = Pick("确定", "OK"), Style = (Style)FindResource("AccentButton"), Padding = new Thickness(14, 4, 14, 4), IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var cancelBtn = new Button { Content = Pick("取消", "Cancel"), Style = (Style)FindResource("MiniPillButton"), Padding = new Thickness(12, 4, 12, 4), IsCancel = true };
+        okBtn.Click += (_, _) => { dlg.DialogResult = true; dlg.Close(); };
+        btnBar.Children.Add(okBtn);
+        btnBar.Children.Add(cancelBtn);
+        root.Children.Add(tb);
+        root.Children.Add(btnBar);
+        dlg.Content = root;
+        dlg.Loaded += (_, _) => { tb.Focus(); tb.SelectAll(); };
+        if (dlg.ShowDialog() == true && !string.IsNullOrWhiteSpace(tb.Text))
+            _app.RenameVariant(variantId, tb.Text);
+    }
+
     private void TradeExportHtml_Click(object sender, RoutedEventArgs e)
     {
         if (_lastTradeStudy == null) return;
+        string safeName = RFPlanner.Core.Storage.WorkspacePaths.SanitizeFileName(_app.Project.Config.Name);
         var dlg = new SaveFileDialog
         {
+            InitialDirectory = RFPlanner.Core.Storage.WorkspacePaths.ExportsDir(),
             Filter = "HTML (*.html)|*.html",
-            FileName = $"{_app.Project.Config.Name}_TradeStudy.html"
+            FileName = $"{safeName}_TradeStudy.html"
         };
         if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
-        string html = $"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>RFPlanner Trade Study</title><style>body{{font-family:'Segoe UI','Microsoft YaHei',sans-serif;padding:24px;color:#0f172a;}}table{{border-collapse:collapse;width:100%;font-size:13px;}}th,td{{border:1px solid #cbd5e1;padding:6px 10px;text-align:right;}}th:first-child,td:first-child{{text-align:left;}}th{{background:#0f4c81;color:#fff;}}</style></head><body><h2>{_app.Project.Config.Name} — Trade Study</h2><p>{_lastTradeStudy.SummaryNote}</p>{TradeStudyEngine.BuildTradeStudyHtmlTable(_lastTradeStudy)}</body></html>";
+        string escTitle = System.Net.WebUtility.HtmlEncode(_app.Project.Config.Name);
+        string escNote = System.Net.WebUtility.HtmlEncode(_lastTradeStudy.SummaryNote);
+        string html = $"<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>RFPlanner Trade Study</title><style>body{{font-family:'Segoe UI','Microsoft YaHei',sans-serif;padding:24px;color:#0f172a;}}table{{border-collapse:collapse;width:100%;font-size:13px;}}th,td{{border:1px solid #cbd5e1;padding:6px 10px;text-align:right;}}th:first-child,td:first-child{{text-align:left;}}th{{background:#0f4c81;color:#fff;}}</style></head><body><h2>{escTitle} — Trade Study</h2><p>{escNote}</p>{TradeStudyEngine.BuildTradeStudyHtmlTable(_lastTradeStudy)}</body></html>";
         File.WriteAllText(dlg.FileName, html, new UTF8Encoding(false));
         _app.SetStatus(Pick($"已导出方案比选表：{Path.GetFileName(dlg.FileName)}", $"Exported trade study: {Path.GetFileName(dlg.FileName)}"), State.StatusSeverity.Success);
         _app.NotifyShellMeta();

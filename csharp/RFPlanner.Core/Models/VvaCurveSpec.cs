@@ -64,20 +64,50 @@ public sealed class VvaCurveSpec
         return dedup.Count >= 2 ? dedup : DefaultPositive5V().Points;
     }
 
+    /// <summary>Zero-allocation read-only view when Points are already clean, clamped &amp; strictly ascending.</summary>
+    private IReadOnlyList<VvaCurvePoint> GetPointsFast()
+    {
+        if (Points != null && Points.Count >= 2)
+        {
+            bool clean = true;
+            double prevV = double.NegativeInfinity;
+            for (int i = 0; i < Points.Count; i++)
+            {
+                var p = Points[i];
+                if (p == null || !double.IsFinite(p.VoltageV) || !double.IsFinite(p.AttenDb)
+                    || p.VoltageV < -50.0 || p.VoltageV > 50.0
+                    || p.AttenDb < 0.0 || p.AttenDb > 120.0
+                    || p.VoltageV <= prevV + 1e-6)
+                {
+                    clean = false;
+                    break;
+                }
+                prevV = p.VoltageV;
+            }
+            if (clean) return Points;
+        }
+        return NormalizedPoints();
+    }
+
     public (double MinV, double MaxV, double MinAttenDb, double MaxAttenDb) Bounds()
     {
-        var pts = NormalizedPoints();
+        var pts = GetPointsFast();
         double minV = pts[0].VoltageV;
         double maxV = pts[^1].VoltageV;
-        double minA = pts.Min(p => p.AttenDb);
-        double maxA = pts.Max(p => p.AttenDb);
+        double minA = pts[0].AttenDb, maxA = pts[0].AttenDb;
+        for (int i = 1; i < pts.Count; i++)
+        {
+            double a = pts[i].AttenDb;
+            if (a < minA) minA = a;
+            if (a > maxA) maxA = a;
+        }
         return (minV, maxV, minA, maxA);
     }
 
     /// <summary>Returns true if attenuation is monotonically non-decreasing or non-increasing with voltage.</summary>
     public bool IsMonotonic()
     {
-        var pts = NormalizedPoints();
+        var pts = GetPointsFast();
         bool nonDec = true, nonInc = true;
         for (int i = 1; i < pts.Count; i++)
         {
@@ -91,7 +121,7 @@ public sealed class VvaCurveSpec
     /// <summary>Piecewise-linear attenuation (dB) at the given control voltage, clamped at curve endpoints.</summary>
     public double EvaluateAttenDb(double voltageV)
     {
-        var pts = NormalizedPoints();
+        var pts = GetPointsFast();
         if (!double.IsFinite(voltageV)) return pts[0].AttenDb;
         if (voltageV <= pts[0].VoltageV) return pts[0].AttenDb;
         if (voltageV >= pts[^1].VoltageV) return pts[^1].AttenDb;
@@ -116,7 +146,7 @@ public sealed class VvaCurveSpec
     /// </summary>
     public (double VoltageV, bool InRange) SolveVoltageWithRangeCheck(double attenDb)
     {
-        var pts = NormalizedPoints();
+        var pts = GetPointsFast();
         if (!double.IsFinite(attenDb)) return (pts[0].VoltageV, false);
         double target = Math.Max(attenDb, 0.0);
 

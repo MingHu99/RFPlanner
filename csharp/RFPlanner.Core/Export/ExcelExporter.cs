@@ -38,12 +38,13 @@ public static class ExcelExporter
         ChainProject project,
         EvaluationResult eval,
         IReadOnlyDictionary<string, Touchstone2Port>? s2pMap = null,
-        int? spurMaxOrderOverride = null)
+        int? spurMaxOrderOverride = null,
+        string? projectDir = null)
     {
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
 
-        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, includeHeavyAnalytics: false, spurMaxOrderOverride: spurMaxOrderOverride);
+        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, includeHeavyAnalytics: false, spurMaxOrderOverride: spurMaxOrderOverride, projectDir: projectDir);
 
         string sheet1 = BuildOverviewSheet(project, eval, snap.SParamSegments, snap.WorstVswr, snap.SpecChecks, snap.BandSweepSummary);
         string sheet2 = BuildCascadeFormulaSheet(project, eval, snap.SpecChecks);
@@ -363,17 +364,29 @@ public static class ExcelExporter
                 nfCell = NumCell(8, r, res.StageNfDb, SNum2);
             }
 
-            double rawGain = double.IsFinite(st.GainDb) ? st.GainDb : 0.0;
-            double nomGainDb = st.Kind == StageKind.Coupler
-                ? st.EffectiveCouplerBaseGainDb()
-                : (st.Kind.IsPassive() ? Math.Min(rawGain, 0.0) : rawGain);
-            bool liveInputRef = !res.Bypassed && st.IsInputReferredNonlinear() && double.IsFinite(nomGainDb);
-            string oip3Cell = liveInputRef && st.Oip3Dbm.HasValue && res.StageOip3Dbm.HasValue && double.IsFinite(res.StageOip3Dbm.Value)
-                ? FormulaCell(9, r, $"{(st.Oip3Dbm.Value - nomGainDb).ToString("0.####", Inv)}+{gExpr}", res.StageOip3Dbm.Value, SFormulaSign2)
+            // Anchor input-referred OIP3/OP1dB formulas to the exact evaluated operating point (honoring FreqParamTable
+            // and TempDrift) so Excel fullCalcOnLoad recalculates identically without reverting to scalar stage fields.
+            bool liveInputRef = !res.Bypassed && st.IsInputReferredNonlinear() && double.IsFinite(res.StageGainDb);
+            string oip3Cell = liveInputRef && res.StageOip3Dbm.HasValue && double.IsFinite(res.StageOip3Dbm.Value)
+                ? FormulaCell(9, r, $"{(res.StageOip3Dbm.Value - res.StageGainDb).ToString("0.####", Inv)}+{gExpr}", res.StageOip3Dbm.Value, SFormulaSign2)
                 : NumCell(9, r, res.StageOip3Dbm, SSign2);
-            string op1Cell = liveInputRef && st.Kind != StageKind.Limiter && st.Op1dbDbm.HasValue && hasFiniteOp1
-                ? FormulaCell(10, r, $"{(st.Op1dbDbm.Value - nomGainDb).ToString("0.####", Inv)}+{gExpr}", res.StageOp1dbDbm!.Value, SFormulaSign2)
+            string op1Cell = liveInputRef && st.Kind != StageKind.Limiter && hasFiniteOp1
+                ? FormulaCell(10, r, $"{(res.StageOp1dbDbm!.Value - res.StageGainDb).ToString("0.####", Inv)}+{gExpr}", res.StageOp1dbDbm!.Value, SFormulaSign2)
                 : NumCell(10, r, res.StageOp1dbDbm, SSign2);
+
+            // Wire live TempDrift gain linkage to $H$2 when a non-bypassed stage specifies non-zero GainDbPerC
+            string gainCell;
+            if (!res.Bypassed && st.TempDrift is { } td && Math.Abs(td.GainDbPerC) > 1e-9)
+            {
+                double baseGAtEvalT = res.StageGainDb - td.GainDbPerC * (sum.EffectiveTempK - 273.15 - td.RefTempC);
+                string gFormula = $"{baseGAtEvalT.ToString("0.####", Inv)}+({td.GainDbPerC.ToString("0.######", Inv)})*($H$2-273.15-({td.RefTempC.ToString("0.##", Inv)}))";
+                if (st.Kind.IsPassive()) gFormula = $"MIN({gFormula},0)";
+                gainCell = FormulaCell(7, r, gFormula, res.StageGainDb, SFormulaSign2);
+            }
+            else
+            {
+                gainCell = NumCell(7, r, res.StageGainDb, SSign2);
+            }
 
             sb.Append($"<row r=\"{r}\">");
             sb.Append(StrCell(1, r, $"S{res.Index}"));
@@ -382,7 +395,7 @@ public static class ExcelExporter
             sb.Append(StrCell(4, r, res.PartNumber));
             sb.Append(StrCell(5, r, res.Vendor));
             sb.Append(statusCell);
-            sb.Append(NumCell(7, r, res.StageGainDb, SSign2));
+            sb.Append(gainCell);
             sb.Append(nfCell);
             sb.Append(oip3Cell);
             sb.Append(op1Cell);
@@ -675,7 +688,7 @@ public static class ExcelExporter
             <sheet name="{Pick("级联链路预算", "Cascade Budget")}" sheetId="2" r:id="rId2"/>
             <sheet name="{Pick("多状态对比", "Operating States")}" sheetId="3" r:id="rId3"/>
             <sheet name="{Pick("BOM与功耗清单", "BOM &amp; SWaP-C")}" sheetId="4" r:id="rId4"/>
-            <sheet name="{Pick("EVM与阻塞分析", "EVM &amp; Blocker")}" sheetId="5" r:id="rId5"/>
+            <sheet name="{Pick("分析与验证决策", "Analytics &amp; Verify")}" sheetId="5" r:id="rId5"/>
           </sheets>
           <calcPr calcId="191029" fullCalcOnLoad="1"/>
         </workbook>

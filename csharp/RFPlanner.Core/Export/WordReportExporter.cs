@@ -82,7 +82,7 @@ public static partial class WordReportExporter
         byte[]? briefDiagramPng = null,
         byte[]? detailedDiagramPng = null,
         byte[]? customDiagramPng = null,
-        int? spurMaxOrderOverride = null, MonteCarloResult? precomputedMc = null)
+        int? spurMaxOrderOverride = null, MonteCarloResult? precomputedMc = null, string? projectDir = null)
     {
         string? dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -95,7 +95,7 @@ public static partial class WordReportExporter
             hasBriefImg ? briefDiagramPng : null,
             hasDetImg ? detailedDiagramPng : null,
             hasCustomImg ? customDiagramPng : null,
-            spurMaxOrderOverride, precomputedMc);
+            spurMaxOrderOverride, precomputedMc, projectDir);
 
         string tmpPath = $"{path}.{Guid.NewGuid():N}.tmp";
         try
@@ -287,11 +287,11 @@ public static partial class WordReportExporter
         byte[]? briefPng,
         byte[]? detailedPng,
         byte[]? customPng = null,
-        int? spurMaxOrderOverride = null, MonteCarloResult? precomputedMc = null)
+        int? spurMaxOrderOverride = null, MonteCarloResult? precomputedMc = null, string? projectDir = null)
     {
         var sum = eval.Summary;
         bool isTx = sum.Direction == ChainDirection.Transmit;
-        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true, precomputedMc: precomputedMc);
+        var snap = EngineeringReportSnapshot.Build(project, eval, s2pMap, mcConfig, pnProfiles, spurMaxOrderOverride, includeHeavyAnalytics: true, precomputedMc: precomputedMc, projectDir: projectDir);
         var spSegments = snap.SParamSegments;
         var specChecks = snap.SpecChecks;
 
@@ -615,23 +615,38 @@ public static partial class WordReportExporter
         }
 
         // Multi-Corner Automated Compliance Matrix (Worst-Case Corners)
-        if (snap.ComplianceMatrix != null && snap.ComplianceMatrix.WorstByMetric.Count > 0)
+        if (snap.ComplianceMatrix != null && (snap.ComplianceMatrix.WorstByMetric.Count > 0 || snap.ComplianceMatrix.FailCount > 0))
         {
             var cm = snap.ComplianceMatrix;
             sb.Append(Para(I($"{sec++}. {Pick($"全频段 × 全温度 × 全工况 自动指标验证矩阵（通过率 {cm.PassRatePct:F0}%）", $"Multi-Corner Automated Compliance Matrix ({cm.PassRatePct:F0}% Pass)")}"), "Heading1"));
             sb.Append(Para(Pick(
                 I($"扫描覆盖 {cm.FreqPointsMhz.Count} 频点 × {cm.TempCornersC.Count} 温度角 × {cm.States.Count} 工况（共 {cm.TotalCorners} 角点：通过 {cm.PassCount} / 紧裕量 {cm.TightCount} / 未达标 {cm.FailCount}）｜ 数据成熟度（实测/手册占比）：{sum.MaturityPct:F0}%（{sum.MeasuredOrDatasheetCount}/{eval.Stages.Count}）"),
                 I($"Envelope: {cm.FreqPointsMhz.Count} freqs × {cm.TempCornersC.Count} temps × {cm.States.Count} states ({cm.TotalCorners} corners: {cm.PassCount} pass / {cm.TightCount} tight / {cm.FailCount} fail) | Data Maturity: {sum.MaturityPct:F0}% ({sum.MeasuredOrDatasheetCount}/{eval.Stages.Count})"))));
-            var cmRows = cm.WorstByMetric.Select(w => new[]
+            if (cm.WorstByMetric.Count > 0)
             {
-                new TableCellSpec(w.MetricName, true, "left"),
-                new TableCellSpec(w.RequirementText, false, "left"),
-                new TableCellSpec(w.ActualText, false, "right"),
-                new TableCellSpec(I($"{w.WorstMarginDb:+0.00;-0.00;0.00} dB"), true, "right"),
-                new TableCellSpec(I($"{w.StateName} · {w.TempC:0}°C · {w.FreqMhz:0.###} MHz"), false, "left"),
-                new TableCellSpec(w.Passed ? Pick("通过", "PASS") : Pick("未达标", "FAIL"), true, "center", w.Passed ? "ECFDF5" : "FEF2F2")
-            }).ToList();
-            sb.Append(BuildTable(IsEnglish ? new[] { "Metric", "Spec", "Worst Value", "Margin", "Worst Corner", "Verdict" } : new[] { "指标", "规格要求", "最差实测", "最差裕量", "最差角点定位", "判定" }, cmRows));
+                var cmRows = cm.WorstByMetric.Select(w => new[]
+                {
+                    new TableCellSpec(w.MetricName, true, "left"),
+                    new TableCellSpec(w.RequirementText, false, "left"),
+                    new TableCellSpec(w.ActualText, false, "right"),
+                    new TableCellSpec(I($"{w.WorstMarginDb:+0.00;-0.00;0.00} dB"), true, "right"),
+                    new TableCellSpec(I($"{w.StateName} · {w.TempC:0}°C · {w.FreqMhz:0.###} MHz"), false, "left"),
+                    new TableCellSpec(w.Passed ? Pick("通过", "PASS") : Pick("未达标", "FAIL"), true, "center", w.Passed ? "ECFDF5" : "FEF2F2")
+                }).ToList();
+                sb.Append(BuildTable(IsEnglish ? new[] { "Metric", "Spec", "Worst Value", "Margin", "Worst Corner", "Verdict" } : new[] { "指标", "规格要求", "最差实测", "最差裕量", "最差角点定位", "判定" }, cmRows));
+            }
+        }
+
+        if (snap.BaselineDelta != null)
+        {
+            var bd = snap.BaselineDelta;
+            string ipPart = isTx
+                ? (bd.DeltaOip3Db.HasValue ? I($" · ΔOIP3 {bd.DeltaOip3Db.Value:+0.00;-0.00;0.00} dB") : "")
+                : (bd.DeltaIip3Db.HasValue ? I($" · ΔIIP3 {bd.DeltaIip3Db.Value:+0.00;-0.00;0.00} dB") : "");
+            string evmPart = bd.DeltaEvmPct.HasValue ? I($" · ΔEVM {bd.DeltaEvmPct.Value:+0.00;-0.00;0.00}%") : "";
+            sb.Append(Para(Pick(
+                I($"设计基线对比（{bd.BaselineName}）：ΔGain {bd.DeltaGainDb:+0.00;-0.00;0.00} dB · ΔNF {bd.DeltaNfDb:+0.00;-0.00;0.00} dB{ipPart}{evmPart} · ΔDC {bd.DeltaDcPowerW:+0.00;-0.00;0.00} W"),
+                I($"Design Baseline Diff ({bd.BaselineName}): ΔGain {bd.DeltaGainDb:+0.00;-0.00;0.00} dB · ΔNF {bd.DeltaNfDb:+0.00;-0.00;0.00} dB{ipPart}{evmPart} · ΔDC {bd.DeltaDcPowerW:+0.00;-0.00;0.00} W"))));
         }
 
         if (snap.TradeStudy != null && snap.TradeStudy.Rows.Count >= 2)
@@ -646,11 +661,18 @@ public static partial class WordReportExporter
                 new TableCellSpec(I($"{r.TotalGainDb:+0.00;-0.00;0.00}"), false, "right"),
                 new TableCellSpec(I($"{r.TotalNfDb:F2}"), false, "right"),
                 new TableCellSpec(r.Direction == ChainDirection.Transmit ? FmtOpt(r.TotalOip3Dbm, "+0.0;-0.0;0.0") : FmtOpt(r.TotalIip3Dbm, "+0.0;-0.0;0.0"), false, "right"),
+                new TableCellSpec(FmtOpt(r.TotalOp1dbDbm, "+0.0;-0.0;0.0"), false, "right"),
                 new TableCellSpec(I($"{r.CompliancePassRatePct:F0}%"), false, "right"),
-                new TableCellSpec(I($"{r.TotalDcPowerW:F2} W"), false, "right"),
+                new TableCellSpec(double.IsFinite(r.WorstCornerMarginDb) ? I($"{r.WorstCornerMarginDb:+0.0;-0.0;0.0}") : "—", false, "right"),
+                new TableCellSpec(I($"{r.TotalDcPowerW:F2}W / {r.TotalBomCost:F0}"), false, "right"),
+                new TableCellSpec(I($"{r.MaturityPct:F0}%"), false, "right"),
                 new TableCellSpec(I($"{r.CompositeScore:F1}"), true, "right", r.VariantId == ts.RecommendedVariantId ? "ECFDF5" : null)
             }).ToList();
-            sb.Append(BuildTable(IsEnglish ? new[] { "Variant", "Stages/Mix", "Gain(dB)", "NF(dB)", "IP3(dBm)", "Corner Pass", "DC", "Score" } : new[] { "方案", "级数/混频", "增益(dB)", "NF(dB)", "IP3(dBm)", "角点通过率", "功耗", "综合评分" }, tsRows));
+            sb.Append(BuildTable(
+                IsEnglish
+                    ? new[] { "Variant", "Stg/Mix", "Gain", "NF", "IP3", "OP1dB", "Pass%", "Margin", "DC/BOM", "Matur.", "Score" }
+                    : new[] { "方案", "级/混", "增益", "NF", "IP3", "OP1dB", "通过率", "最差裕量", "功耗/BOM", "成熟度", "评分" },
+                tsRows));
         }
 
         // 8. Monte Carlo & Sensitivity

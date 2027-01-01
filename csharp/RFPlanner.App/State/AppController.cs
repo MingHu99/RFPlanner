@@ -490,6 +490,8 @@ public sealed partial class AppController
         _worstSpurCache = null;
         _spurCache = null;
         _whatIfCache = null;
+        _complianceCache = null;
+        _tradeStudyCache = null;
     }
 
     private void TouchProjectRevision()

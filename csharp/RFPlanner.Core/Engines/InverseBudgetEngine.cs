@@ -132,33 +132,56 @@ public static class InverseBudgetEngine
                 if (fMaxAtCur >= 1.0)
                     maxNfDbAtCurrentGain = CascadeEngine.LinToDb(fMaxAtCur);
 
-                // Minimum stage gain needed so post-stage noise doesn't breach target NF (at current stage NF)
-                double fCur = CascadeEngine.DbToLin(sr.StageNfDb);
-                double remForPost = headroomAtStage - (fCur - 1.0);
-                if (postNfLin > 1.0 + 1e-9 && remForPost > 1e-12)
-                    minGainFromNfDb = CascadeEngine.LinToDb((postNfLin - 1.0) / remForPost);
+                // Minimum stage gain needed so post-stage noise doesn't breach target NF (at current stage NF).
+                // For passive stages, couple F_i(G_i) = 1 + (1/G_i - 1)*(T/T0): (T/T0 + F_post - 1)/G_i - T/T0 <= headroom.
+                if (sr.Kind.IsPassive())
+                {
+                    double tRatio = Math.Max(eval.Summary.EffectiveTempK / CascadeEngine.T0Kelvin, 1e-6);
+                    double denom = headroomAtStage + tRatio;
+                    if (denom > 1e-12)
+                    {
+                        double minGPassiveLin = (tRatio + Math.Max(postNfLin - 1.0, 0.0)) / denom;
+                        if (minGPassiveLin > 0.0 && minGPassiveLin <= 1.0 + 1e-9)
+                            minGainFromNfDb = Math.Min(CascadeEngine.LinToDb(minGPassiveLin), 0.0);
+                    }
+                }
+                else
+                {
+                    double fCur = CascadeEngine.DbToLin(sr.StageNfDb);
+                    double remForPost = headroomAtStage - (fCur - 1.0);
+                    if (postNfLin > 1.0 + 1e-9 && remForPost > 1e-12)
+                        minGainFromNfDb = CascadeEngine.LinToDb((postNfLin - 1.0) / remForPost);
+                }
             }
         }
 
-        // 3. Gain min/max from Gain specs + Friis floor
+        // 3. Gain min/max from Gain specs + TX MinPout + Friis floor
         double otherGainDb = preGainDb + postGainDb;
         double? minGainDb = targets.MinGainDb.HasValue ? targets.MinGainDb.Value - otherGainDb : null;
+        if (isTx && targets.MinPoutDbm.HasValue && double.IsFinite(targets.MinPoutDbm.Value))
+        {
+            double minGainFromPout = targets.MinPoutDbm.Value - eval.Summary.EffectivePinDbm - otherGainDb;
+            minGainDb = minGainDb.HasValue ? Math.Max(minGainDb.Value, minGainFromPout) : minGainFromPout;
+        }
         if (minGainFromNfDb.HasValue)
             minGainDb = minGainDb.HasValue ? Math.Max(minGainDb.Value, minGainFromNfDb.Value) : minGainFromNfDb.Value;
         double? maxGainDb = targets.MaxGainDb.HasValue ? targets.MaxGainDb.Value - otherGainDb : null;
 
-        // 4. Analytical OIP3 inversion (coherent voltage or non-coherent RSS)
+        // 4. Analytical OIP3 inversion (coherent voltage or non-coherent RSS).
+        // In TX mode with an OIP3_sys spec, the equivalent IIP3_sys target depends on candidateGainDb:
+        // IIP3_sys(G_i) = OIP3_sys - (otherGainDb + G_i), preserving exact TX feasible-curve slope.
         bool upstreamIip3Exceeded = false;
         double? minOip3Dbm = null;
-        double? effIip3TargetDbm = isTx && targets.MinOip3Dbm.HasValue
-            ? targets.MinOip3Dbm.Value - eval.Summary.TotalGainDb
-            : targets.MinIip3Dbm;
+        bool hasIp3Target = isTx ? targets.MinOip3Dbm.HasValue : targets.MinIip3Dbm.HasValue;
 
         double SolveMinOip3AtGain(double candidateGainDb, out bool otherAlreadyExceeded)
         {
             otherAlreadyExceeded = false;
-            if (!effIip3TargetDbm.HasValue) return double.NaN;
-            double targetIip3Mw = CascadeEngine.DbToLin(effIip3TargetDbm.Value);
+            if (!hasIp3Target) return double.NaN;
+            double effIip3TargetDbm = isTx
+                ? targets.MinOip3Dbm!.Value - (otherGainDb + candidateGainDb)
+                : targets.MinIip3Dbm!.Value;
+            double targetIip3Mw = CascadeEngine.DbToLin(effIip3TargetDbm);
             double invTarget = 1.0 / Math.Max(targetIip3Mw, 1e-300);
 
             double otherCoherent = 0.0;
@@ -197,7 +220,7 @@ public static class InverseBudgetEngine
             return CascadeEngine.LinToDb(minOip3Mw);
         }
 
-        if (effIip3TargetDbm.HasValue)
+        if (hasIp3Target)
         {
             double solved = SolveMinOip3AtGain(sr.StageGainDb, out upstreamIip3Exceeded);
             if (double.IsFinite(solved)) minOip3Dbm = solved;
@@ -205,14 +228,21 @@ public static class InverseBudgetEngine
 
         // 5. Monotonic binary search for MinAllowedOp1dbDbm
         // Freeze stage idx on a dedicated probe clone to its exact evaluated Gain/NF/OIP3 (removing FreqParamTable,
-        // TempDrift, state deltas, and S2P override for stage idx only) so the searched candOp1 is never masked.
+        // TempDrift, state deltas, filter OOB rejection, and S2P override for stage idx only) so the searched candOp1 is never masked.
         double? minOp1dbDbm = null;
         if (targets.MinOp1dbDbm is double targetOp1 && double.IsFinite(targetOp1) && !sr.Bypassed)
         {
-            var probe = project.Clone();
+            var probe = new ChainProject
+            {
+                Config = project.Config.Clone(),
+                Stages = project.Stages.Select(s => s.Clone()).ToList(),
+                States = project.States.Select(s => s.Clone()).ToList(),
+                ActiveState = project.ActiveState
+            };
             var probeStage = probe.Stages[idx];
             probeStage.FreqParamTable = null;
             probeStage.TempDrift = null;
+            probeStage.FilterApplyOutOfBandRejection = false;
             probeStage.GainDb = sr.StageGainDb;
             probeStage.NfDb = sr.StageNfDb;
             probeStage.Oip3Dbm = sr.StageOip3Dbm;
@@ -271,7 +301,7 @@ public static class InverseBudgetEngine
                 if (fMax >= 1.0) nfMax = CascadeEngine.LinToDb(fMax);
             }
             double? o3Min = null;
-            if (effIip3TargetDbm.HasValue)
+            if (hasIp3Target)
             {
                 double sO3 = SolveMinOip3AtGain(g, out _);
                 if (double.IsFinite(sO3)) o3Min = sO3;
@@ -283,7 +313,7 @@ public static class InverseBudgetEngine
         bool nfOk = !targets.MaxNfDb.HasValue || (!upstreamNfExceeded && maxNfDbAtCurrentGain.HasValue && sr.StageNfDb <= maxNfDbAtCurrentGain.Value + 1e-6);
         bool gOk = (!minGainDb.HasValue || sr.StageGainDb >= minGainDb.Value - 1e-6)
             && (!maxGainDb.HasValue || sr.StageGainDb <= maxGainDb.Value + 1e-6);
-        bool ip3Ok = !effIip3TargetDbm.HasValue || (!upstreamIip3Exceeded && (!minOip3Dbm.HasValue || !sr.StageOip3Dbm.HasValue || sr.StageOip3Dbm.Value >= minOip3Dbm.Value - 1e-6));
+        bool ip3Ok = !hasIp3Target || (!upstreamIip3Exceeded && (!minOip3Dbm.HasValue || !sr.StageOip3Dbm.HasValue || sr.StageOip3Dbm.Value >= minOip3Dbm.Value - 1e-6));
         bool p1Ok = !minOp1dbDbm.HasValue || !sr.StageOp1dbDbm.HasValue || sr.StageOp1dbDbm.Value >= minOp1dbDbm.Value - 1e-6;
         bool currentFeasible = nfOk && gOk && ip3Ok && p1Ok;
 
@@ -370,10 +400,13 @@ public static class InverseBudgetEngine
             }
             cursor += blk.StageCount;
 
-            // Canonical RF engineering segment budgets
-            double recNfMax = b == 0 ? 45.0 : (hasAmp && b <= 2 ? 55.0 : 25.0);
-            double recIp3Max = b == blocks.Count - 1 ? 65.0 : (hasMixer ? 50.0 : 35.0);
-            bool overNf = nfShare > recNfMax + 1e-6;
+            // Canonical RF engineering segment budgets (TX PA output stages naturally dominate cascade nonlinearity)
+            bool isTx = project.Config.Direction == ChainDirection.Transmit;
+            double recNfMax = isTx ? 85.0 : (b == 0 ? 45.0 : (hasAmp && b <= 2 ? 55.0 : 25.0));
+            double recIp3Max = isTx
+                ? (b == blocks.Count - 1 ? 92.0 : (hasAmp ? 65.0 : 45.0))
+                : (b == blocks.Count - 1 ? 65.0 : (hasMixer ? 50.0 : 35.0));
+            bool overNf = !isTx && nfShare > recNfMax + 1e-6;
             bool overIp3 = ip3Share > recIp3Max + 1e-6;
             string guide = overNf && overIp3
                 ? Pick("噪声与线性度占比同时偏高，建议拆分增益或更换高动态器件", "Both NF and IIP3 shares exceed guideline; rebalance gain or upgrade dynamic range")

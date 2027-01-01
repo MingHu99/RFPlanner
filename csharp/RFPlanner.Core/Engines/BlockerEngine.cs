@@ -689,6 +689,7 @@ public static class BlockerEngine
     {
         stageRejDb = 0.0;
         double stateGainDelta = (state != null && state.StageGainDeltas.TryGetValue(st.Id, out double gd)) ? gd : 0.0;
+        double totalGainOffset = stateGainDelta + sr.TempDriftAppliedGainDb;
 
         if (project.Config.FollowS2pInCascade && s2pMap != null && s2pMap.TryGetValue(st.Id, out var ts) && ts.Points.Count > 0)
         {
@@ -696,8 +697,14 @@ public static class BlockerEngine
             double s21AtBlk = S2pPoint.ComplexDb(ts.SampleAt(blockerFreqMhz).S21);
             if (double.IsFinite(s21AtBlk) && double.IsFinite(s21AtSig))
             {
-                stageRejDb = Math.Max(0.0, s21AtSig - s21AtBlk);
-                return s21AtBlk + stateGainDelta;
+                double sigEff = st.Kind == StageKind.Coupler
+                    ? st.ClampCouplerGainDb(s21AtSig + totalGainOffset)
+                    : (st.Kind.IsPassive() ? Math.Min(s21AtSig + totalGainOffset, 0.0) : s21AtSig + totalGainOffset);
+                double blkEff = st.Kind == StageKind.Coupler
+                    ? st.ClampCouplerGainDb(s21AtBlk + totalGainOffset)
+                    : (st.Kind.IsPassive() ? Math.Min(s21AtBlk + totalGainOffset, 0.0) : s21AtBlk + totalGainOffset);
+                stageRejDb = Math.Max(0.0, sigEff - blkEff);
+                return blkEff;
             }
         }
 
@@ -707,6 +714,16 @@ public static class BlockerEngine
             double relGainDb = SParamEngine.EvaluateRelativeFilterGainDb(st, sr.FreqInMhz, blockerFreqMhz, chOverride);
             stageRejDb = Math.Max(0.0, -relGainDb);
             return sr.StageGainDb + relGainDb;
+        }
+
+        if (st.TrySampleFreqParamTable(blockerFreqMhz, out double ftBlkG, out _, out _, out _)
+            && st.TrySampleFreqParamTable(sr.FreqInMhz, out double ftSigG, out _, out _, out _))
+        {
+            double blkEff = sr.StageGainDb + (ftBlkG - ftSigG);
+            if (st.Kind == StageKind.Coupler) blkEff = st.ClampCouplerGainDb(blkEff);
+            else if (st.Kind.IsPassive()) blkEff = Math.Min(blkEff, 0.0);
+            stageRejDb = Math.Max(0.0, sr.StageGainDb - blkEff);
+            return blkEff;
         }
 
         if (st.Kind == StageKind.Cable && sr.FreqInMhz > 0.0 && blockerFreqMhz > 0.0)

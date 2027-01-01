@@ -141,6 +141,7 @@ public partial class RfToolsView : UserControl
         _app.StatusMessage = AppLanguage.Pick(
             $"已从当前链路同步：{RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fMhz)} · Z₀ {z0:0.#} Ω · BW {sum.EffectiveBandwidthMhz:0.##} MHz · NF {sum.TotalNfDb:F2} dB",
             $"Synced from active chain: {RFPlanner.Core.Engines.CascadeEngine.FormatFreq(fMhz)} · Z₀ {z0:0.#} Ω · BW {sum.EffectiveBandwidthMhz:0.##} MHz · NF {sum.TotalNfDb:F2} dB");
+        _app.NotifyShellMeta();
     }
 
     internal string BuildActiveToolSummaryText() => _tab switch
@@ -170,6 +171,7 @@ public partial class RfToolsView : UserControl
         {
             Clipboard.SetText(text);
             _app.StatusMessage = AppLanguage.Pick("已复制射频工具计算结果到剪贴板", "Copied RF tool results to clipboard");
+            _app.NotifyShellMeta();
         }
         catch { }
     }

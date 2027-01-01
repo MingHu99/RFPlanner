@@ -260,6 +260,17 @@ public partial class SystemSettingsDialog : Window
         }
         bool definitionValid = errors.Count == 0;
         CheckOptional(TargetGainBox, Loc.Get("Spec.Name.Gain"));
+        CheckOptional(TargetGainMaxBox, AppLanguage.Pick("增益上限", "Max Gain"));
+        CheckOptional(TargetFlatnessBox, AppLanguage.Pick("带内增益平坦度", "Gain Flatness"), 0.0);
+        if (TryParseDouble(TargetGainBox.Text ?? "", out double tGMin)
+            && TryParseDouble(TargetGainMaxBox.Text ?? "", out double tGMax)
+            && tGMax < tGMin)
+        {
+            TargetGainBox.Tag = "Invalid";
+            TargetGainMaxBox.Tag = "Invalid";
+            errors.Add(AppLanguage.Pick("增益上限不能小于增益下限", "Max Gain cannot be less than Min Gain"));
+        }
+        ValidateBandRules(errors);
         CheckOptional(TargetNfBox, Loc.Get("Spec.Name.Nf"), 0.0);
         CheckOptional(TargetOp1dbBox, Loc.Get("Spec.Name.Op1db"));
         if (_ip3TargetIsTx) CheckOptional(TargetPoutBox, Loc.Get("Spec.Name.Pout"));

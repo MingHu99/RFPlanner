@@ -277,6 +277,7 @@ public sealed partial class LibraryDatabase
 
         if (e.Stage.Kind == StageKind.SwitchFilterBank && e.Stage.FilterBank == null)
             e.Stage.FilterBank = FilterBankSpec.DefaultBroadband4Band();
+        ProjectStorage.SanitizeStageV130Fields(e.Stage);
         e.EnsureParsedFreqBounds();
         return e;
     }
