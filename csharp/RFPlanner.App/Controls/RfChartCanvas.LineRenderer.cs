@@ -34,8 +34,11 @@ public sealed partial class RfChartCanvas
             return;
         }
 
-        bool hasLeftData = _series.Any(sr => !sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value)));
-        bool hasRightData = _series.Any(sr => sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value)));
+        var visibleSeries = _series.Where(sr => !_hiddenSeriesNames.Contains(sr.Name)).ToList();
+        if (visibleSeries.Count == 0) visibleSeries = _series;
+
+        bool hasLeftData = visibleSeries.Any(sr => !sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value)));
+        bool hasRightData = visibleSeries.Any(sr => sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value)));
         if (!hasLeftData && !hasRightData)
         {
             if (!string.IsNullOrEmpty(_title))
@@ -73,7 +76,7 @@ public sealed partial class RfChartCanvas
             }
         }
 
-        foreach (var sr in _series)
+        foreach (var sr in visibleSeries)
         {
             bool r = IsRight(sr.UseRightAxis);
             foreach (var v in sr.Values)
@@ -98,11 +101,11 @@ public sealed partial class RfChartCanvas
         int guard = 0;
         for (double v = yMinL; v <= yMaxL + yStepL * 0.25 && guard++ < 16; v += yStepL)
         {
-            var ft = MakeText(FormatTick(v, yStepL), 10.5, InkMutedBrush, mono: true);
+            var ft = MakeText(FormatTick(v, yStepL), 11.5, InkMutedBrush, mono: true);
             if (ft.Width > maxYLabelWL) maxYLabelWL = ft.Width;
             yTicksL.Add((v, ft));
         }
-        FormattedText? yUnitFtL = string.IsNullOrEmpty(effLeftUnit) ? null : MakeText(effLeftUnit, 10, InkMutedBrush, bold: dualAxis);
+        FormattedText? yUnitFtL = string.IsNullOrEmpty(effLeftUnit) ? null : MakeText(effLeftUnit, 11.0, InkMutedBrush, bold: dualAxis);
         if (yUnitFtL != null && yUnitFtL.Width > maxYLabelWL) maxYLabelWL = yUnitFtL.Width;
 
         double yMinR = 0, yMaxR = 1, yStepR = 0.2;
@@ -112,7 +115,7 @@ public sealed partial class RfChartCanvas
         Color rightAccentColor = InkPrimaryColor;
         if (dualAxis)
         {
-            var rightSeriesList = _series.Where(sr => sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value))).ToList();
+            var rightSeriesList = visibleSeries.Where(sr => sr.UseRightAxis && sr.Values.Any(v => v.HasValue && double.IsFinite(v.Value))).ToList();
             // Tint right-axis unit only when a single series owns the right axis; use clean neutral ink when shared
             if (rightSeriesList.Count == 1)
                 rightAccentColor = ThemeSeriesColor(rightSeriesList[0].Color);
@@ -124,13 +127,13 @@ public sealed partial class RfChartCanvas
             int guardR = 0;
             for (double v = yMinR; v <= yMaxR + yStepR * 0.25 && guardR++ < 16; v += yStepR)
             {
-                var ft = MakeText(FormatTick(v, yStepR), 10.5, rightInkBrush, mono: true);
+                var ft = MakeText(FormatTick(v, yStepR), 11.5, rightInkBrush, mono: true);
                 if (ft.Width > maxYLabelWR) maxYLabelWR = ft.Width;
                 yTicksR.Add((v, ft));
             }
             if (!string.IsNullOrEmpty(effRightUnit))
             {
-                yUnitFtR = MakeText(effRightUnit, 10, rightUnitBrush, bold: true);
+                yUnitFtR = MakeText(effRightUnit, 11.0, rightUnitBrush, bold: true);
                 if (yUnitFtR.Width > maxYLabelWR) maxYLabelWR = yUnitFtR.Width;
             }
         }
@@ -141,16 +144,23 @@ public sealed partial class RfChartCanvas
             ? Math.Max(54, Math.Ceiling(maxYLabelWR + 16))
             : (useStageIcons ? 24 : 20);
 
-        // Title + non-overlapping multi-row wrapping Legend
+        // Title + interactive clickable wrapping Legend (P2-3: click any series to toggle visibility live)
         FormattedText? titleFt = string.IsNullOrEmpty(_title) ? null : MakeText(_title, 12.5, InkPrimaryBrush, bold: true);
         var legendEntries = new List<(double Width, Action<double, double> Draw)>();
         foreach (var sr in _series)
         {
             string lbl = dualAxis && sr.UseRightAxis ? $"{sr.Name} [{Pick("右", "R")}]" : sr.Name;
-            var ft = MakeText(lbl, 11, InkMutedBrush);
+            bool isHidden = _hiddenSeriesNames.Contains(sr.Name);
+            var ft = MakeText(lbl, 11.5, InkMutedBrush);
             var localSr = sr;
-            legendEntries.Add((ft.Width + 28, (x, y) =>
+            double itemW = ft.Width + 28;
+            legendEntries.Add((itemW, (x, y) =>
             {
+                var hitRect = new Rect(x - 4, y - 2, itemW + 6, ft.Height + 4);
+                _legendHitRects.Add((hitRect, localSr.Name));
+                if (_hoverPt is Point hpLeg && hitRect.Contains(hpLeg))
+                    dc.DrawRoundedRectangle(HoverTintBrush, null, hitRect, 4, 4);
+                if (isHidden) dc.PushOpacity(0.38);
                 double lineY = y + ft.Height * 0.5;
                 int dk = SeriesDashKind(localSr.EffectiveLineStyle, forLegend: true);
                 Color col = ThemeSeriesColor(localSr.Color);
@@ -158,6 +168,11 @@ public sealed partial class RfChartCanvas
                 if (localSr.Marker != ChartMarkerShape.None)
                     DrawSeriesMarker(dc, new Point(x + 10, lineY), col, localSr.Marker, radius: 3.1, filled: false);
                 dc.DrawText(ft, new Point(x + 24, y));
+                if (isHidden)
+                {
+                    dc.DrawLine(GetPen(InkMutedColor, 1.1), new Point(x + 24, lineY), new Point(x + 24 + ft.Width, lineY));
+                    dc.Pop();
+                }
             }));
         }
         bool hasCompDiamond = _pointAnnotations.Any(a => a.Icon == ChartAnnotationIcon.CompressionDiamond);
@@ -338,7 +353,7 @@ public sealed partial class RfChartCanvas
 
             FormattedText MakeXLabel(int idx)
             {
-                var ft = MakeText(_xLabels[idx], 10, InkMutedBrush);
+                var ft = MakeText(_xLabels[idx], 11.5, InkMutedBrush);
                 ft.MaxTextWidth = Math.Min(maxPerLabelW, plotW);
                 ft.MaxLineCount = 1;
                 ft.Trimming = TextTrimming.CharacterEllipsis;
@@ -382,8 +397,25 @@ public sealed partial class RfChartCanvas
 
         if (hasXAxisTitle)
         {
-            var xTitleFt = MakeText(_xAxisTitle, 10, InkMutedBrush);
+            var xTitleFt = MakeText(_xAxisTitle, 11.0, InkMutedBrush);
             dc.DrawText(xTitleFt, new Point(padL + (plotW - xTitleFt.Width) * 0.5, padT + plotH + 23));
+        }
+
+        // Cross-view selected-stage calm vertical highlight band (P2-3)
+        if (useStageIcons && _selectedStageIndex >= 0 && _selectedStageIndex < _xLabels.Count)
+        {
+            double selX = MapX(_selectedStageIndex);
+            double selHalfW = _xLabels.Count <= 1
+                ? Math.Min(plotW * 0.12, 28.0)
+                : Math.Clamp((plotW / Math.Max(_xLabels.Count - 1, 1)) * 0.34, 10.0, 26.0);
+            double xL = Math.Max(padL, selX - selHalfW);
+            double xR = Math.Min(padL + plotW, selX + selHalfW);
+            if (xR > xL + 1.0)
+            {
+                var accCol = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
+                dc.DrawRectangle(GetBrush(Color.FromArgb(22, accCol.R, accCol.G, accCol.B)), null, new Rect(xL, padT, xR - xL, plotH));
+                dc.DrawLine(GetPen(Color.FromArgb(115, accCol.R, accCol.G, accCol.B), 1.0, dashKind: 4), new Point(selX, padT), new Point(selX, padT + plotH));
+            }
         }
 
         // Highlight shaded columns behind annotated stages (e.g., compressed / near-compression stages) BEFORE lines
@@ -411,9 +443,9 @@ public sealed partial class RfChartCanvas
             }
         }
 
-        // Draw series (clipped strictly to plot box so overridden Y ranges never spill outside axes)
+        // Draw visible series (clipped strictly to plot box so overridden Y ranges never spill outside axes)
         dc.PushClip(new RectangleGeometry(new Rect(padL, padT, plotW, plotH)));
-        foreach (var sr in _series)
+        foreach (var sr in visibleSeries)
         {
             int dk = SeriesDashKind(sr.EffectiveLineStyle, forLegend: false);
             Color srCol = ThemeSeriesColor(sr.Color);
@@ -485,56 +517,66 @@ public sealed partial class RfChartCanvas
         }
         dc.Pop();
 
-        // Optional per-point numeric data labels (toggled by user; collision-guarded with primary series priority)
+        // Optional per-point numeric data labels (P2-3: priority collision avoidance — selected/annotated/extrema first!)
         if (_showPointValues)
         {
             var placedValBoxes = new List<Rect>();
-            for (int si = 0; si < _series.Count; si++)
+            var annotatedSet = new HashSet<int>(_pointAnnotations.Select(a => a.XIndex));
+            for (int si = 0; si < visibleSeries.Count; si++)
             {
-                var sr = _series[si];
+                var sr = visibleSeries[si];
                 if (!sr.ShowValues) continue;
-                int totalValid = sr.Values.Count(v => v.HasValue && double.IsFinite(v.Value));
-                int stride = totalValid <= 20 ? 1 : Math.Max(1, (int)Math.Ceiling(totalValid / 10.0));
                 bool isPrimary = si == 0;
                 bool r = IsRight(sr.UseRightAxis);
-
+                int minIdx = -1, maxIdx = -1;
+                double minV = double.PositiveInfinity, maxV = double.NegativeInfinity;
+                int totalValid = 0;
                 for (int i = 0; i < sr.Values.Count && i < _xLabels.Count; i++)
                 {
-                    if (stride > 1 && i != 0 && i != _xLabels.Count - 1 && (i % stride) != 0) continue;
-                    if (sr.Values[i] is not double val || !double.IsFinite(val)) continue;
+                    if (sr.Values[i] is double vv && double.IsFinite(vv))
+                    {
+                        totalValid++;
+                        if (vv < minV) { minV = vv; minIdx = i; }
+                        if (vv > maxV) { maxV = vv; maxIdx = i; }
+                    }
+                }
+                int stride = totalValid <= 20 ? 1 : Math.Max(1, (int)Math.Ceiling(totalValid / 10.0));
+                var orderedIndices = Enumerable.Range(0, Math.Min(sr.Values.Count, _xLabels.Count))
+                    .Where(i => sr.Values[i] is double vv && double.IsFinite(vv)
+                        && (stride == 1 || i == 0 || i == _xLabels.Count - 1 || i == minIdx || i == maxIdx || i == _selectedStageIndex || annotatedSet.Contains(i) || (i % stride) == 0))
+                    .OrderBy(i => i == _selectedStageIndex || annotatedSet.Contains(i) ? 0
+                        : (i == minIdx || i == maxIdx || i == 0 || i == _xLabels.Count - 1) ? 1 : 2)
+                    .ToList();
 
+                foreach (int i in orderedIndices)
+                {
+                    double val = sr.Values[i]!.Value;
                     double px = MapX(i);
                     double py = MapY(val, r);
                     string txt = RfUnits.FormatPointValue(val, sr.AdaptivePrecision);
-                    var ft = MakeText(txt, 10.0, GetBrush(ThemeSeriesColor(sr.Color)), bold: isPrimary, mono: true);
+                    var ft = MakeText(txt, 11.0, GetBrush(ThemeSeriesColor(sr.Color)), bold: isPrimary || i == _selectedStageIndex, mono: true);
                     double bw = ft.Width + 6;
                     double bh = ft.Height + 2;
                     double bx = Math.Clamp(px - bw * 0.5, padL + 2, Math.Max(padL + 2, padL + plotW - bw - 2));
 
-                    // Try above point first, then below point if out of bounds or colliding
                     double byAbove = py - bh - 7;
                     double byBelow = py + 8;
+                    double byHigh = py - bh * 2 - 11;
+                    double[] candYs = (si % 2 == 0) ? [byAbove, byBelow, byHigh] : [byBelow, byAbove, byHigh];
                     Rect? chosen = null;
-                    foreach (double candY in (si % 2 == 0) ? new[] { byAbove, byBelow } : new[] { byBelow, byAbove })
+                    foreach (double candY in candYs)
                     {
                         if (candY < padT + 1 || candY + bh > padT + plotH - 1) continue;
-                        var boxCand = new Rect(bx, candY, bw, bh);
+                        var boxCand = new Rect(bx - 1.5, candY - 1.0, bw + 3.0, bh + 2.0);
                         if (!placedValBoxes.Any(prev => prev.IntersectsWith(boxCand)))
                         {
-                            chosen = boxCand;
+                            chosen = new Rect(bx, candY, bw, bh);
+                            placedValBoxes.Add(boxCand);
                             break;
                         }
                     }
-                    if (!chosen.HasValue && isPrimary)
-                    {
-                        double clampedY = Math.Clamp(byAbove >= padT + 1 ? byAbove : byBelow, padT + 1, Math.Max(padT + 1, padT + plotH - bh - 1));
-                        var boxCand = new Rect(bx, clampedY, bw, bh);
-                        if (!placedValBoxes.Any(prev => prev.IntersectsWith(boxCand)))
-                            chosen = boxCand;
-                    }
                     if (chosen is Rect box)
                     {
-                        placedValBoxes.Add(box);
                         dc.DrawRoundedRectangle(MarkerPillBgBrush, null, box, 3, 3);
                         dc.DrawText(ft, new Point(box.X + 3, box.Y + 1));
                     }
@@ -637,8 +679,32 @@ public sealed partial class RfChartCanvas
             }
         }
 
+        // P2-4: Optional interactive draggable operating point handle
+        if (DraggablePointEnabled && DraggablePointData is { } dp && hasDataY && dataXMax > dataXMin)
+        {
+            double nx = Math.Clamp((dp.X - dataXMin) / (dataXMax - dataXMin), 0.0, 1.0);
+            double dpx = padL + nx * plotW;
+            double dpy = Math.Clamp(MapYL(dp.Y), padT, padT + plotH);
+            _draggablePointScreenPos = new Point(dpx, dpy);
+            bool hoverHandle = _isDraggingPoint || (_hoverPt is Point hpD && (hpD - _draggablePointScreenPos.Value).Length <= 15.0);
+            var hCol = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
+            dc.DrawLine(GetPen(Color.FromArgb(110, hCol.R, hCol.G, hCol.B), 1.0, dashKind: 4), new Point(dpx, padT), new Point(dpx, padT + plotH));
+            dc.DrawLine(GetPen(Color.FromArgb(110, hCol.R, hCol.G, hCol.B), 1.0, dashKind: 4), new Point(padL, dpy), new Point(padL + plotW, dpy));
+            dc.DrawEllipse(GetBrush(Color.FromArgb(hoverHandle ? (byte)64 : (byte)36, hCol.R, hCol.G, hCol.B)),
+                GetPen(hCol, hoverHandle ? 2.0 : 1.4), _draggablePointScreenPos.Value, hoverHandle ? 12.0 : 10.0, hoverHandle ? 12.0 : 10.0);
+            dc.DrawEllipse(GetBrush(hCol), WhiteDotRingPen, _draggablePointScreenPos.Value, 5.2, 5.2);
+            if (_isDraggingPoint)
+            {
+                var dragFt = MakeText($"Gain {dp.X:+0.0;-0.0;0.0} dB · NF {dp.Y:F2} dB", 11.5, GetBrush(hCol), bold: true);
+                double dtx = Math.Clamp(dpx - dragFt.Width * 0.5, padL + 6, Math.Max(padL + 6, padL + plotW - dragFt.Width - 6));
+                double dty = dpy - dragFt.Height - 16 >= padT + 4 ? dpy - dragFt.Height - 16 : dpy + 16;
+                dc.DrawRoundedRectangle(TooltipBgBrush, GetPen(hCol, 1.2), new Rect(dtx - 6, dty - 3, dragFt.Width + 12, dragFt.Height + 6), 4, 4);
+                dc.DrawText(dragFt, new Point(dtx, dty));
+            }
+        }
+
         // Hover crosshair & glass tooltip (snap pinned callout dot directly onto nearest active curve point)
-        if (hoveredIdx >= 0 && _hoverPt is Point hp)
+        if (!_isDraggingPoint && hoveredIdx >= 0 && _hoverPt is Point hp)
         {
             int idx = hoveredIdx;
             double cx = MapX(idx);
@@ -649,7 +715,7 @@ public sealed partial class RfChartCanvas
             double bestCurveDist = double.PositiveInfinity;
             double snapY = hp.Y;
             bool snapRight = false;
-            foreach (var sr in _series)
+            foreach (var sr in visibleSeries)
             {
                 bool r = IsRight(sr.UseRightAxis);
                 if (idx < sr.Values.Count && sr.Values[idx] is double v && double.IsFinite(v))

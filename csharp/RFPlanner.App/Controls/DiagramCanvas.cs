@@ -21,6 +21,7 @@ public sealed class DiagramCanvas : FrameworkElement
     private ChainProject? _project;
     private EvaluationResult? _eval;
     private bool _detailed;
+    private int _selectedStageIndex = -1;
     private Size _logicalSize = new(960, 360);
     private readonly List<(int StageIndex, Rect Bounds)> _stageHitRects = [];
 
@@ -77,11 +78,12 @@ public sealed class DiagramCanvas : FrameworkElement
 
     private void OnThemeChanged(AppThemeMode _) => InvalidateVisual();
 
-    public void UpdateDiagram(ChainProject project, EvaluationResult eval, bool detailed)
+    public void UpdateDiagram(ChainProject project, EvaluationResult eval, bool detailed, int selectedStageIndex = -1)
     {
         _project = project;
         _eval = eval;
         _detailed = detailed;
+        _selectedStageIndex = selectedStageIndex;
         _stageHitRects.Clear();
         if (detailed) RebuildDetailedHitRects(eval, _stageHitRects);
         _logicalSize = ComputeLogicalSize(eval, detailed);
@@ -143,7 +145,7 @@ public sealed class DiagramCanvas : FrameworkElement
         base.OnRender(dc);
         if (_project == null || _eval == null) return;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-        DrawDiagram(dc, _project, _eval, _detailed, dpi, dark: ThemeManager.IsDark);
+        DrawDiagram(dc, _project, _eval, _detailed, dpi, dark: ThemeManager.IsDark, selectedStageIndex: _selectedStageIndex);
     }
 
     /// <summary>Render exact 2x Retina PNG BitmapSource natively in memory (~5ms) without double-scaling.</summary>
@@ -270,10 +272,10 @@ public sealed class DiagramCanvas : FrameworkElement
             ? (v.HasValue ? Pick($"{v.Value:F1} dB (缺 OIP3)", $"{v.Value:F1} dB (no OIP3)") : Pick("未知 (缺 OIP3)", "N/A (no OIP3)"))
             : (v.HasValue ? $"{v.Value:F1} dB" : "—");
 
-    private static void DrawDiagram(DrawingContext dc, ChainProject project, EvaluationResult eval, bool detailed, double dpi, bool dark)
+    private static void DrawDiagram(DrawingContext dc, ChainProject project, EvaluationResult eval, bool detailed, double dpi, bool dark, int selectedStageIndex = -1)
     {
         if (!detailed) DrawBrief(dc, project, eval, dpi, dark);
-        else DrawDetailed(dc, project, eval, dpi, dark);
+        else DrawDetailed(dc, project, eval, dpi, dark, selectedStageIndex);
     }
 
     private static void DrawBrief(DrawingContext dc, ChainProject project, EvaluationResult eval, double dpi, bool dark)
@@ -350,7 +352,7 @@ public sealed class DiagramCanvas : FrameworkElement
         DrawLeft(dc, briefSummary, 56, kpiY + 23, 12, inkPrimary, dpi, YaHeiBold, maxWidth: totalW - 112);
     }
 
-    private static void DrawDetailed(DrawingContext dc, ChainProject project, EvaluationResult eval, double dpi, bool dark)
+    private static void DrawDetailed(DrawingContext dc, ChainProject project, EvaluationResult eval, double dpi, bool dark, int selectedStageIndex = -1)
     {
         int n = eval.Stages.Count;
         var size = ComputeLogicalSize(eval, true);
@@ -447,6 +449,15 @@ public sealed class DiagramCanvas : FrameworkElement
                     _ => cx + 26.0
                 };
 
+                double py = symCy + 74.0;
+                bool isSelStage = i == selectedStageIndex;
+                if (isSelStage)
+                {
+                    var selFill = dark ? B(0x13, 0x26, 0x3D) : B(0xF0, 0xF9, 0xFF);
+                    var selPen = dark ? P(0x7D, 0xD3, 0xFC, 1.8) : P(0x02, 0x84, 0xC7, 1.8);
+                    dc.DrawRoundedRectangle(selFill, selPen, new Rect(cx - 67, rowTop + 26, 134, (py + 84) - (rowTop + 26)), 8, 8);
+                }
+
                 DrawArrow(dc, new Point(prevX, symCy), new Point(leftPin, symCy), arrowPen);
                 DrawCentered(dc, $"S{s.Index} {s.Name}", cx, rowTop + 42, 11.5, s.Bypassed ? inkMuted : inkPrimary, dpi, YaHeiBold, maxWidth: 142);
                 DrawCentered(dc, s.Bypassed ? $"{s.PartNumber} [BYP]" : s.PartNumber, cx, rowTop + 58, 10, inkMuted, dpi, Segoe, maxWidth: 142);
@@ -465,14 +476,15 @@ public sealed class DiagramCanvas : FrameworkElement
                 DrawRfSymbol(dc, s.Kind, s.EffectiveFilterType, s.EffectiveSplitterType, s.EffectiveSwitchType, s.EffectiveAttenuatorType, s.SfbEnabledChannels, sfbVisualActive, cx, symCy, loStr, sfbLabel, dpi, dark);
                 if (s.Bypassed) dc.Pop();
 
-                double py = symCy + 74.0;
                 Pen boxBorder = s.Bypassed
                     ? P(0x94, 0xA3, 0xB8, 1.1, dashed: true)
                     : s.Status == LevelStatus.Overloaded
                         ? P(0xDC, 0x26, 0x26, 1.6)
                         : s.Status == LevelStatus.NearCompression
                             ? P(0xD9, 0x77, 0x06, 1.4)
-                            : (dark ? P(0x28, 0x34, 0x47, 1.0) : P(0xE2, 0xE8, 0xF0, 1.0));
+                            : isSelStage
+                                ? (dark ? P(0x38, 0xBD, 0xF8, 1.2) : P(0x02, 0x84, 0xC7, 1.2))
+                                : (dark ? P(0x28, 0x34, 0x47, 1.0) : P(0xE2, 0xE8, 0xF0, 1.0));
                 Brush boxBg = s.Bypassed
                     ? pillBg
                     : s.Status == LevelStatus.Overloaded

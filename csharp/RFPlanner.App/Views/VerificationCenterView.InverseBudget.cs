@@ -7,6 +7,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using RFPlanner.App.Controls;
 using RFPlanner.Core.Engines;
+using RFPlanner.Core.Models;
 using RFPlanner.Core.Storage;
 using static RFPlanner.Core.Localization.AppLanguage;
 
@@ -44,9 +45,87 @@ public partial class VerificationCenterView
 
     private StageInverseBudgetResult? _lastInverseResult;
     private List<SegmentBudgetRow>? _lastSegmentBudget;
+    private (double GainDb, double NfDb)? _pendingInvDragPoint;
+    private bool _invDragWired;
+
+    private void EnsureInverseDragWired()
+    {
+        if (_invDragWired) return;
+        _invDragWired = true;
+        InverseRegionChart.DraggablePointMoved += (g, nf) => UpdateInverseDragPreview(g, nf);
+        InverseRegionChart.DraggablePointReleased += (g, nf) => UpdateInverseDragPreview(g, nf);
+    }
+
+    private void UpdateInverseDragPreview(double candGain, double candNf)
+    {
+        if (_lastInverseResult == null) return;
+        double g = Math.Round(candGain, 1);
+        double nf = Math.Round(Math.Max(candNf, 0.0), 2);
+        _pendingInvDragPoint = (g, nf);
+        InverseRegionChart.DraggablePointData = (g, nf);
+
+        // Interpolate max allowed NF on the feasible curve at candidate gain
+        var curve = _lastInverseResult.FeasibleCurve;
+        double? maxNfAtG = null;
+        if (curve.Count >= 2)
+        {
+            for (int i = 0; i < curve.Count - 1; i++)
+            {
+                if ((g >= curve[i].StageGainDb && g <= curve[i + 1].StageGainDb) || i == curve.Count - 2)
+                {
+                    if (curve[i].MaxAllowedNfDb is double y0 && curve[i + 1].MaxAllowedNfDb is double y1)
+                    {
+                        double span = Math.Max(curve[i + 1].StageGainDb - curve[i].StageGainDb, 1e-6);
+                        double t = Math.Clamp((g - curve[i].StageGainDb) / span, 0.0, 1.0);
+                        maxNfAtG = y0 + t * (y1 - y0);
+                    }
+                    break;
+                }
+            }
+        }
+        bool gainOk = (!_lastInverseResult.MinAllowedGainDb.HasValue || g >= _lastInverseResult.MinAllowedGainDb.Value - 1e-6)
+            && (!_lastInverseResult.MaxAllowedGainDb.HasValue || g <= _lastInverseResult.MaxAllowedGainDb.Value + 1e-6);
+        bool nfOk = !maxNfAtG.HasValue || nf <= maxNfAtG.Value + 1e-6;
+        bool ok = gainOk && nfOk && !_lastInverseResult.UpstreamNfAlreadyExceedsTarget;
+
+        InvDragPreviewText.Text = Pick(
+            $"预览 G {g:+0.0;-0.0;0.0} dB · NF {nf:F2} dB（{(ok ? "可行 ✓" : "超界 ✕")}）",
+            $"Preview G {g:+0.0;-0.0;0.0} dB · NF {nf:F2} dB ({(ok ? "Feasible ✓" : "Out ✕")})");
+        InvDragPreviewText.SetResourceReference(TextBlock.ForegroundProperty, ok ? "SuccessTextBrush" : "DangerTextBrush");
+        InvDragApplyBtn.Content = Pick($"应用到 S{_lastInverseResult.StageIndex + 1}", $"Apply to S{_lastInverseResult.StageIndex + 1}");
+        InvDragResetBtn.Content = Pick("重置", "Reset");
+        InvDragPreviewBar.Visibility = Visibility.Visible;
+    }
+
+    private void InvDragApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lastInverseResult == null || _pendingInvDragPoint is not { } pt) return;
+        int idx = _lastInverseResult.StageIndex;
+        if (idx < 0 || idx >= _app.Project.Stages.Count) return;
+        var st = _app.Project.Stages[idx];
+        _pendingInvDragPoint = null;
+        InvDragPreviewBar.Visibility = Visibility.Collapsed;
+        _app.SetStageGainInline(idx, pt.GainDb);
+        if (!st.Kind.IsPassive())
+            _app.SetStageNfInline(idx, pt.NfDb);
+    }
+
+    private void InvDragReset_Click(object sender, RoutedEventArgs e)
+    {
+        _pendingInvDragPoint = null;
+        InvDragPreviewBar.Visibility = Visibility.Collapsed;
+        if (_lastInverseResult != null)
+        {
+            InverseRegionChart.DraggablePointData = (_lastInverseResult.CurrentGainDb, _lastInverseResult.CurrentNfDb);
+            InverseRegionChart.InvalidateVisual();
+        }
+    }
 
     private void RenderInverseStageAndSegments(RFPlanner.Core.Models.EvaluationResult eval)
     {
+        EnsureInverseDragWired();
+        _pendingInvDragPoint = null;
+        InvDragPreviewBar.Visibility = Visibility.Collapsed;
         int idx = Math.Clamp(InvStageCombo.SelectedIndex, 0, Math.Max(eval.Stages.Count - 1, 0));
         var invRes = InverseBudgetEngine.SolveStageLimits(_app.Project, eval, idx, _app.S2pMap);
         var segRows = InverseBudgetEngine.AllocateSegmentBudget(_app.Project, eval);
@@ -177,7 +256,7 @@ public partial class VerificationCenterView
     {
         var inv = CultureInfo.InvariantCulture;
         var curve = r.FeasibleCurve;
-        var xLabels = curve.Select(p => string.Format(inv, "{0:+0.#;-0.#;0}", p.StageGainDb)).ToList();
+        var xLabels = curve.Select(p => string.Format(inv, "{0:+0;-0;0}", Math.Round(p.StageGainDb))).ToList();
         var xTips = curve.Select(p => string.Format(inv, "Gain {0:+0.00;-0.00;0.00} dB", p.StageGainDb)).ToList();
 
         var series = new List<ChartSeries>();
@@ -246,8 +325,10 @@ public partial class VerificationCenterView
             }
         };
 
+        InverseRegionChart.DraggablePointEnabled = r.StageIndex >= 0 && r.StageIndex < _app.Project.Stages.Count && !_app.Project.Stages[r.StageIndex].Bypassed;
+        InverseRegionChart.DraggablePointData = (r.CurrentGainDb, r.CurrentNfDb);
         InverseRegionChart.SetLineChart(
-            title: Pick($"S{r.StageIndex + 1} {r.StageName} — 增益 / 噪声系数可行域", $"S{r.StageIndex + 1} {r.StageName} — Gain vs NF Feasible Region"),
+            title: Pick($"S{r.StageIndex + 1} {r.StageName} — 增益 / 噪声系数可行域（可拖动工作点）", $"S{r.StageIndex + 1} {r.StageName} — Gain vs NF Feasible Region (Drag Point)"),
             yUnit: "dB",
             xLabels: xLabels,
             series: series,
@@ -264,27 +345,37 @@ public partial class VerificationCenterView
     {
         SegmentBudgetHost.Children.Clear();
         var inv = CultureInfo.InvariantCulture;
-        foreach (var seg in rows)
+        for (int i = 0; i < rows.Count; i++)
         {
-            var card = new Border
+            var seg = rows[i];
+            bool isLast = i == rows.Count - 1;
+            var rowHost = new Border
             {
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(10, 6, 10, 6),
-                Margin = new Thickness(0, 0, 0, 6)
+                BorderThickness = isLast ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 6, 0, 6),
+                Background = Brushes.Transparent
             };
-            card.SetResourceReference(Border.BackgroundProperty, seg.OverBudget ? "WarningSoftBrush" : "GlassSubtleBrush");
-            card.SetResourceReference(Border.BorderBrushProperty, seg.OverBudget ? "WarningBorderBrush" : "HairlineBrush");
+            if (!isLast) rowHost.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+
+            var outer = new DockPanel();
+            if (seg.OverBudget)
+            {
+                var warnBar = new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 2, 10, 2) };
+                warnBar.SetResourceReference(Border.BackgroundProperty, "WarningBrush");
+                DockPanel.SetDock(warnBar, Dock.Left);
+                outer.Children.Add(warnBar);
+            }
 
             var sp = new StackPanel();
             var top = new DockPanel();
             var stat = new TextBlock
             {
                 Text = string.Format(inv, "G {0:+0.0;-0.0;0.0} dB · NF {1:F0}% · IIP3 {2:F0}%", seg.ActualGainDb, seg.NfSharePct, seg.Iip3SharePct),
-                FontSize = 11.5,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold
             };
-            stat.SetResourceReference(TextBlock.ForegroundProperty, seg.OverBudget ? "WarningTextBrush" : "AccentTextBrush");
+            System.Windows.Documents.Typography.SetNumeralAlignment(stat, FontNumeralAlignment.Tabular);
+            stat.SetResourceReference(TextBlock.ForegroundProperty, seg.OverBudget ? "WarningTextBrush" : "TextSecondaryBrush");
             DockPanel.SetDock(stat, Dock.Right);
             top.Children.Add(stat);
 
@@ -301,15 +392,16 @@ public partial class VerificationCenterView
             var guide = new TextBlock
             {
                 Text = seg.Guidance,
-                FontSize = 11,
+                FontSize = 12,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 2, 0, 0)
             };
-            guide.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            guide.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(guide);
 
-            card.Child = sp;
-            SegmentBudgetHost.Children.Add(card);
+            outer.Children.Add(sp);
+            rowHost.Child = outer;
+            SegmentBudgetHost.Children.Add(rowHost);
         }
     }
 }

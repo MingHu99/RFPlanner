@@ -5,14 +5,23 @@ using RFPlanner.Core.Models;
 
 namespace RFPlanner.App.Controls;
 
+public enum RfIconTone { Normal, Accent, Danger }
+
 /// <summary>
 /// Precision Trace scalable vector RF component glyphs (24x24 canonical master grid)
 /// covering all 11 RF cascade stage kinds and their subtypes:
-/// - Neutral graphite structure layer + 6 semantic instrument trace colors + 15% soft glow fill.
+/// - Monochrome instrument-grade neutral stroke by default (hover/select -> Accent, fault -> Danger).
 /// - Zero outer box clutter; automatic optical stroke weight compensation at small card sizes.
 /// </summary>
 public sealed class RfSymbolIcon : FrameworkElement
 {
+    public static readonly DependencyProperty MonochromeProperty = DependencyProperty.Register(
+        nameof(Monochrome), typeof(bool), typeof(RfSymbolIcon),
+        new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public static readonly DependencyProperty ToneProperty = DependencyProperty.Register(
+        nameof(Tone), typeof(RfIconTone), typeof(RfSymbolIcon),
+        new FrameworkPropertyMetadata(RfIconTone.Normal, FrameworkPropertyMetadataOptions.AffectsRender));
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind), typeof(StageKind), typeof(RfSymbolIcon),
         new FrameworkPropertyMetadata(StageKind.Amplifier, FrameworkPropertyMetadataOptions.AffectsRender));
@@ -87,6 +96,18 @@ public sealed class RfSymbolIcon : FrameworkElement
         set => SetValue(SfbActiveBranchProperty, value);
     }
 
+    public bool Monochrome
+    {
+        get => (bool)GetValue(MonochromeProperty);
+        set => SetValue(MonochromeProperty, value);
+    }
+
+    public RfIconTone Tone
+    {
+        get => (RfIconTone)GetValue(ToneProperty);
+        set => SetValue(ToneProperty, value);
+    }
+
     public bool Bypassed
     {
         get => (bool)GetValue(BypassedProperty);
@@ -132,7 +153,7 @@ public sealed class RfSymbolIcon : FrameworkElement
 
         if (Bypassed) dc.PushOpacity(0.62);
         DrawGlyph24(dc, Kind, FilterType, SplitterType, SwitchType, SfbBranchCount, SfbActiveBranch,
-            dx, dy, box, AttenuatorType, ThemeManager.IsDark);
+            dx, dy, box, AttenuatorType, ThemeManager.IsDark, Monochrome ? Tone : null);
         if (Bypassed) dc.Pop();
     }
 
@@ -195,12 +216,12 @@ public sealed class RfSymbolIcon : FrameworkElement
     /// Legacy-compatible entry point (centered at cx, cy inside a ~50x38 canonical coordinate box,
     /// used by RfChartCanvas stage-axis thumbnails).
     /// </summary>
-    public static void DrawSymbol(DrawingContext dc, StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, int sfbBranches, int sfbActive, double cx, double cy, double dpi, AttenuatorType attenuatorType = AttenuatorType.Dsa, bool darkMode = false)
+    public static void DrawSymbol(DrawingContext dc, StageKind kind, FilterType filterType, SplitterType splitterType, SwitchType switchType, int sfbBranches, int sfbActive, double cx, double cy, double dpi, AttenuatorType attenuatorType = AttenuatorType.Dsa, bool darkMode = false, RfIconTone? monochromeTone = null)
     {
         _ = dpi;
         const double box = 36.0;
         DrawGlyph24(dc, kind, filterType, splitterType, switchType, sfbBranches, sfbActive,
-            cx - box * 0.5, cy - box * 0.5, box, attenuatorType, darkMode);
+            cx - box * 0.5, cy - box * 0.5, box, attenuatorType, darkMode, monochromeTone);
     }
 
     /// <summary>
@@ -218,23 +239,43 @@ public sealed class RfSymbolIcon : FrameworkElement
         double y,
         double boxSize,
         AttenuatorType attenuatorType = AttenuatorType.Dsa,
-        bool darkMode = false)
+        bool darkMode = false,
+        RfIconTone? monochromeTone = null)
     {
         if (boxSize <= 1.0) return;
         double scale = boxSize / 24.0;
         // Slight optical stroke boost at <= 22 px card thumbnails so 1.5/1.95 strokes stay crisp
         double k = boxSize <= 22.0 ? 1.07 : 1.0;
 
-        // Precision Trace palette: neutral graphite structure + 6 semantic instrument trace accents
+        // Precision Trace palette: monochrome instrument mode or semantic trace accents
         (byte R, byte G, byte B) ink = darkMode ? ((byte)0xDC, (byte)0xE4, (byte)0xEE) : ((byte)0x24, (byte)0x32, (byte)0x42);
         (byte R, byte G, byte B) dim = darkMode ? ((byte)0x64, (byte)0x74, (byte)0x8B) : ((byte)0x94, (byte)0xA3, (byte)0xB8);
-        (byte R, byte G, byte B) amp = darkMode ? ((byte)0x4C, (byte)0x9D, (byte)0xFF) : ((byte)0x00, (byte)0x6F, (byte)0xE6);
-        (byte R, byte G, byte B) fil = darkMode ? ((byte)0x3C, (byte)0xDC, (byte)0xC6) : ((byte)0x00, (byte)0x86, (byte)0x7B);
-        (byte R, byte G, byte B) mix = darkMode ? ((byte)0xC4, (byte)0x8B, (byte)0xFF) : ((byte)0x8B, (byte)0x3F, (byte)0xD8);
-        (byte R, byte G, byte B) att = darkMode ? ((byte)0xF7, (byte)0xB4, (byte)0x48) : ((byte)0xC0, (byte)0x6B, (byte)0x00);
-        (byte R, byte G, byte B) lim = darkMode ? ((byte)0xFF, (byte)0x6E, (byte)0x64) : ((byte)0xD6, (byte)0x33, (byte)0x2A);
-        (byte R, byte G, byte B) rt = darkMode ? ((byte)0x38, (byte)0xBD, (byte)0xF8) : ((byte)0x02, (byte)0x84, (byte)0xC7);
-        byte glowAlpha = darkMode ? (byte)0x2E : (byte)0x24;
+        (byte R, byte G, byte B) amp, fil, mix, att, lim, rt;
+        byte glowAlpha;
+        if (monochromeTone is { } tone)
+        {
+            var mono = tone switch
+            {
+                RfIconTone.Accent => darkMode ? ((byte)0x7D, (byte)0xD3, (byte)0xFC) : ((byte)0x03, (byte)0x69, (byte)0xA1),
+                RfIconTone.Danger => darkMode ? ((byte)0xFC, (byte)0xA5, (byte)0xA5) : ((byte)0xB9, (byte)0x1C, (byte)0x1C),
+                _ => darkMode ? ((byte)0xCB, (byte)0xD5, (byte)0xE1) : ((byte)0x47, (byte)0x55, (byte)0x69)
+            };
+            ink = mono;
+            amp = fil = mix = att = lim = rt = mono;
+            glowAlpha = tone == RfIconTone.Normal
+                ? (darkMode ? (byte)0x18 : (byte)0x14)
+                : (darkMode ? (byte)0x28 : (byte)0x20);
+        }
+        else
+        {
+            amp = darkMode ? ((byte)0x4C, (byte)0x9D, (byte)0xFF) : ((byte)0x00, (byte)0x6F, (byte)0xE6);
+            fil = darkMode ? ((byte)0x3C, (byte)0xDC, (byte)0xC6) : ((byte)0x00, (byte)0x86, (byte)0x7B);
+            mix = darkMode ? ((byte)0xC4, (byte)0x8B, (byte)0xFF) : ((byte)0x8B, (byte)0x3F, (byte)0xD8);
+            att = darkMode ? ((byte)0xF7, (byte)0xB4, (byte)0x48) : ((byte)0xC0, (byte)0x6B, (byte)0x00);
+            lim = darkMode ? ((byte)0xFF, (byte)0x6E, (byte)0x64) : ((byte)0xD6, (byte)0x33, (byte)0x2A);
+            rt = darkMode ? ((byte)0x38, (byte)0xBD, (byte)0xF8) : ((byte)0x02, (byte)0x84, (byte)0xC7);
+            glowAlpha = darkMode ? (byte)0x2E : (byte)0x24;
+        }
 
         var inkPen = P(ink.R, ink.G, ink.B, 1.5 * k);
         var inkBrush = B(ink.R, ink.G, ink.B);

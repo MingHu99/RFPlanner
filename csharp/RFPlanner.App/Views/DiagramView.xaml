@@ -10,16 +10,16 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Unified Single-Row Responsive Toolbar (Replaces stacked 48px + 44px toolbars; single AccentButton) -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="46" Padding="12,6" Margin="0,0,0,10" ClipToBounds="True">
+        <!-- Borderless PageHeaderBar (Ghost zoom/secondary tools + single AccentButton Export) -->
+        <Border Grid.Row="0" Style="{StaticResource PageHeaderBar}" Margin="0,0,0,10" ClipToBounds="True">
             <DockPanel VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button Content="−" Style="{StaticResource CompactPillButton}" Width="26" Padding="0" Click="ZoomOut_Click" Margin="0,0,3,0" ToolTip="{loc:Tr Diag.ZoomOutTip}" />
-                    <Button Style="{StaticResource CompactPillButton}" MinWidth="48" Padding="5,0" Click="ZoomReset_Click" Margin="0,0,3,0" ToolTip="{loc:Tr Diag.ZoomResetTip}">
+                    <Button Content="−" Style="{StaticResource GhostIconButton}" Width="26" Padding="0" Click="ZoomOut_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Diag.ZoomOutTip}" />
+                    <Button Style="{StaticResource GhostButton}" MinWidth="46" Padding="5,0" Click="ZoomReset_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Diag.ZoomResetTip}">
                         <TextBlock x:Name="ZoomLabel" Text="100%" FontSize="12" TextAlignment="Center" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
                     </Button>
-                    <Button Content="+" Style="{StaticResource CompactPillButton}" Width="26" Padding="0" Click="ZoomIn_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Diag.ZoomInTip}" />
-                    <Button Content="{loc:Tr Diag.ZoomFit}" Style="{StaticResource CompactPillButton}" Click="ZoomFit_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Diag.ZoomFitTip}" />
+                    <Button Content="+" Style="{StaticResource GhostIconButton}" Width="26" Padding="0" Click="ZoomIn_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Diag.ZoomInTip}" />
+                    <Button Content="{loc:Tr Diag.ZoomFit}" Style="{StaticResource GhostButton}" Click="ZoomFit_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Diag.ZoomFitTip}" />
                     <Button x:Name="InspectorToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="28" Padding="0" Click="ToggleInspector_Click"
                             Margin="0,0,6,0" Visibility="Collapsed" ToolTip="{loc:Tr Diag.InspectorTip}">
                         <ctrl:LucideIcon Icon="PanelRight" Size="13" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
@@ -59,7 +59,7 @@
                                 <Button x:Name="BtnToolWire" Content="{loc:Tr Diag.Tool.Wire}" Style="{StaticResource SegmentedBtn}" Click="ToolWire_Click" />
                             </StackPanel>
                         </Border>
-                        <Button x:Name="BtnCanvasMenu" Content="{loc:Tr Diag.CanvasBtn}" Style="{StaticResource CompactPillButton}" Click="CanvasMenu_Click" Margin="0,1,4,1" ToolTip="{loc:Tr Diag.CanvasTip}">
+                        <Button x:Name="BtnCanvasMenu" Content="{loc:Tr Diag.CanvasBtn}" Style="{StaticResource GhostButton}" Click="CanvasMenu_Click" Margin="0,1,2,1" ToolTip="{loc:Tr Diag.CanvasTip}">
                             <Button.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="{loc:Tr Diag.Canvas.NewBlank}" Click="NewBlankDiagram_Click" />
@@ -68,8 +68,8 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Button Content="{loc:Tr Diag.AddGroupBtn}" Style="{StaticResource CompactPillButton}" Click="AddGroupBox_Click" Margin="0,1,4,1" />
-                        <Button x:Name="BtnAlignMenu" Content="{loc:Tr Diag.AlignBtn}" Style="{StaticResource CompactPillButton}" Click="AlignMenu_Click" Margin="0,1,4,1"
+                        <Button Content="{loc:Tr Diag.AddGroupBtn}" Style="{StaticResource GhostButton}" Click="AddGroupBox_Click" Margin="0,1,2,1" />
+                        <Button x:Name="BtnAlignMenu" Content="{loc:Tr Diag.AlignBtn}" Style="{StaticResource GhostButton}" Click="AlignMenu_Click" Margin="0,1,2,1"
                                 ToolTip="{loc:Tr Diag.AlignTip}">
                             <Button.ContextMenu>
                                 <ContextMenu>
@@ -80,7 +80,7 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                         </Button>
-                        <Button Style="{StaticResource CompactPillButton}" Click="AutoArrange_Click" Margin="0,1,0,1"
+                        <Button Style="{StaticResource GhostButton}" Click="AutoArrange_Click" Margin="0,1,0,1"
                                 ToolTip="{loc:Tr Diag.AutoArrangeTip}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="Layers" Size="12" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0" />
@@ -92,16 +92,17 @@
             </DockPanel>
         </Border>
 
-        <!-- Mode A/B: Auto-Generated Brief & Detailed Chain Diagram Preview -->
-        <Border x:Name="ReadOnlyDiagramCard" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12">
+        <!-- Mode A/B: Open Full-Bleed Diagram Viewport (eliminates double nested card frame) -->
+        <Border x:Name="ReadOnlyDiagramCard" Grid.Row="1" Background="{DynamicResource GlassCardBrush}"
+                BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="0" ClipToBounds="True">
             <ScrollViewer x:Name="DiagramScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                          Background="{DynamicResource GlassSubtleBrush}" Cursor="Hand"
+                          Background="Transparent" Cursor="Hand"
                           PreviewMouseWheel="DiagramScroller_PreviewMouseWheel"
                           PreviewMouseDown="DiagramScroller_PreviewMouseDown"
                           PreviewMouseMove="DiagramScroller_PreviewMouseMove"
                           PreviewMouseUp="DiagramScroller_PreviewMouseUp"
                           ToolTip="{loc:Tr Diag.ReadOnlyTip}">
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="10">
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Padding="14">
                     <ctrl:DiagramCanvas x:Name="LiveDiagram">
                         <ctrl:DiagramCanvas.LayoutTransform>
                             <ScaleTransform x:Name="DiagramScale" ScaleX="1.0" ScaleY="1.0" />
@@ -143,10 +144,11 @@
                 </Grid>
             </Border>
 
-            <!-- Center: Interactive Vector Block Diagram Canvas -->
-            <Border Grid.Column="2" Style="{StaticResource GlassPanel}" Padding="10">
+            <!-- Center: Open Vector Block Diagram Canvas -->
+            <Border Grid.Column="2" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource DividerBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="0" ClipToBounds="True">
                 <ScrollViewer x:Name="CustomScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                              Background="{DynamicResource GlassSubtleBrush}"
+                              Background="Transparent"
                               PreviewMouseWheel="CustomScroller_PreviewMouseWheel"
                               PreviewMouseDown="CustomScroller_PreviewMouseDown"
                               PreviewMouseMove="CustomScroller_PreviewMouseMove"
@@ -218,11 +220,11 @@
                                 <CheckBox x:Name="NodeFlipCheck" Content="{loc:Tr Diag.Insp.FlipH}" FontSize="12" Margin="0,2,0,10" Click="NodeFlip_Click" />
 
                                 <!-- Read-Only Live Chain Data Mirror (M7 Pin 3) -->
-                                <Border x:Name="LinkedStageCard" Visibility="Collapsed" Margin="0,0,0,10" Padding="9,7" CornerRadius="7"
+                                <Border x:Name="LinkedStageCard" Visibility="Collapsed" Margin="0,0,0,10" Padding="9,7" CornerRadius="6"
                                         Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                     <StackPanel>
                                         <DockPanel Margin="0,0,0,4">
-                                            <TextBlock x:Name="LinkedStageSyncBadge" DockPanel.Dock="Right" Text="{loc:Tr Diag.Insp.LiveSynced}" FontSize="11" FontWeight="Bold"
+                                            <TextBlock x:Name="LinkedStageSyncBadge" DockPanel.Dock="Right" Text="{loc:Tr Diag.Insp.LiveSynced}" FontSize="12" FontWeight="Bold"
                                                        Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
                                             <TextBlock Text="{loc:Tr Diag.Insp.LiveData}" FontSize="12" FontWeight="Bold"
                                                        Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />

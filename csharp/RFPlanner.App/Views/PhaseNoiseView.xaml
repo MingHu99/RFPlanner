@@ -11,16 +11,13 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Auto-Height Responsive Toolbar (Segmented LO Switcher + Concise Carrier Badge + Rail Toggle) -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="44" Padding="14,6" Margin="0,0,0,10" ClipToBounds="True">
+        <!-- Borderless PageHeaderBar (Segmented LO Switcher + Concise Carrier Summary + Ghost Export + Rail Toggle) -->
+        <Border Grid.Row="0" Style="{StaticResource PageHeaderBar}" Margin="0,0,0,10" ClipToBounds="True">
             <DockPanel VerticalAlignment="Center">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Border Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusSm}" Padding="8,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="PnSubTitle" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}"
-                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="260" Typography.NumeralAlignment="Tabular" />
-                    </Border>
-                    <Button Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource CompactPillButton}" Margin="0,0,6,0"
+                    <TextBlock x:Name="PnSubTitle" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="280" Margin="0,0,10,0" Typography.NumeralAlignment="Tabular" />
+                    <Button Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource GhostButton}" Margin="0,0,4,0"
                             Click="ExportPn_Click" VerticalAlignment="Center"
                             ToolTip="{loc:Tr Pn.ExportTip}" />
                     <Button x:Name="PnRailToggleBtn" Style="{StaticResource CompactActivePillButton}" Width="26" Padding="0"
@@ -34,40 +31,40 @@
             </DockPanel>
         </Border>
 
-        <!-- Unified Single-Panel 5-Column KPI Strip (With hairline column dividers matching all chart views!) -->
-        <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
+        <!-- Flat 5-Column MetricStrip KPI Ribbon (18px Tabular Primary + 1px DividerBrush rules) -->
+        <Border Grid.Row="1" Style="{StaticResource MetricStrip}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
             <UniformGrid Columns="5">
                 <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Text="{loc:Tr Pn.Kpi.IntPn}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                    <TextBlock x:Name="PnIntVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="PnIntSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{loc:Tr Pn.Kpi.IntPn}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="PnIntVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                    <TextBlock x:Name="PnIntSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Tr Pn.Kpi.RmsPhase}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="PnPhaseVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="PnPhaseSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr Pn.Kpi.RmsPhase}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="PnPhaseVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="PnPhaseSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Tr Pn.Kpi.Jitter}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="PnJitterVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="PnJitterSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr Pn.Kpi.Jitter}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="PnJitterVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="PnJitterSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Tr Pn.Kpi.Evm}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="PnEvmVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="PnEvmSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr Pn.Kpi.Evm}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="PnEvmVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="PnEvmSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="PnDesenseLbl" Text="{loc:Tr Pn.Kpi.Desense}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="PnDesenseVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="PnDesenseSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock x:Name="PnDesenseLbl" Text="{loc:Tr Pn.Kpi.Desense}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="PnDesenseVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="PnDesenseSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -91,7 +88,7 @@
                         <Border x:Name="PnDualReadOnlyHint" Visibility="Collapsed" Margin="0,0,0,8" Padding="7,4"
                                 CornerRadius="{StaticResource RadiusSm}" Background="{DynamicResource AccentSoftBrush}"
                                 BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1">
-                            <TextBlock Text="{loc:Tr Pn.DualReadOnly}" FontSize="11"
+                            <TextBlock Text="{loc:Tr Pn.DualReadOnly}" FontSize="12"
                                        Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
                         </Border>
                         <TextBlock x:Name="PnIntBlockerHeader" Text="{loc:Tr Pn.Section.IntBlocker}" FontWeight="Bold" FontSize="13"

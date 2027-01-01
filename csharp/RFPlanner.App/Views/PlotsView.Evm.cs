@@ -201,7 +201,7 @@ public partial class PlotsView
         EvmBlockerCheck.IsChecked = res.Config.IncludeBlockerDesense;
         _evmUiSyncing = false;
 
-        // Compact aligned 6-row error breakdown list
+        // Compact aligned 6-row error breakdown list with inline proportional power-share bars
         EvmBreakdownList.Children.Clear();
         bool useDb = _app.EvmUseDbUnit;
         foreach (var item in res.Breakdown.OrderByDescending(b => b.PowerSharePct))
@@ -211,7 +211,12 @@ public partial class PlotsView
                 ? Pick($"EVM² 功率占比（RSS 平方比）：{item.PowerSharePct:F2}%", $"EVM² power share (RSS): {item.PowerSharePct:F2}%")
                 : Pick($"{item.Detail}\nEVM² 功率占比（RSS 平方比）：{item.PowerSharePct:F2}%",
                     $"{item.Detail}\nEVM² power share (RSS): {item.PowerSharePct:F2}%");
-            var row = new Grid { Margin = new Thickness(0, 2, 0, 2), ToolTip = rowTip };
+            var srcBrush = new SolidColorBrush(EvmSourceColor(item.Key));
+            srcBrush.Freeze();
+
+            var row = new Grid { Margin = new Thickness(0, 3, 0, 3), ToolTip = rowTip };
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            row.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "EvmVal" });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "EvmPct" });
@@ -220,49 +225,66 @@ public partial class PlotsView
             left.Children.Add(new Ellipse
             {
                 Width = 7, Height = 7,
-                Fill = new SolidColorBrush(EvmSourceColor(item.Key)),
+                Fill = srcBrush,
                 Margin = new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
             var nameTb = new TextBlock
             {
                 Text = ShortEvmSourceLabel(item.Key),
-                FontSize = 11.5,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             left.Children.Add(nameTb);
-            Grid.SetColumn(left, 0);
+            Grid.SetRow(left, 0); Grid.SetColumn(left, 0);
             row.Children.Add(left);
 
             var valTb = new TextBlock
             {
                 Text = useDb ? $"{item.EvmDb:F1} dB" : $"{item.EvmPct:F2}%",
-                FontSize = 11.5,
+                FontSize = 12,
                 FontWeight = item.PowerSharePct >= 35.0 ? FontWeights.Bold : FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(6, 0, 0, 0)
             };
             Typography.SetNumeralAlignment(valTb, FontNumeralAlignment.Tabular);
-            valTb.SetResourceReference(TextBlock.ForegroundProperty, item.PowerSharePct >= 50.0 ? "AccentTextBrush" : "TextPrimaryBrush");
-            Grid.SetColumn(valTb, 1);
+            valTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            Grid.SetRow(valTb, 0); Grid.SetColumn(valTb, 1);
             row.Children.Add(valTb);
 
             var shareTb = new TextBlock
             {
                 Text = shareText,
-                FontSize = 11,
+                FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(8, 0, 0, 0),
-                MinWidth = 38
+                MinWidth = 42
             };
             Typography.SetNumeralAlignment(shareTb, FontNumeralAlignment.Tabular);
             shareTb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
-            Grid.SetColumn(shareTb, 2);
+            Grid.SetRow(shareTb, 0); Grid.SetColumn(shareTb, 2);
             row.Children.Add(shareTb);
+
+            double frac = double.IsFinite(item.PowerSharePct) ? Math.Clamp(item.PowerSharePct / 100.0, 0.0, 1.0) : 0.0;
+            var barGrid = new Grid { Height = 3, Margin = new Thickness(13, 3, 0, 0) };
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(frac, 0.001), GridUnitType.Star) });
+            barGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(1.0 - frac, 0.001), GridUnitType.Star) });
+            var barBg = new Border { CornerRadius = new CornerRadius(1.5) };
+            barBg.SetResourceReference(Border.BackgroundProperty, "TrackBgBrush");
+            Grid.SetColumnSpan(barBg, 2);
+            barGrid.Children.Add(barBg);
+            if (frac >= 0.005)
+            {
+                var barFill = new Border { CornerRadius = new CornerRadius(1.5), Background = srcBrush };
+                Grid.SetColumn(barFill, 0);
+                barGrid.Children.Add(barFill);
+            }
+            Grid.SetRow(barGrid, 1); Grid.SetColumnSpan(barGrid, 3);
+            row.Children.Add(barGrid);
 
             EvmBreakdownList.Children.Add(row);
         }
@@ -357,12 +379,12 @@ public partial class PlotsView
         else
         {
             PlotKpiGain.Text = useDb ? $"{res.TotalEvmDb:F2} dB" : $"{res.TotalEvmPct:F2} %";
-            PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
+            PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "TextPrimaryBrush" : "DangerTextBrush");
             PlotKpiGainSub.Text = res.Passed
-                ? Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 通过 (+{res.MarginDb:F1} dB)",
-                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Pass (+{res.MarginDb:F1} dB)")
-                : Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · 超标 ({res.MarginDb:F1} dB)",
-                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · Fail ({res.MarginDb:F1} dB)");
+                ? Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · ✓ +{res.MarginDb:F1} dB",
+                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · ✓ +{res.MarginDb:F1} dB")
+                : Pick($"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · ✕ {res.MarginDb:F1} dB",
+                       $"{(useDb ? $"{res.TotalEvmPct:F2}%" : $"{res.TotalEvmDb:F1} dB")} · ✕ {res.MarginDb:F1} dB");
             PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "SuccessTextBrush" : "DangerTextBrush");
         }
 
@@ -377,7 +399,7 @@ public partial class PlotsView
         PlotKpiBackoff.Text = res.ValidityStatus == EvmValidityStatus.Valid
             ? res.HighestModulation
             : (res.ValidityStatus == EvmValidityStatus.Incomplete ? $"≤ {res.HighestModulation}" : "—");
-        PlotKpiBackoff.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "AccentTextBrush" : "WarningTextBrush");
+        PlotKpiBackoff.SetResourceReference(TextBlock.ForegroundProperty, res.Passed ? "TextPrimaryBrush" : "WarningTextBrush");
         PlotKpiBackoffSub.Text = !string.IsNullOrEmpty(res.ValidityNote)
             ? res.ValidityNote
             : Pick($"门限 ≤ {res.TargetEvmPct:0.##}% ({res.TargetEvmDb:F1} dB)",
@@ -402,7 +424,7 @@ public partial class PlotsView
             PlotKpiIp3.Text = isTx && bathtub.PassMaxPoutDbm.HasValue
                 ? $"{bathtub.PassMaxPoutDbm.Value:+0.0;-0.0;0.0} dBm"
                 : $"{truncTag}{bathtub.PassWindowDb:F1} dB";
-            PlotKpiIp3.SetResourceReference(TextBlock.ForegroundProperty, "SuccessTextBrush");
+            PlotKpiIp3.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             PlotKpiIp3Sub.Text = isTx
                 ? Pick($"达标窗 {truncTag}{bathtub.PassWindowDb:F1} dB · 最佳 Pout {bathtub.BestPoutDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)",
                        $"Win {truncTag}{bathtub.PassWindowDb:F1} dB · Opt Pout {bathtub.BestPoutDbm:+0.#;-0.#;0} dBm ({bathtub.MinEvmPct:F2}%)")

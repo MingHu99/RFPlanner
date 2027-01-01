@@ -11,10 +11,10 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Responsive Run-Configuration Header (Labeled Distribution & Iterations groups; Metric filter moved to Result Bar!) -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" Padding="0" Margin="0,0,0,10">
+        <!-- Borderless PageHeaderBar for Monte Carlo Run Configuration -->
+        <Border Grid.Row="0" Style="{StaticResource PageHeaderBar}" Margin="0,0,0,10">
             <StackPanel>
-                <DockPanel MinHeight="44" Margin="14,6">
+                <DockPanel MinHeight="38">
                     <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
                         <CheckBox x:Name="McTempTargetCheck" Content="{loc:Tr Mc.TempTarget}" FontSize="12"
                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"
@@ -80,39 +80,39 @@
             </StackPanel>
         </Border>
 
-        <!-- Unified Single-Panel 5-Column KPI Ribbon (Collapsed when McResult == null so Empty State stays crisp!) -->
-        <Border x:Name="McKpiBar" Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10">
+        <!-- Flat 5-Column MetricStrip KPI Ribbon (Collapsed when McResult == null) -->
+        <Border x:Name="McKpiBar" Grid.Row="1" Style="{StaticResource MetricStrip}" Padding="12,8" Margin="0,0,0,10">
             <UniformGrid Columns="5">
                 <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
-                    <TextBlock Text="{loc:Tr Mc.Kpi.Yield}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                    <TextBlock x:Name="McYieldVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="McYieldSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{loc:Tr Mc.Kpi.Yield}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="McYieldVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                    <TextBlock x:Name="McYieldSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Tr Mc.Kpi.Mean}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="McMeanVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="McMeanSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr Mc.Kpi.Mean}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McMeanVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="McMeanSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="Cpk" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="McCpkVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="McCpkSub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="Cpk" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McCpkVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="McCpkSub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="P5 ~ P95" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="McP5Val" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="McP50Sub" FontSize="11" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="P5 ~ P95" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McP5Val" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="McP50Sub" FontSize="12" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextMutedBrush}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{loc:Tr Mc.Kpi.Range}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="McWcVal" FontSize="15" FontWeight="Bold" FontFamily="Segoe UI, Microsoft YaHei UI" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr Mc.Kpi.Range}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="McWcVal" FontSize="18" FontWeight="Bold" Typography.NumeralAlignment="Tabular" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
                     </StackPanel>
                 </Border>
             </UniformGrid>

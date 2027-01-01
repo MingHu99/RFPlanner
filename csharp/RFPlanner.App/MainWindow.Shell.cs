@@ -773,7 +773,7 @@ public partial class MainWindow
     private void SyncGlobalLibraryDrawerPresentation()
     {
         bool open = _app.GlobalLibraryDrawerOpen;
-        TopLibDrawerBtn.Style = (Style)FindResource(open ? "ActivePillButton" : "MiniPillButton");
+        TopLibDrawerBtn.Style = (Style)FindResource(open ? "ActivePillButton" : "GhostButton");
         if (open)
         {
             UpdateGlobalLibraryDrawerWidth();

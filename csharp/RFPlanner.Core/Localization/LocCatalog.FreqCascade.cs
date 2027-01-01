@@ -12,7 +12,7 @@ public static partial class Loc
         Register("Cascade.Ctx.MoveNext", "后移一级 (Alt+→)", "Move Right (Alt+→)");
         Register("Cascade.Ctx.Duplicate", "复制本级 (Ctrl+D)", "Duplicate Stage (Ctrl+D)");
         Register("Cascade.Ctx.Delete", "删除本级 (Del)", "Delete Stage (Del)");
-        Register("Cascade.LibraryBtn", "器件库", "Library");
+        Register("Cascade.LibraryBtn", "+ 从库插入", "+ Insert");
         Register("Cascade.LibraryTip", "从器件库选型插入", "Insert component from library");
         Register("Cascade.DensityCompact", "切至紧凑", "Compact");
         Register("Cascade.DensityDetailed", "切至详细", "Detailed");

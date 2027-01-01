@@ -29,7 +29,7 @@ public partial class VerificationCenterView : UserControl
         CompJumpWorstBtn.Content = Pick("定位最差角点", "Jump to Worst");
         CompRestorePointBtn.Content = Pick("恢复原工作点", "Restore Point");
         HeatmapTitleText.Text = Pick("指标裕量热力图（频点 × 温度 × 工况）", "Spec Margin Heatmap (Freq × Temp × State)");
-        HeatmapLegendText.Text = Pick("绿 ≥ 1.5 dB · 黄 0~1.5 dB · 红 < 0 dB（点击格点跳转排查）", "Green ≥ 1.5 dB · Amber 0~1.5 dB · Red < 0 dB (Click cell to jump)");
+        HeatmapLegendText.Text = Pick("浅底 ≥ 1.5 dB · 琥珀 0~1.5 dB · 红 < 0 dB（点击格点跳转）", "Neutral ≥ 1.5 dB · Amber 0~1.5 dB · Red < 0 dB (Click to jump)");
         WorstTableTitleText.Text = Pick("各指标最差角点汇总", "Worst-Case Corner by Metric");
         FlatnessTitleText.Text = Pick("带内增益平坦度核验（峰峰值）", "In-Band Gain Flatness (Peak-to-Peak)");
 
@@ -85,9 +85,9 @@ public partial class VerificationCenterView : UserControl
     private void SyncSubTabVisuals()
     {
         int t = Math.Clamp(_app.VerifyCenterSubTab, 0, 2);
-        TabComplianceBtn.Style = (Style)FindResource(t == 0 ? "SegmentedBtnActive" : "SegmentedBtn");
-        TabTradeBtn.Style = (Style)FindResource(t == 1 ? "SegmentedBtnActive" : "SegmentedBtn");
-        TabInverseBtn.Style = (Style)FindResource(t == 2 ? "SegmentedBtnActive" : "SegmentedBtn");
+        TabComplianceBtn.Style = (Style)FindResource(t == 0 ? "PageTabBtnActive" : "PageTabBtn");
+        TabTradeBtn.Style = (Style)FindResource(t == 1 ? "PageTabBtnActive" : "PageTabBtn");
+        TabInverseBtn.Style = (Style)FindResource(t == 2 ? "PageTabBtnActive" : "PageTabBtn");
         CompliancePanel.Visibility = t == 0 ? Visibility.Visible : Visibility.Collapsed;
         TradeStudyPanel.Visibility = t == 1 ? Visibility.Visible : Visibility.Collapsed;
         InverseBudgetPanel.Visibility = t == 2 ? Visibility.Visible : Visibility.Collapsed;

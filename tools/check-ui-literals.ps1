@@ -1,12 +1,15 @@
 # RFPlanner UI Design Token, WCAG AA & Modularity Static Gate (PowerShell 5.1+)
 # Checks:
-#   1. Zero FontSize < 10 in XAML (attributes & Setters), C# properties, MakeText, or DrawCentered/DrawLeft
+#   1. Zero FontSize < 12 in XAML (and < 10 in C# canvas/helpers)
 #   2. Zero static Brush FindResource/TryFindResource/Resources[...] calls in C# (breaks live Light/Dark switching)
 #   3. Zero hardcoded hex colors outside Theme/*Palette.xaml
 #   4. Zero hardcoded large negative Popup HorizontalOffset literals in XAML
 #   5. Every C# source file in RFPlanner.App & RFPlanner.Core strictly < 1000 lines
 #   6. Zero non-*TextBrush semantic foregrounds in XAML or C# (enforces Light-mode WCAG AA >= 4.5:1)
 #   7. 100% key-for-key parity between LightPrecisionPalette.xaml and DarkPrecisionPalette.xaml
+#   8. Release Version Parity (RFPlanner.App.csproj <-> tools/package-release.ps1)
+#   9. Zero DropShadowEffect in Views XAML (preserves ClearType text sharpness)
+#  10. CornerRadius discipline in Views XAML (no stray 5/7/9/10 literals; use 0/4/6/8 or Radius* tokens)
 
 param(
     [string]$RepoRoot = (Split-Path -Parent $PSScriptRoot)
@@ -29,9 +32,9 @@ $xamlFiles = Get-ChildItem $appDir -Recurse -Filter '*.xaml' | Where-Object { $_
 $appCsFiles = Get-ChildItem $appDir -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' }
 $coreCsFiles = Get-ChildItem $coreDir -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' }
 
-# 1a. XAML FontSize < 10 (attributes and Style Setters)
-$xamlSmallFont = $xamlFiles | Select-String -Pattern 'FontSize="[0-9](\.[0-9]+)?"|Property="FontSize"[^>]*Value="[0-9](\.[0-9]+)?"|Value="[0-9](\.[0-9]+)?"[^>]*Property="FontSize"'
-Add-Matches 'XAML-FontSize<10' $xamlSmallFont
+# 1a. XAML FontSize < 12 (attributes and Style Setters)
+$xamlSmallFont = $xamlFiles | Select-String -Pattern 'FontSize="(?:[0-9]|1[01])(\.[0-9]+)?"|Property="FontSize"[^>]*Value="(?:[0-9]|1[01])(\.[0-9]+)?"|Value="(?:[0-9]|1[01])(\.[0-9]+)?"[^>]*Property="FontSize"'
+Add-Matches 'XAML-FontSize<12' $xamlSmallFont
 
 # 1b. C# FontSize < 10, MakeText(..., < 10), or DrawCentered/DrawLeft(..., < 10)
 $csSmallFont = $appCsFiles | Select-String -Pattern 'FontSize\s*=\s*[0-9](\.[0-9]+)?\b'
@@ -128,6 +131,15 @@ if ((Test-Path $appCsproj) -and (Test-Path $packager)) {
     }
 }
 
+# 9. Zero DropShadowEffect in Workspace Views XAML (protects ClearType rendering on text subtrees)
+$viewXamlFiles = $xamlFiles | Where-Object { $_.FullName -match '\\Views\\' -and $_.Name -notlike '*Dialog.xaml' }
+$viewShadows = $viewXamlFiles | Select-String -Pattern '<DropShadowEffect\b'
+Add-Matches 'XAML-DropShadow-In-View' $viewShadows
+
+# 10. CornerRadius ladder discipline in Views XAML (use 0/4/6/8 or Radius* tokens; disallow stray 5/7/9/10)
+$strayRadius = $viewXamlFiles | Select-String -Pattern 'CornerRadius="(?:3\.5|4\.5|5|7|9|10)"'
+Add-Matches 'XAML-Stray-CornerRadius' $strayRadius
+
 Write-Host "=== RFPlanner Static UI, WCAG AA & Modularity Gate ==="
 Write-Host "Scanned: $($xamlFiles.Count) XAML files, $($allCs.Count) C# files (largest: $maxFile = $maxLines lines)"
 
@@ -139,5 +151,5 @@ if ($failures.Count -gt 0) {
     exit 1
 }
 
-Write-Host "PASS: 0 violations across all 8 static gates." -ForegroundColor Green
+Write-Host "PASS: 0 violations across all 10 static gates." -ForegroundColor Green
 exit 0

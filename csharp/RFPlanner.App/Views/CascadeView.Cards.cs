@@ -18,10 +18,15 @@ public partial class CascadeView
     private sealed class StageCardHandle
     {
         public required Border Card { get; init; }
+        public required Border SelectionRing { get; init; }
+        public required Border FaultStrip { get; init; }
+        public required Border DragLeftStrip { get; init; }
+        public required Border DragRightStrip { get; init; }
+        public required Border HoverActions { get; init; }
         public required Button DeleteBtn { get; init; }
         public required MenuItem BypassMenuItem { get; init; }
         public required RfSymbolIcon Symbol { get; init; }
-        public required TrackedTextBlock FooterText { get; init; }
+        public required TextBlock FooterText { get; init; }
         public TextBlock? GainValText { get; init; }
         public TextBlock? NfValText { get; init; }
         public TextBlock? PoutValText { get; init; }
@@ -32,143 +37,34 @@ public partial class CascadeView
         public string ActiveBorderKey { get; set; } = "HairlineStrongBrush";
         public string ActiveBgKey { get; set; } = "GlassCardBrush";
         public bool IsSelected { get; set; }
+        public bool IsHovered { get; set; }
+        public bool IsFocused { get; set; }
+        public bool IsFaulted { get; set; }
         public bool IsBypassed { get; set; }
     }
 
-    private void BuildComponentDock()
+    private static void SyncCardInteractiveVisual(StageCardHandle h)
     {
-        ComponentDockPanel.Children.Clear();
-        _dockTiles.Clear();
-
-        (string Label, string Tip, StageKind Kind, FilterType? Filter)[] palette =
-        [
-            (Pick("放大器", "AMP"), Pick("放大器 AMP / LNA", "Amplifier (AMP / LNA)"), StageKind.Amplifier, null),
-            (Pick("滤波器", "Filter"), Pick("滤波器 LPF / HPF / BPF / BRF", "Filter (LPF / HPF / BPF / BRF)"), StageKind.Filter, FilterType.BandPass),
-            (Pick("滤波组", "SFB"), Pick("开关滤波组 SFB", "Switched Filter Bank (SFB)"), StageKind.SwitchFilterBank, null),
-            (Pick("混频器", "Mixer"), Pick("混频器 MIX", "Mixer (MIX)"), StageKind.Mixer, null),
-            (Pick("衰减器", "Atten"), Pick("衰减器 DSA / VVA / 固定", "Attenuator (DSA / VVA / Fixed)"), StageKind.Attenuator, null),
-            (Pick("均衡器", "EQ"), Pick("均衡器 EQ", "Equalizer (EQ)"), StageKind.Equalizer, null),
-            (Pick("开关", "Switch"), Pick("射频开关 SPST / SPDT / SPnT", "RF Switch (SPST / SPDT / SPnT)"), StageKind.Switch, null),
-            (Pick("功分器", "Split"), Pick("功分器 2 / 3 / 4 / 8 路", "Power Divider (2 / 3 / 4 / 8-Way)"), StageKind.Splitter, null),
-            (Pick("耦合器", "CPL"), Pick("定向耦合器 CPL", "Directional Coupler (CPL)"), StageKind.Coupler, null),
-            (Pick("限幅器", "LIM"), Pick("限幅器 LIM", "Limiter (LIM)"), StageKind.Limiter, null),
-            (Pick("电缆", "Cable"), Pick("同轴电缆 CBL", "Coaxial Cable (CBL)"), StageKind.Cable, null)
-        ];
-
-        foreach (var item in palette)
-        {
-            var entry = item;
-            var tile = new Border
-            {
-                Width = 54,
-                MinHeight = 46,
-                Background = Brushes.Transparent,
-                BorderBrush = Brushes.Transparent,
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(7),
-                Padding = new Thickness(3, 4, 3, 3),
-                Margin = new Thickness(0, 0, 3, 0),
-                Cursor = Cursors.Hand,
-                ToolTip = entry.Tip
-            };
-
-            var sp = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            var symIcon = new RfSymbolIcon
-            {
-                Kind = entry.Kind,
-                FilterType = entry.Filter ?? FilterType.BandPass,
-                Width = 26,
-                Height = 24,
-                HorizontalAlignment = HorizontalAlignment.Center
-            };
-            sp.Children.Add(symIcon);
-            var lbl = new TrackedTextBlock
-            {
-                Text = entry.Label,
-                FontSize = 11.0,
-                FontWeight = FontWeights.Bold,
-                LetterSpacing = IsEnglish ? 0.1 : 0.5,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(0, 1, 0, 0)
-            };
-            lbl.SetResourceReference(TrackedTextBlock.ForegroundProperty, "TextSecondaryBrush");
-            sp.Children.Add(lbl);
-            tile.Child = sp;
-
-            tile.MouseEnter += (_, _) =>
-            {
-                tile.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
-                tile.SetResourceReference(Border.BorderBrushProperty, "AccentBorderBrush");
-            };
-            tile.MouseLeave += (_, _) =>
-            {
-                tile.Background = Brushes.Transparent;
-                tile.BorderBrush = Brushes.Transparent;
-                if (Mouse.LeftButton != MouseButtonState.Pressed)
-                    _dragNewItem = null;
-            };
-
-            bool dragged = false;
-            tile.MouseLeftButtonDown += (_, e) =>
-            {
-                UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this));
-                dragged = false;
-                _dragStart = e.GetPosition(null);
-                _dragNewItem = (entry.Kind, entry.Filter);
-                _dragSourceStageIdx = -1;
-            };
-            tile.MouseMove += (_, e) =>
-            {
-                if (e.LeftButton != MouseButtonState.Pressed)
-                {
-                    if (_dragNewItem is { } armed && armed.Kind == entry.Kind && armed.Filter == entry.Filter)
-                        _dragNewItem = null;
-                    return;
-                }
-                if (_dragNewItem is { } cur && cur.Kind == entry.Kind && cur.Filter == entry.Filter)
-                {
-                    var diff = e.GetPosition(null) - _dragStart;
-                    if (Math.Abs(diff.X) > 6 || Math.Abs(diff.Y) > 6)
-                    {
-                        dragged = true;
-                        var data = new DataObject();
-                        data.SetData("RFPlannerNewKind", entry.Kind);
-                        if (entry.Filter.HasValue) data.SetData("RFPlannerNewFilter", entry.Filter.Value);
-                        DragDrop.DoDragDrop(tile, data, DragDropEffects.Copy);
-                        _dragNewItem = null;
-                        ResetAllDragVisuals();
-                    }
-                }
-            };
-            tile.MouseLeftButtonUp += (_, _) =>
-            {
-                if (!dragged && _dragNewItem is { } cur && cur.Kind == entry.Kind && cur.Filter == entry.Filter)
-                {
-                    UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this));
-                    int insertPos = _app.SelectedStageIndex >= 0 && _app.SelectedStageIndex < _app.Project.Stages.Count
-                        ? _app.SelectedStageIndex + 1
-                        : _app.Project.Stages.Count;
-                    _app.InsertStageAt(entry.Kind, insertPos, entry.Filter);
-                }
-                _dragNewItem = null;
-            };
-
-            _dockTiles.Add((tile, symIcon, lbl));
-            ComponentDockPanel.Children.Add(tile);
-        }
-        UpdateResponsiveDockTiles();
+        h.SelectionRing.Visibility = (h.IsSelected || h.IsFocused) ? Visibility.Visible : Visibility.Collapsed;
+        h.HoverActions.Visibility = (h.IsHovered || h.IsSelected) ? Visibility.Visible : Visibility.Collapsed;
+        h.DeleteBtn.Visibility = (h.IsHovered || h.IsSelected) ? Visibility.Visible : Visibility.Collapsed;
+        if (h.S2pBadge != null)
+            h.S2pBadge.Opacity = (h.IsHovered || h.IsSelected) ? 0.0 : 1.0;
+        h.Symbol.Tone = h.IsFaulted
+            ? RfIconTone.Danger
+            : (h.IsSelected || h.IsHovered) ? RfIconTone.Accent : RfIconTone.Normal;
+        string borderKey = h.IsHovered && !h.IsSelected && h.ActiveBorderKey == "HairlineStrongBrush"
+            ? "AccentBorderBrush"
+            : h.ActiveBorderKey;
+        h.Card.SetResourceReference(Border.BorderBrushProperty, borderKey);
     }
 
     private void ClearHoveredCardVisual()
     {
         if (_dragHoveredHandle != null)
         {
-            _dragHoveredHandle.Card.BorderThickness = new Thickness(_dragHoveredHandle.IsSelected ? 2 : 1);
-            _dragHoveredHandle.Card.SetResourceReference(Border.BorderBrushProperty, _dragHoveredHandle.ActiveBorderKey);
+            _dragHoveredHandle.DragLeftStrip.Visibility = Visibility.Collapsed;
+            _dragHoveredHandle.DragRightStrip.Visibility = Visibility.Collapsed;
             _dragHoveredHandle = null;
         }
     }
@@ -179,13 +75,16 @@ public partial class CascadeView
         foreach (var h in _cardHandles)
         {
             h.Card.Opacity = h.IsBypassed ? 0.65 : 1.0;
-            h.Card.BorderThickness = new Thickness(h.IsSelected ? 2 : 1);
-            h.Card.SetResourceReference(Border.BorderBrushProperty, h.ActiveBorderKey);
+            h.DragLeftStrip.Visibility = Visibility.Collapsed;
+            h.DragRightStrip.Visibility = Visibility.Collapsed;
+            SyncCardInteractiveVisual(h);
         }
-        foreach (var (tile, _, _) in _dockTiles)
+        foreach (var (tile, symIcon, lbl) in _dockTiles)
         {
             tile.Background = Brushes.Transparent;
             tile.BorderBrush = Brushes.Transparent;
+            symIcon.Tone = RfIconTone.Normal;
+            lbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
         }
     }
 
@@ -259,6 +158,18 @@ public partial class CascadeView
     private static string ResolveBgKey(StageResult s, bool selected) =>
         selected ? "AccentSoftBrush" : s.Bypassed ? "BypassSurfaceBrush" : "GlassCardBrush";
 
+    private static bool ShouldShowMarginBar(StageResult s) =>
+        !s.Bypassed && (s.Status == LevelStatus.Overloaded
+            || s.Status == LevelStatus.NearCompression
+            || s.LimiterClamped
+            || (s.BackoffToP1db.HasValue && s.BackoffToP1db.Value < 3.0));
+
+    private static bool IsStageFaulted(StageResult s) =>
+        s.ArchitectureWarning != null || s.Status == LevelStatus.Overloaded || s.SfbAllDisabled;
+
+    private static bool IsStageWarned(StageResult s) =>
+        !IsStageFaulted(s) && (s.Status == LevelStatus.NearCompression || s.LimiterClamped || s.SfbOutOfBand);
+
     private void UpdateCardsInPlace(EvaluationResult eval)
     {
         for (int i = 0; i < _cardHandles.Count && i < eval.Stages.Count; i++)
@@ -266,33 +177,35 @@ public partial class CascadeView
             var h = _cardHandles[i];
             var s = eval.Stages[i];
             bool selected = i == _app.SelectedStageIndex;
+            bool faulted = IsStageFaulted(s);
+            bool warned = IsStageWarned(s);
 
             string borderKey = ResolveBorderKey(s, selected);
             string bgKey = ResolveBgKey(s, selected);
 
             h.IsSelected = selected;
             h.IsBypassed = s.Bypassed;
-            if (h.ActiveBorderKey != borderKey)
-            {
-                h.ActiveBorderKey = borderKey;
-                h.Card.SetResourceReference(Border.BorderBrushProperty, borderKey);
-            }
+            h.IsFaulted = faulted;
+            h.ActiveBorderKey = borderKey;
             if (h.ActiveBgKey != bgKey)
             {
                 h.ActiveBgKey = bgKey;
                 h.Card.SetResourceReference(Border.BackgroundProperty, bgKey);
             }
-            var targetThick = new Thickness(selected ? 2 : 1);
-            var targetPad = selected ? new Thickness(4, 2, 4, 2) : new Thickness(5, 3, 5, 3);
-            if (h.Card.BorderThickness != targetThick) h.Card.BorderThickness = targetThick;
-            if (h.Card.Padding != targetPad) h.Card.Padding = targetPad;
+            if (faulted || warned)
+            {
+                h.FaultStrip.Visibility = Visibility.Visible;
+                h.FaultStrip.SetResourceReference(Border.BackgroundProperty, faulted ? "DangerBrush" : "WarningBrush");
+            }
+            else
+            {
+                h.FaultStrip.Visibility = Visibility.Collapsed;
+            }
             double targetOp = s.Bypassed ? 0.65 : 1.0;
             if (Math.Abs(h.Card.Opacity - targetOp) > 1e-3) h.Card.Opacity = targetOp;
 
-            var delVis = selected ? Visibility.Visible : Visibility.Collapsed;
-            if (h.DeleteBtn.Visibility != delVis) h.DeleteBtn.Visibility = delVis;
-
             if (h.Symbol.Bypassed != s.Bypassed) h.Symbol.Bypassed = s.Bypassed;
+            SyncCardInteractiveVisual(h);
 
             string bypHeader = s.Bypassed ? Pick("恢复本级 (Space)", "Restore Stage (Space)") : Pick("旁路本级 (Space)", "Bypass Stage (Space)");
             if (!Equals(h.BypassMenuItem.Header, bypHeader)) h.BypassMenuItem.Header = bypHeader;
@@ -305,13 +218,14 @@ public partial class CascadeView
                 if (h.GainValText.Text != gStr) h.GainValText.Text = gStr;
                 if (h.NfValText.Text != nfStr) h.NfValText.Text = nfStr;
                 if (h.PoutValText.Text != pStr) h.PoutValText.Text = pStr;
-                h.GainValText.SetResourceReference(TextBlock.ForegroundProperty,
-                    s.Bypassed ? "TextMutedBrush" : (s.StageGainDb >= 0 ? "AccentTextBrush" : "TextPrimaryBrush"));
+                h.GainValText.SetResourceReference(TextBlock.ForegroundProperty, s.Bypassed ? "TextMutedBrush" : "TextPrimaryBrush");
                 h.NfValText.SetResourceReference(TextBlock.ForegroundProperty, s.Bypassed ? "TextMutedBrush" : "TextPrimaryBrush");
                 h.PoutValText.SetResourceReference(TextBlock.ForegroundProperty, s.Bypassed ? "TextMutedBrush" : "TextSecondaryBrush");
             }
             if (h.MarginTrack != null)
             {
+                bool showBar = ShouldShowMarginBar(s);
+                h.MarginTrack.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
                 h.MarginTrack.ToolTip = s.BackoffToP1db.HasValue
                     ? Pick($"P1dB 裕量 {s.BackoffToP1db.Value:+0.0;-0.0;0.0} dB", $"P1dB Margin {s.BackoffToP1db.Value:+0.0;-0.0;0.0} dB")
                     : Pick("线性无压缩限制", "Linear (no compression limit)");
@@ -386,8 +300,8 @@ public partial class CascadeView
         bool hasSfb = eval.Stages.Any(x => x.Kind == StageKind.SwitchFilterBank);
         const double hGap = 14.0;
         const double vGap = 11.0;
-        double cardW = detailed ? 134.0 : 110.0;
-        double cardH = detailed ? 130.0 : (hasSfb ? 92.0 : 80.0);
+        double cardW = detailed ? 142.0 : 118.0;
+        double cardH = detailed ? 140.0 : (hasSfb ? 98.0 : 86.0);
 
         var cardsHost = new Grid { Background = Brushes.Transparent };
         var overlay = new ChainConnectorOverlay();
@@ -408,17 +322,20 @@ public partial class CascadeView
             int idx = i;
             var s = eval.Stages[i];
             bool selected = idx == _app.SelectedStageIndex;
+            bool faulted = IsStageFaulted(s);
+            bool warned = IsStageWarned(s);
 
             string borderKey = ResolveBorderKey(s, selected);
             string bgKey = ResolveBgKey(s, selected);
 
+            // Fixed 1px BorderThickness always -> zero layout jitter on select/focus/drag
             var card = new Border
             {
                 Width = cardW,
                 Height = cardH,
-                BorderThickness = new Thickness(selected ? 2 : 1),
-                CornerRadius = new CornerRadius(10),
-                Padding = selected ? new Thickness(4, 2, 4, 2) : new Thickness(5, 3, 5, 3),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(0),
                 Margin = new Thickness(0, 0, hGap, vGap),
                 Cursor = Cursors.Hand,
                 AllowDrop = true,
@@ -431,47 +348,26 @@ public partial class CascadeView
             card.SetResourceReference(Border.BackgroundProperty, bgKey);
             card.SetResourceReference(Border.BorderBrushProperty, borderKey);
 
-            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var topRow = new DockPanel { MinHeight = 15 };
-            var delX = new Button
-            {
-                Content = "×",
-                FontSize = 11,
-                FontWeight = FontWeights.Bold,
-                Padding = new Thickness(4, 0, 2, 0),
-                MinHeight = 15,
-                Background = Brushes.Transparent,
-                BorderThickness = new Thickness(0),
-                FocusVisualStyle = null,
-                Cursor = Cursors.Hand,
-                ToolTip = Loc.Get("Common.Delete"),
-                Visibility = selected ? Visibility.Visible : Visibility.Collapsed
-            };
-            delX.SetResourceReference(FrameworkElement.StyleProperty, "MicroIconButton");
-            delX.SetResourceReference(Button.ForegroundProperty, "DangerTextBrush");
-            DockPanel.SetDock(delX, Dock.Right);
-            delX.Click += (_, evArgs) =>
-            {
-                evArgs.Handled = true;
-                _app.DeleteStageAt(idx);
-            };
-            topRow.Children.Add(delX);
+            var cardRoot = new Grid();
+            var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(7, 4, 7, 4) };
+            var topRow = new DockPanel { MinHeight = 16 };
 
             bool hasS2p = _app.S2pMap.ContainsKey(s.Id);
             string? s2pPath = idx < _app.Project.Stages.Count ? _app.Project.Stages[idx].S2pPath : null;
             var s2pBadge = new Border
             {
-                CornerRadius = new CornerRadius(3),
-                Padding = new Thickness(3, 0, 3, 0),
-                Margin = new Thickness(2, 0, 2, 0),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(4, 0, 4, 0),
+                Margin = new Thickness(2, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
                 Visibility = hasS2p ? Visibility.Visible : Visibility.Collapsed,
+                Opacity = selected ? 0.0 : 1.0,
                 ToolTip = hasS2p ? (string.IsNullOrWhiteSpace(s2pPath) ? Pick("实测 S2P（已内嵌）", "Measured S2P (Embedded)") : Pick($"实测 S2P：{System.IO.Path.GetFileName(s2pPath)}", $"Measured S2P: {System.IO.Path.GetFileName(s2pPath)}")) : null
             };
             s2pBadge.SetResourceReference(Border.BackgroundProperty, "SuccessSoftBrush");
             s2pBadge.SetResourceReference(Border.BorderBrushProperty, "SuccessBorderBrush");
             s2pBadge.BorderThickness = new Thickness(1);
-            var s2pTb = new TextBlock { Text = "S2P", FontSize = 10.0, FontWeight = FontWeights.Bold };
+            var s2pTb = new TextBlock { Text = "S2P", FontSize = 11.0, FontWeight = FontWeights.SemiBold };
             s2pTb.SetResourceReference(TextBlock.ForegroundProperty, "SuccessTextBrush");
             s2pBadge.Child = s2pTb;
             DockPanel.SetDock(s2pBadge, Dock.Right);
@@ -488,16 +384,15 @@ public partial class CascadeView
                 StageKind.Attenuator => $"S{s.Index} · {s.EffectiveAttenuatorType.ShortLabel()}",
                 _ => $"S{s.Index} · {s.Kind.ShortLabel()}"
             };
-            var badgeTb = new TrackedTextBlock
+            var badgeTb = new TextBlock
             {
                 Text = badgeText,
-                FontSize = 10.0,
-                FontWeight = FontWeights.Bold,
-                FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),
-                LetterSpacing = 0.35,
+                FontSize = 12.0,
+                FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            badgeTb.SetResourceReference(TrackedTextBlock.ForegroundProperty, s.SfbAllDisabled ? "DangerTextBrush" : "AccentTextBrush");
+            badgeTb.SetResourceReference(TextBlock.ForegroundProperty, s.SfbAllDisabled ? "DangerTextBrush" : "TextMutedBrush");
             topRow.Children.Add(badgeTb);
             stack.Children.Add(topRow);
 
@@ -516,6 +411,8 @@ public partial class CascadeView
                 SfbBranchCount = s.Kind == StageKind.SwitchFilterBank ? s.SfbEnabledChannels : 3,
                 SfbActiveBranch = s.Kind == StageKind.SwitchFilterBank ? sfbVisActive : 1,
                 Bypassed = s.Bypassed,
+                Monochrome = true,
+                Tone = faulted ? RfIconTone.Danger : selected ? RfIconTone.Accent : RfIconTone.Normal,
                 Width = detailed ? 24 : 20,
                 Height = detailed ? 20 : 18,
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -523,16 +420,16 @@ public partial class CascadeView
             };
             stack.Children.Add(symbolIcon);
 
-            var nameTb = new TrackedTextBlock
+            var nameTb = new TextBlock
             {
                 Text = s.Name,
                 FontSize = 12.0,
-                FontWeight = FontWeights.Bold,
-                LetterSpacing = 0.65,
+                FontWeight = FontWeights.SemiBold,
                 TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 1, 0, 0)
             };
-            nameTb.SetResourceReference(TrackedTextBlock.ForegroundProperty, "TextPrimaryBrush");
+            nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             stack.Children.Add(nameTb);
 
             if (s.Kind == StageKind.SwitchFilterBank && idx < _app.Project.Stages.Count)
@@ -613,16 +510,15 @@ public partial class CascadeView
                 stack.Children.Add(chStrip);
             }
 
-            var footerText = new TrackedTextBlock
+            var footerText = new TextBlock
             {
                 Text = FormatCardFooterText(s),
-                FontSize = 10.0,
-                FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),
-                LetterSpacing = 0.25,
+                FontSize = 12.0,
                 TextAlignment = TextAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 Margin = new Thickness(0, 0, 0, detailed ? 2 : 0)
             };
-            footerText.SetResourceReference(TrackedTextBlock.ForegroundProperty, "TextMutedBrush");
+            footerText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             stack.Children.Add(footerText);
 
             TextBlock? gainValTb = null;
@@ -630,17 +526,17 @@ public partial class CascadeView
             TextBlock? poutValTb = null;
             Border? marginTrack = null;
             Border? marginFill = null;
-            double trackWidth = Math.Max(cardW - 14.0, 48.0);
+            double trackWidth = Math.Max(cardW - 16.0, 48.0);
             if (detailed && s.Kind != StageKind.SwitchFilterBank)
             {
                 var (gStr, nfStr, pStr) = FormatCardTelemetryRows(s);
                 var telBox = new Border
                 {
                     BorderThickness = new Thickness(0, 1, 0, 0),
-                    Padding = new Thickness(2, 2, 2, 2),
-                    Margin = new Thickness(0, 1, 0, 2)
+                    Padding = new Thickness(1, 2, 1, 1),
+                    Margin = new Thickness(0, 1, 0, 1)
                 };
-                telBox.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+                telBox.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
                 var telGrid = new Grid();
                 telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 telGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -648,16 +544,15 @@ public partial class CascadeView
                 telGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 telGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-                var telFont = new FontFamily("Segoe UI, Microsoft YaHei UI");
                 TextBlock AddTelRow(int row, string lbl, string val, string valBrush)
                 {
-                    var l = new TextBlock { Text = lbl, FontSize = 10.0, FontFamily = telFont, VerticalAlignment = VerticalAlignment.Center };
+                    var l = new TextBlock { Text = lbl, FontSize = 12.0, VerticalAlignment = VerticalAlignment.Center };
                     l.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
                     Grid.SetRow(l, row); Grid.SetColumn(l, 0);
                     telGrid.Children.Add(l);
                     var v = new TextBlock
                     {
-                        Text = val, FontSize = 10.0, FontFamily = telFont, FontWeight = FontWeights.Bold,
+                        Text = val, FontSize = 12.0, FontWeight = FontWeights.SemiBold,
                         HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center
                     };
                     Typography.SetNumeralAlignment(v, FontNumeralAlignment.Tabular);
@@ -667,7 +562,7 @@ public partial class CascadeView
                     return v;
                 }
 
-                gainValTb = AddTelRow(0, "G", gStr, s.StageGainDb >= 0 ? "AccentTextBrush" : "TextPrimaryBrush");
+                gainValTb = AddTelRow(0, "G", gStr, "TextPrimaryBrush");
                 nfValTb = AddTelRow(1, "NF", nfStr, "TextPrimaryBrush");
                 poutValTb = AddTelRow(2, "Pout", pStr, "TextSecondaryBrush");
                 telBox.Child = telGrid;
@@ -682,6 +577,7 @@ public partial class CascadeView
                     Height = 3,
                     CornerRadius = new CornerRadius(1.5),
                     HorizontalAlignment = HorizontalAlignment.Stretch,
+                    Visibility = ShouldShowMarginBar(s) ? Visibility.Visible : Visibility.Collapsed,
                     ToolTip = s.BackoffToP1db.HasValue
                         ? Pick($"P1dB 裕量 {s.BackoffToP1db.Value:+0.0;-0.0;0.0} dB", $"P1dB Margin {s.BackoffToP1db.Value:+0.0;-0.0;0.0} dB")
                         : Pick("线性无压缩限制", "Linear (no compression limit)")
@@ -699,7 +595,85 @@ public partial class CascadeView
                 stack.Children.Add(marginTrack);
             }
 
-            card.Child = stack;
+            // Overlay layers: fault strip, inner focus/selection ring, zero-shift drag indicators, hover quick-actions
+            var faultStrip = new Border
+            {
+                Width = 3,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                IsHitTestVisible = false,
+                Visibility = (faulted || warned) ? Visibility.Visible : Visibility.Collapsed
+            };
+            if (faulted || warned)
+                faultStrip.SetResourceReference(Border.BackgroundProperty, faulted ? "DangerBrush" : "WarningBrush");
+
+            var selectionRing = new Border
+            {
+                BorderThickness = new Thickness(2),
+                CornerRadius = new CornerRadius(7),
+                IsHitTestVisible = false,
+                Visibility = selected ? Visibility.Visible : Visibility.Collapsed
+            };
+            selectionRing.SetResourceReference(Border.BorderBrushProperty, "FocusRingBrush");
+
+            var dragLeft = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            dragLeft.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+            var dragRight = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Right, IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+            dragRight.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+
+            var hoverPanel = new StackPanel { Orientation = Orientation.Horizontal };
+            var bypMicro = new Button
+            {
+                Content = "⏻", FontSize = 11, Padding = new Thickness(3, 0, 3, 0), MinHeight = 16,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), FocusVisualStyle = null, Cursor = Cursors.Hand,
+                ToolTip = s.Bypassed ? Pick("恢复本级 (Space)", "Restore Stage (Space)") : Pick("旁路本级 (Space)", "Bypass Stage (Space)")
+            };
+            bypMicro.SetResourceReference(FrameworkElement.StyleProperty, "MicroIconButton");
+            bypMicro.SetResourceReference(Button.ForegroundProperty, "TextSecondaryBrush");
+            bypMicro.Click += (_, evArgs) => { evArgs.Handled = true; _app.ToggleBypassAt(idx); };
+
+            var editMicro = new Button
+            {
+                Content = "✎", FontSize = 11, Padding = new Thickness(3, 0, 3, 0), MinHeight = 16,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), FocusVisualStyle = null, Cursor = Cursors.Hand,
+                ToolTip = Loc.Get("Cascade.Ctx.Edit")
+            };
+            editMicro.SetResourceReference(FrameworkElement.StyleProperty, "MicroIconButton");
+            editMicro.SetResourceReference(Button.ForegroundProperty, "TextSecondaryBrush");
+            editMicro.Click += (_, evArgs) => { evArgs.Handled = true; OpenStageEditor(idx); };
+
+            var delX = new Button
+            {
+                Content = "×", FontSize = 12, FontWeight = FontWeights.Bold, Padding = new Thickness(3, 0, 3, 0), MinHeight = 16,
+                Background = Brushes.Transparent, BorderThickness = new Thickness(0), FocusVisualStyle = null, Cursor = Cursors.Hand,
+                ToolTip = Loc.Get("Common.Delete"), Visibility = selected ? Visibility.Visible : Visibility.Collapsed
+            };
+            delX.SetResourceReference(FrameworkElement.StyleProperty, "MicroIconButton");
+            delX.SetResourceReference(Button.ForegroundProperty, "DangerTextBrush");
+            delX.Click += (_, evArgs) => { evArgs.Handled = true; _app.DeleteStageAt(idx); };
+
+            hoverPanel.Children.Add(bypMicro);
+            hoverPanel.Children.Add(editMicro);
+            hoverPanel.Children.Add(delX);
+
+            var hoverActions = new Border
+            {
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Top,
+                Margin = new Thickness(0, 3, 4, 0),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(1, 0, 1, 0),
+                Visibility = selected ? Visibility.Visible : Visibility.Collapsed,
+                Child = hoverPanel
+            };
+            hoverActions.SetResourceReference(Border.BackgroundProperty, "GlassCardBrush");
+
+            cardRoot.Children.Add(stack);
+            cardRoot.Children.Add(faultStrip);
+            cardRoot.Children.Add(selectionRing);
+            cardRoot.Children.Add(dragLeft);
+            cardRoot.Children.Add(dragRight);
+            cardRoot.Children.Add(hoverActions);
+            card.Child = cardRoot;
 
             var cardMenu = new ContextMenu();
             var miEdit = new MenuItem { Header = Loc.Get("Cascade.Ctx.Edit") };
@@ -730,6 +704,11 @@ public partial class CascadeView
             var handle = new StageCardHandle
             {
                 Card = card,
+                SelectionRing = selectionRing,
+                FaultStrip = faultStrip,
+                DragLeftStrip = dragLeft,
+                DragRightStrip = dragRight,
+                HoverActions = hoverActions,
                 DeleteBtn = delX,
                 BypassMenuItem = miByp,
                 Symbol = symbolIcon,
@@ -744,9 +723,21 @@ public partial class CascadeView
                 ActiveBorderKey = borderKey,
                 ActiveBgKey = bgKey,
                 IsSelected = selected,
+                IsFaulted = faulted,
                 IsBypassed = s.Bypassed
             };
             _cardHandles.Add(handle);
+
+            card.MouseEnter += (_, _) => { handle.IsHovered = true; SyncCardInteractiveVisual(handle); };
+            card.MouseLeave += (_, _) =>
+            {
+                handle.IsHovered = false;
+                SyncCardInteractiveVisual(handle);
+                if (Mouse.LeftButton != MouseButtonState.Pressed && _dragSourceStageIdx == idx)
+                    _dragSourceStageIdx = -1;
+            };
+            card.GotKeyboardFocus += (_, _) => { handle.IsFocused = true; SyncCardInteractiveVisual(handle); };
+            card.LostKeyboardFocus += (_, _) => { handle.IsFocused = false; SyncCardInteractiveVisual(handle); };
 
             card.MouseLeftButtonDown += (_, e) =>
             {
@@ -768,11 +759,6 @@ public partial class CascadeView
                 UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this));
                 card.Focus();
                 _app.SelectStage(idx);
-            };
-            card.MouseLeave += (_, _) =>
-            {
-                if (Mouse.LeftButton != MouseButtonState.Pressed && _dragSourceStageIdx == idx)
-                    _dragSourceStageIdx = -1;
             };
             card.MouseLeftButtonUp += (_, _) =>
             {
@@ -808,8 +794,8 @@ public partial class CascadeView
                 bool before = p.X < card.ActualWidth * 0.5;
                 if (e.Data.GetDataPresent("RFPlannerNewKind"))
                 {
-                    card.BorderThickness = before ? new Thickness(3, 1, 1, 1) : new Thickness(1, 1, 3, 1);
-                    card.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                    handle.DragLeftStrip.Visibility = before ? Visibility.Visible : Visibility.Collapsed;
+                    handle.DragRightStrip.Visibility = before ? Visibility.Collapsed : Visibility.Visible;
                     _dragHoveredHandle = handle;
                     e.Effects = DragDropEffects.Copy;
                     e.Handled = true;
@@ -820,15 +806,15 @@ public partial class CascadeView
                     int to = CascadeEngine.NormalizeDragReorderTarget(from, idx, before, _app.Project.Stages.Count);
                     if (to == from)
                     {
-                        card.BorderThickness = new Thickness(handle.IsSelected ? 2 : 1);
-                        card.SetResourceReference(Border.BorderBrushProperty, handle.ActiveBorderKey);
+                        handle.DragLeftStrip.Visibility = Visibility.Collapsed;
+                        handle.DragRightStrip.Visibility = Visibility.Collapsed;
                         _dragHoveredHandle = null;
                         e.Effects = DragDropEffects.None;
                         e.Handled = true;
                         return;
                     }
-                    card.BorderThickness = before ? new Thickness(3, 1, 1, 1) : new Thickness(1, 1, 3, 1);
-                    card.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+                    handle.DragLeftStrip.Visibility = before ? Visibility.Visible : Visibility.Collapsed;
+                    handle.DragRightStrip.Visibility = before ? Visibility.Collapsed : Visibility.Visible;
                     _dragHoveredHandle = handle;
                     e.Effects = DragDropEffects.Move;
                     e.Handled = true;
@@ -836,8 +822,8 @@ public partial class CascadeView
             };
             card.DragLeave += (_, _) =>
             {
-                card.BorderThickness = new Thickness(handle.IsSelected ? 2 : 1);
-                card.SetResourceReference(Border.BorderBrushProperty, handle.ActiveBorderKey);
+                handle.DragLeftStrip.Visibility = Visibility.Collapsed;
+                handle.DragRightStrip.Visibility = Visibility.Collapsed;
                 if (ReferenceEquals(_dragHoveredHandle, handle))
                     _dragHoveredHandle = null;
             };

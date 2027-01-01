@@ -26,8 +26,8 @@
             <DockPanel LastChildFill="True">
                 <!-- Brand Header -->
                 <DockPanel DockPanel.Dock="Top" Margin="2,0,2,8">
-                    <Button x:Name="SidebarToggleBtn" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}"
-                            Width="28" Height="26" Padding="0" Click="ToggleSidebar_Click" ToolTip="{loc:Tr Nav.CollapseSidebarTip}">
+                    <Button x:Name="SidebarToggleBtn" DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}"
+                            Width="28" Height="28" Padding="0" Click="ToggleSidebar_Click" ToolTip="{loc:Tr Nav.CollapseSidebarTip}">
                         <ctrl:LucideIcon Icon="PanelLeft" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                     </Button>
                     <StackPanel x:Name="BrandTextPanel" Orientation="Horizontal" VerticalAlignment="Center">
@@ -43,7 +43,7 @@
                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                     <TextBlock x:Name="NavGroupPlanLbl" Text="{loc:Tr Nav.Group.Design}" FontSize="12" FontWeight="Bold"
                                Foreground="{DynamicResource TextMutedBrush}" Margin="10,2,0,3" />
-                    <Button x:Name="NavFreqPlanBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="FreqPlan" Margin="0,0,0,5" ToolTip="{loc:Tr Nav.FreqPlanTip}">
+                    <Button x:Name="NavFreqPlanBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="FreqPlan" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.FreqPlanTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="Layers" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
@@ -52,7 +52,7 @@
                         </DockPanel>
                     </Button>
 
-                    <Button x:Name="NavCascadeBtn" Style="{StaticResource NavButtonActive}" Click="Nav_Click" Tag="Cascade" Margin="0,0,0,5" ToolTip="{loc:Tr Nav.CascadeTip}">
+                    <Button x:Name="NavCascadeBtn" Style="{StaticResource NavButtonActive}" Click="Nav_Click" Tag="Cascade" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.CascadeTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="Activity" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
@@ -62,7 +62,7 @@
                     </Button>
 
                     <TextBlock x:Name="NavGroupVerifyLbl" Text="{loc:Tr Nav.Group.Verify}" FontSize="12" FontWeight="Bold"
-                               Foreground="{DynamicResource TextMutedBrush}" Margin="10,2,0,3" />
+                               Foreground="{DynamicResource TextMutedBrush}" Margin="10,10,0,3" />
                     <Button x:Name="NavPlotsBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Plots" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.PlotsTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -95,7 +95,7 @@
                             </StackPanel>
                         </DockPanel>
                     </Button>
-                    <Button x:Name="NavVerifyBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="VerifyCenter" Margin="0,0,0,5" ToolTip="{loc:Tr Nav.VerifyCenterTip}">
+                    <Button x:Name="NavVerifyBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="VerifyCenter" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.VerifyCenterTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="ShieldCheck" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,9,0" />
@@ -105,7 +105,7 @@
                     </Button>
 
                     <TextBlock x:Name="NavGroupDeliverLbl" Text="{loc:Tr Nav.Group.Deliver}" FontSize="12" FontWeight="Bold"
-                               Foreground="{DynamicResource TextMutedBrush}" Margin="10,2,0,3" />
+                               Foreground="{DynamicResource TextMutedBrush}" Margin="10,10,0,3" />
                     <Button x:Name="NavDiagramBtn" Style="{StaticResource NavButton}" Click="Nav_Click" Tag="Diagram" Margin="0,0,0,2" ToolTip="{loc:Tr Nav.DiagramTip}">
                         <DockPanel VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -129,12 +129,12 @@
                         BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,2"
                         Cursor="Hand" MouseLeftButtonDown="ToggleSidebar_Click" ToolTip="{loc:Tr Nav.ExpandSidebarTip}">
                     <StackPanel HorizontalAlignment="Center">
-                        <TextBlock x:Name="MiniFreqText" FontSize="11" FontWeight="Bold" HorizontalAlignment="Center"
+                        <TextBlock x:Name="MiniFreqText" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
                                    Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
-                        <TextBlock x:Name="MiniPinText" FontSize="11" HorizontalAlignment="Center" Margin="0,2,0,2"
+                        <TextBlock x:Name="MiniPinText" FontSize="12" HorizontalAlignment="Center" Margin="0,2,0,2"
                                    Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
                         <Border CornerRadius="4" Padding="4,1" Background="{DynamicResource AccentSoftBrush}" HorizontalAlignment="Center">
-                            <TextBlock x:Name="MiniDirText" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
+                            <TextBlock x:Name="MiniDirText" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" />
                         </Border>
                     </StackPanel>
                 </Border>
@@ -151,7 +151,7 @@
                                 <Border x:Name="SideStateBadge" DockPanel.Dock="Right" CornerRadius="4" Padding="5,1" Margin="4,0,4,0"
                                         Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1"
                                         VerticalAlignment="Center">
-                                    <TextBlock x:Name="SideStateBadgeText" FontSize="11" FontWeight="Bold"
+                                    <TextBlock x:Name="SideStateBadgeText" FontSize="12" FontWeight="Bold"
                                                Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="92" />
                                 </Border>
                                 <TextBlock Text="{loc:Tr Side.OperatingPoint}" FontSize="12" FontWeight="Bold"
@@ -243,7 +243,7 @@
                                 </StackPanel>
                             </Grid>
 
-                            <TextBlock x:Name="SideBandText" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                            <TextBlock x:Name="SideBandText" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                             <!-- Inline Validation Error Hint (never silently drop invalid inputs!) -->
                             <TextBlock x:Name="SideInputErrText" Visibility="Collapsed" Margin="0,5,0,0"
@@ -284,8 +284,8 @@
                       </Grid>
                       <DockPanel LastChildFill="True">
                           <Button x:Name="ArchitectureButton" Style="{StaticResource MicroIconButton}" Click="Architecture_Click"
-                                  Padding="0" Margin="0,0,8,0" FontSize="11" HorizontalAlignment="Left" />
-                          <TextBlock x:Name="TopStateText" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                  Padding="0" Margin="0,0,8,0" FontSize="12" HorizontalAlignment="Left" />
+                          <TextBlock x:Name="TopStateText" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
                                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                       </DockPanel>
                     </StackPanel>
@@ -296,12 +296,12 @@
                                 Margin="0,0,6,0" Visibility="Collapsed" ToolTip="{loc:Tr Top.UpdateBadgeTip}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <ctrl:LucideIcon Icon="Download" Size="12" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,4,0" />
-                                <TextBlock x:Name="UpdateBadgeText" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock x:Name="UpdateBadgeText" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <!-- 1. Unified File Menu (New / 3 Core Templates / Open / Save / Appearance Theme) -->
-                        <Button x:Name="FileMenuBtn" Style="{StaticResource MiniPillButton}" Click="FileMenu_Click" Margin="0,0,6,0" ToolTip="{loc:Tr Top.FileBtnTip}">
+                        <!-- 1. Unified File Menu + Ghost Undo/Redo -->
+                        <Button x:Name="FileMenuBtn" Style="{StaticResource GhostButton}" Click="FileMenu_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Top.FileBtnTip}">
                             <Button.ContextMenu>
                                 <ContextMenu x:Name="FileContextMenu">
                                     <MenuItem Header="{loc:Tr Menu.File.NewBlank}" InputGestureText="Ctrl+N" Click="PresetBlank_Click" />
@@ -326,24 +326,22 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ctrl:LucideIcon Icon="FolderOpen" Size="13" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                                <ctrl:LucideIcon Icon="FolderOpen" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
                                 <TextBlock Text="{loc:Tr Top.FileBtn}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <!-- 2. Icon-Only Undo / Redo / Theme -->
-                        <Button x:Name="UndoBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="Undo_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Top.UndoTip}">
-                            <ctrl:LucideIcon Icon="Undo" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
+                        <Button x:Name="UndoBtn" Style="{StaticResource GhostIconButton}" Click="Undo_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Top.UndoTip}">
+                            <ctrl:LucideIcon Icon="Undo" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                         </Button>
-                        <Button x:Name="RedoBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="Redo_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Top.RedoTip}">
-                            <ctrl:LucideIcon Icon="Redo" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
-                        </Button>
-                        <Button x:Name="TopThemeToggleBtn" Style="{StaticResource MiniPillButton}" Width="28" Padding="0" Click="ThemeToggle_Click" Margin="0,0,8,0" ToolTip="{loc:Tr Top.ThemeBtnTip}">
-                            <ctrl:LucideIcon x:Name="TopThemeIcon" Icon="Moon" Size="13.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
+                        <Button x:Name="RedoBtn" Style="{StaticResource GhostIconButton}" Click="Redo_Click" Margin="0,0,4,0" ToolTip="{loc:Tr Top.RedoTip}">
+                            <ctrl:LucideIcon Icon="Redo" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                         </Button>
 
-                        <!-- 3. Always-Visible Spec Bus Pill + Quick Spec Checklist Dropdown -->
-                        <Grid Margin="0,0,6,0">
+                        <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="4,0,8,0" VerticalAlignment="Center" />
+
+                        <!-- 2. Always-Visible Spec Bus Pill (Single colored visual focal point in top bar) -->
+                        <Grid Margin="0,0,4,0">
                             <Button x:Name="TopSpecBtn" Style="{StaticResource MiniPillButton}" Click="TopSpec_Click"
                                     ToolTip="{loc:Tr Top.SpecBtnTip}">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -362,17 +360,18 @@
                             </Popup>
                         </Grid>
 
-                        <!-- 4. Global Library & RF Tools Drawer Trigger (Decoupled from left workflow nav) -->
-                        <Button x:Name="TopLibDrawerBtn" Style="{StaticResource MiniPillButton}" Click="ToggleGlobalLibDrawer_Click" Margin="0,0,6,0"
+                        <Border Width="1" Height="16" Background="{DynamicResource DividerBrush}" Margin="4,0,4,0" VerticalAlignment="Center" />
+
+                        <!-- 3. Ghost Utility Actions: Library Drawer / Export / Theme -->
+                        <Button x:Name="TopLibDrawerBtn" Style="{StaticResource GhostButton}" Click="ToggleGlobalLibDrawer_Click" Margin="0,0,2,0"
                                 ToolTip="{loc:Tr Top.LibDrawerTip}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ctrl:LucideIcon Icon="Cpu" Size="13" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,5,0" />
+                                <ctrl:LucideIcon Icon="Cpu" Size="14" StrokeBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Margin="0,0,5,0" />
                                 <TextBlock Text="{loc:Tr Top.LibDrawerBtn}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
 
-                        <!-- 5. Unified Export Menu -->
-                        <Button x:Name="TopExportBtn" Style="{StaticResource MiniPillButton}" Click="TopExportMenu_Click" ToolTip="{loc:Tr Top.ExportBtnTip}">
+                        <Button x:Name="TopExportBtn" Style="{StaticResource GhostButton}" Click="TopExportMenu_Click" Margin="0,0,2,0" ToolTip="{loc:Tr Top.ExportBtnTip}">
                             <Button.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="{loc:Tr Menu.Export.Word}" Click="ExportWord_Click" />
@@ -383,9 +382,13 @@
                                 </ContextMenu>
                             </Button.ContextMenu>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <ctrl:LucideIcon Icon="Download" Size="13" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
+                                <ctrl:LucideIcon Icon="Download" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
                                 <TextBlock Text="{loc:Tr Top.ExportBtn}" VerticalAlignment="Center" />
                             </StackPanel>
+                        </Button>
+
+                        <Button x:Name="TopThemeToggleBtn" Style="{StaticResource GhostIconButton}" Click="ThemeToggle_Click" ToolTip="{loc:Tr Top.ThemeBtnTip}">
+                            <ctrl:LucideIcon x:Name="TopThemeIcon" Icon="Moon" Size="14" StrokeBrush="{DynamicResource TextSecondaryBrush}" />
                         </Button>
                     </StackPanel>
                 </Grid>
@@ -437,7 +440,7 @@
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="StatusUnitToggleBtn" Content="MHz" Style="{StaticResource CompactPillButton}"
-                                Width="44" Height="19" Padding="0" FontSize="11" Margin="0,0,8,0" Click="GlobalFreqUnitToggle_Click"
+                                Width="44" Height="19" Padding="0" FontSize="12" Margin="0,0,8,0" Click="GlobalFreqUnitToggle_Click"
                                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                 ToolTip="{loc:Tr Status.FreqUnitTip}" />
                         <TextBlock x:Name="StatusBarMarginText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"

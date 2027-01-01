@@ -82,7 +82,8 @@ internal static class Batch7DesktopAuditTests
                     int cardIdx = 0;
                     foreach (Border card in wrap!.Children.OfType<Border>())
                     {
-                        var stack = card.Child as StackPanel;
+                        var stack = card.Child as StackPanel
+                            ?? (card.Child as Grid)?.Children.OfType<StackPanel>().FirstOrDefault();
                         assert(stack != null, $"Card {cardIdx} child StackPanel missing");
                         double innerAvailH = card.Height
                             - card.BorderThickness.Top - card.BorderThickness.Bottom
@@ -96,9 +97,10 @@ internal static class Batch7DesktopAuditTests
                                 $"Compact normal card #{cardIdx + 1} has excessive vertical blank space: innerAvail={innerAvailH:F1}px vs content={stack.DesiredSize.Height:F1}px");
                         }
 
-                        var tracked = stack.Children.OfType<TrackedTextBlock>().FirstOrDefault();
-                        assert(tracked != null && tracked.LetterSpacing >= 0.4 && tracked.Text == app.Project.Stages[cardIdx].Name,
-                            $"Card #{cardIdx + 1} stage name must use TrackedTextBlock with unmodified Text and subtle letter spacing");
+                        var nameBlock = stack.Children.OfType<TextBlock>()
+                            .FirstOrDefault(tb => tb.Text == app.Project.Stages[cardIdx].Name);
+                        assert(nameBlock != null && nameBlock.FontSize >= 12.0,
+                            $"Card #{cardIdx + 1} stage name must render unmodified Text at >= 12px without artificial CJK tracking");
                         cardIdx++;
                     }
 

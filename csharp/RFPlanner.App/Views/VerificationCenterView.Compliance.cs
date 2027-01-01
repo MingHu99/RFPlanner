@@ -28,12 +28,15 @@ public partial class VerificationCenterView
         _lastCompliance = res;
 
         bool ok = res.OverallPassed;
-        CompPassBadge.SetResourceReference(Border.BackgroundProperty, ok ? "SuccessSoftBrush" : "DangerSoftBrush");
-        CompPassBadge.SetResourceReference(Border.BorderBrushProperty, ok ? "SuccessBorderBrush" : "DangerBorderBrush");
-        CompPassBadgeText.SetResourceReference(TextBlock.ForegroundProperty, ok ? "SuccessTextBrush" : "DangerTextBrush");
+        int total = Math.Max(res.PassCount + res.TightCount + res.FailCount, 1);
+        CompPassBarCol.Width = new GridLength(res.PassCount, GridUnitType.Star);
+        CompTightBarCol.Width = new GridLength(res.TightCount, GridUnitType.Star);
+        CompFailBarCol.Width = new GridLength(res.FailCount, GridUnitType.Star);
+        CompPassBadgeText.SetResourceReference(TextBlock.ForegroundProperty, ok ? "TextPrimaryBrush" : "DangerTextBrush");
         CompPassBadgeText.Text = Pick(
-            $"通过率 {res.PassRatePct:F0}% · 通过 {res.PassCount} / 紧 {res.TightCount} / 败 {res.FailCount}",
-            $"Pass {res.PassRatePct:F0}% · {res.PassCount} Pass / {res.TightCount} Tight / {res.FailCount} Fail");
+            $"通过 {res.PassRatePct:F0}%（{res.PassCount} 通过 / {res.TightCount} 紧 / {res.FailCount} 败）",
+            $"Pass {res.PassRatePct:F0}% ({res.PassCount} OK / {res.TightCount} Tight / {res.FailCount} Fail)");
+        _ = total;
         CompJumpWorstBtn.IsEnabled = res.GlobalWorstCell != null && res.GlobalWorstCell.IsFeasible;
         CompRestorePointBtn.Visibility = _app.HasPreJumpCorner ? Visibility.Visible : Visibility.Collapsed;
 
@@ -49,101 +52,149 @@ public partial class VerificationCenterView
 
         var inv = CultureInfo.InvariantCulture;
         int fCount = res.FreqPointsMhz.Count;
-        var grid = new Grid();
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(136) });
+        var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 104 }); // State group header
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(50) });              // Temp sub-header
         for (int c = 0; c < fCount; c++)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(56) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 54 });
 
         // Header row: frequencies
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        var cornerHdr = new TextBlock
+        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
+        var hdrLine = new Border { BorderThickness = new Thickness(0, 0, 0, 1) };
+        hdrLine.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+        Grid.SetRow(hdrLine, 0);
+        Grid.SetColumnSpan(hdrLine, fCount + 2);
+        grid.Children.Add(hdrLine);
+
+        var stateHdr = new TextBlock
         {
-            Text = Pick("工况 · 温度 \\ 频点", "State · Temp \\ Freq"),
-            FontSize = 11,
+            Text = Pick("工况", "State"),
+            FontSize = 12,
             FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(4, 2, 6, 6),
+            Margin = new Thickness(6, 0, 8, 2),
             VerticalAlignment = VerticalAlignment.Center
         };
-        cornerHdr.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-        Grid.SetRow(cornerHdr, 0);
-        Grid.SetColumn(cornerHdr, 0);
-        grid.Children.Add(cornerHdr);
+        stateHdr.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        Grid.SetRow(stateHdr, 0); Grid.SetColumn(stateHdr, 0);
+        grid.Children.Add(stateHdr);
 
+        var tempHdr = new TextBlock
+        {
+            Text = Pick("温度", "Temp"),
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(2, 0, 8, 2),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        tempHdr.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
+        Grid.SetRow(tempHdr, 0); Grid.SetColumn(tempHdr, 1);
+        grid.Children.Add(tempHdr);
+
+        var colHdrBorders = new Border[fCount];
+        var colHdrTexts = new TextBlock[fCount];
         for (int c = 0; c < fCount; c++)
         {
             double f = res.FreqPointsMhz[c];
             var fTxt = new TextBlock
             {
                 Text = f >= 1000.0 ? string.Format(inv, "{0:0.##}G", f / 1000.0) : string.Format(inv, "{0:0.#}M", f),
-                FontSize = 11,
+                FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(2, 2, 2, 6)
+                VerticalAlignment = VerticalAlignment.Center
             };
+            System.Windows.Documents.Typography.SetNumeralAlignment(fTxt, FontNumeralAlignment.Tabular);
             fTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
-            Grid.SetRow(fTxt, 0);
-            Grid.SetColumn(fTxt, c + 1);
-            grid.Children.Add(fTxt);
+            var fHdr = new Border { CornerRadius = new CornerRadius(4), Padding = new Thickness(2, 2, 2, 2), Child = fTxt };
+            colHdrBorders[c] = fHdr;
+            colHdrTexts[c] = fTxt;
+            Grid.SetRow(fHdr, 0); Grid.SetColumn(fHdr, c + 2);
+            grid.Children.Add(fHdr);
         }
 
-        // Data rows: actual (State x Temp) pairs present in res.Cells
+        // Group rows by StateIndex so State name spans its temperature rows without truncation
         var lookup = res.Cells.ToDictionary(x => (x.StateIndex, x.TempC, x.FreqMhz));
-        var rowKeys = res.Cells
+        var stateGroups = res.Cells
             .Select(x => (x.StateIndex, x.StateName, x.TempC))
             .Distinct()
+            .GroupBy(x => (x.StateIndex, x.StateName))
             .ToList();
+
         int rowIdx = 1;
-        foreach (var (sIdx, sName, tempC) in rowKeys)
+        foreach (var group in stateGroups)
         {
-                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(32) });
-                var rowLbl = new TextBlock
+            var temps = group.Select(x => x.TempC).ToList();
+            int groupStartRow = rowIdx;
+            int groupSpan = temps.Count;
+
+            var stateCell = new Border
+            {
+                BorderThickness = new Thickness(0, 0, 1, 1),
+                Padding = new Thickness(6, 2, 10, 2)
+            };
+            stateCell.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+            var stateLbl = new TextBlock
+            {
+                Text = group.Key.StateName,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = group.Key.StateName
+            };
+            stateLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            stateCell.Child = stateLbl;
+            Grid.SetRow(stateCell, groupStartRow);
+            Grid.SetRowSpan(stateCell, groupSpan);
+            Grid.SetColumn(stateCell, 0);
+            grid.Children.Add(stateCell);
+
+            for (int ti = 0; ti < temps.Count; ti++)
+            {
+                double tempC = temps[ti];
+                bool isLastInGroup = ti == temps.Count - 1;
+                grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
+
+                var tempLbl = new TextBlock
                 {
-                    Text = $"{sName} · {tempC:0}°C",
-                    FontSize = 11.5,
+                    Text = $"{tempC:0}°C",
+                    FontSize = 12,
+                    HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    Margin = new Thickness(4, 0, 6, 0),
-                    ToolTip = $"{sName} @ {tempC:0}°C"
+                    Margin = new Thickness(4, 0, 8, 0)
                 };
-                rowLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-                Grid.SetRow(rowLbl, rowIdx);
-                Grid.SetColumn(rowLbl, 0);
-                grid.Children.Add(rowLbl);
+                System.Windows.Documents.Typography.SetNumeralAlignment(tempLbl, FontNumeralAlignment.Tabular);
+                tempLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                var tempCell = new Border
+                {
+                    BorderThickness = new Thickness(0, 0, 1, isLastInGroup ? 1 : 0.5),
+                    Child = tempLbl
+                };
+                tempCell.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+                Grid.SetRow(tempCell, rowIdx);
+                Grid.SetColumn(tempCell, 1);
+                grid.Children.Add(tempCell);
 
                 for (int c = 0; c < fCount; c++)
                 {
                     double f = res.FreqPointsMhz[c];
-                    if (!lookup.TryGetValue((sIdx, tempC, f), out var cell)) continue;
+                    if (!lookup.TryGetValue((group.Key.StateIndex, tempC, f), out var cell)) continue;
 
-                    string bgKey = cell.Status switch
-                    {
-                        ComplianceStatus.Pass => "SuccessSoftBrush",
-                        ComplianceStatus.Tight => "WarningSoftBrush",
-                        _ => "DangerSoftBrush"
-                    };
-                    string bdKey = cell.Status switch
-                    {
-                        ComplianceStatus.Pass => "SuccessBorderBrush",
-                        ComplianceStatus.Tight => "WarningBorderBrush",
-                        _ => "DangerBorderBrush"
-                    };
-                    string fgKey = cell.Status switch
-                    {
-                        ComplianceStatus.Pass => "SuccessTextBrush",
-                        ComplianceStatus.Tight => "WarningTextBrush",
-                        _ => "DangerTextBrush"
-                    };
+                    // Quiet Heatmap: passing cells stay neutral/calm; only Tight (Amber) and Fail (Red) carry color
+                    bool isFail = cell.Status == ComplianceStatus.Fail;
+                    bool isTight = cell.Status == ComplianceStatus.Tight;
+                    string fgKey = isFail ? "DangerTextBrush" : isTight ? "WarningTextBrush" : "TextMutedBrush";
 
                     var border = new Border
                     {
-                        CornerRadius = new CornerRadius(5),
-                        BorderThickness = new Thickness(1),
-                        Margin = new Thickness(2),
+                        BorderThickness = new Thickness(0, 0, 0.5, isLastInGroup ? 1 : 0.5),
                         Cursor = cell.IsFeasible ? Cursors.Hand : Cursors.Arrow,
                         ToolTip = BuildCellTooltip(cell)
                     };
-                    border.SetResourceReference(Border.BackgroundProperty, bgKey);
-                    border.SetResourceReference(Border.BorderBrushProperty, bdKey);
+                    if (isFail) border.SetResourceReference(Border.BackgroundProperty, "DangerSoftBrush");
+                    else if (isTight) border.SetResourceReference(Border.BackgroundProperty, "WarningSoftBrush");
+                    else border.Background = System.Windows.Media.Brushes.Transparent;
+                    border.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
 
                     string label = !cell.IsFeasible
                         ? "N/A"
@@ -151,13 +202,32 @@ public partial class VerificationCenterView
                     var tb = new TextBlock
                     {
                         Text = label,
-                        FontSize = 11,
-                        FontWeight = FontWeights.Bold,
+                        FontSize = 12,
+                        FontWeight = isFail ? FontWeights.Bold : isTight ? FontWeights.SemiBold : FontWeights.Normal,
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Center
                     };
+                    System.Windows.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
                     tb.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
                     border.Child = tb;
+
+                    int colCap = c;
+                    border.MouseEnter += (_, _) =>
+                    {
+                        colHdrBorders[colCap].SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+                        colHdrTexts[colCap].SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+                        tempCell.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+                        tempLbl.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+                        if (!isFail && !isTight) border.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+                    };
+                    border.MouseLeave += (_, _) =>
+                    {
+                        colHdrBorders[colCap].Background = System.Windows.Media.Brushes.Transparent;
+                        colHdrTexts[colCap].SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                        tempCell.Background = System.Windows.Media.Brushes.Transparent;
+                        tempLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                        if (!isFail && !isTight) border.Background = System.Windows.Media.Brushes.Transparent;
+                    };
 
                     if (cell.IsFeasible)
                     {
@@ -167,10 +237,11 @@ public partial class VerificationCenterView
                     }
 
                     Grid.SetRow(border, rowIdx);
-                    Grid.SetColumn(border, c + 1);
+                    Grid.SetColumn(border, c + 2);
                     grid.Children.Add(border);
                 }
                 rowIdx++;
+            }
         }
         HeatmapHost.Children.Add(grid);
     }
@@ -200,60 +271,72 @@ public partial class VerificationCenterView
         }
 
         var inv = CultureInfo.InvariantCulture;
-        foreach (var w in res.WorstByMetric)
+        for (int i = 0; i < res.WorstByMetric.Count; i++)
         {
-            var card = new Border
+            var w = res.WorstByMetric[i];
+            bool isLast = i == res.WorstByMetric.Count - 1;
+            var rowHost = new Border
             {
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(10, 7, 10, 7),
-                Margin = new Thickness(0, 0, 0, 6),
+                BorderThickness = isLast ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+                Background = System.Windows.Media.Brushes.Transparent,
+                Padding = new Thickness(0, 6, 4, 6),
                 Cursor = Cursors.Hand
             };
-            card.SetResourceReference(Border.BackgroundProperty, w.Passed ? "GlassSubtleBrush" : "DangerSoftBrush");
-            card.SetResourceReference(Border.BorderBrushProperty, w.Passed ? "HairlineBrush" : "DangerBorderBrush");
+            if (!isLast) rowHost.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+
+            var outer = new DockPanel();
+            var bar = new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Margin = new Thickness(0, 2, 10, 2) };
+            bar.SetResourceReference(Border.BackgroundProperty, w.Passed ? "SuccessBrush" : "DangerBrush");
+            DockPanel.SetDock(bar, Dock.Left);
+            outer.Children.Add(bar);
 
             var dp = new DockPanel();
             var rightStack = new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(rightStack, Dock.Right);
             var marginTxt = new TextBlock
             {
-                Text = string.Format(inv, "{0:+0.00;-0.00;0.00} dB", w.WorstMarginDb),
-                FontSize = 12.5,
+                Text = string.Format(inv, "{0:+0.00;-0.00;0.00} dB ›", w.WorstMarginDb),
+                FontSize = 12,
                 FontWeight = FontWeights.Bold,
                 HorizontalAlignment = HorizontalAlignment.Right
             };
+            System.Windows.Documents.Typography.SetNumeralAlignment(marginTxt, FontNumeralAlignment.Tabular);
             marginTxt.SetResourceReference(TextBlock.ForegroundProperty, w.Passed ? "SuccessTextBrush" : "DangerTextBrush");
             var valTxt = new TextBlock
             {
                 Text = w.ActualText,
-                FontSize = 11,
+                FontSize = 12,
                 HorizontalAlignment = HorizontalAlignment.Right
             };
-            valTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            System.Windows.Documents.Typography.SetNumeralAlignment(valTxt, FontNumeralAlignment.Tabular);
+            valTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             rightStack.Children.Add(marginTxt);
             rightStack.Children.Add(valTxt);
             dp.Children.Add(rightStack);
 
             var leftStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var title = new TextBlock { Text = $"{w.MetricName} ({w.RequirementText})", FontSize = 12, FontWeight = FontWeights.SemiBold };
+            var title = new TextBlock { Text = $"{w.MetricName} ({w.RequirementText})", FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
             title.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             var loc = new TextBlock
             {
                 Text = $"{w.StateName} · {w.TempC:0}°C · {CascadeEngine.FormatFreq(w.FreqMhz)}",
-                FontSize = 11,
-                Margin = new Thickness(0, 2, 0, 0)
+                FontSize = 12,
+                Margin = new Thickness(0, 1, 0, 0),
+                TextTrimming = TextTrimming.CharacterEllipsis
             };
             loc.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             leftStack.Children.Add(title);
             leftStack.Children.Add(loc);
             dp.Children.Add(leftStack);
 
-            card.Child = dp;
+            outer.Children.Add(dp);
+            rowHost.Child = outer;
+            rowHost.MouseEnter += (_, _) => rowHost.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+            rowHost.MouseLeave += (_, _) => rowHost.Background = System.Windows.Media.Brushes.Transparent;
             var captured = w;
-            card.MouseLeftButtonUp += (_, _) =>
+            rowHost.MouseLeftButtonUp += (_, _) =>
                 _app.JumpToComplianceCorner(captured.StateIndex, captured.TempC, captured.InputFreqMhz, CompAutoSfbChk.IsChecked == true);
-            WorstMetricsHost.Children.Add(card);
+            WorstMetricsHost.Children.Add(rowHost);
         }
     }
 
@@ -261,30 +344,53 @@ public partial class VerificationCenterView
     {
         FlatnessHost.Children.Clear();
         var inv = CultureInfo.InvariantCulture;
-        foreach (var r in res.FlatnessRows)
+        for (int i = 0; i < res.FlatnessRows.Count; i++)
         {
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 5) };
+            var r = res.FlatnessRows[i];
+            bool isLast = i == res.FlatnessRows.Count - 1;
+            var rowBd = new Border
+            {
+                BorderThickness = isLast ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 4, 0, 4)
+            };
+            if (!isLast) rowBd.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+
+            var row = new DockPanel();
+            var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (r.LimitDb.HasValue && r.LimitDb.Value > 1e-6)
+            {
+                double ratio = Math.Clamp(r.FlatnessDb / r.LimitDb.Value, 0.05, 1.0);
+                var track = new Border { Width = 44, Height = 4, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+                track.SetResourceReference(Border.BackgroundProperty, "TrackBgBrush");
+                var fill = new Border { Width = Math.Round(44 * ratio), Height = 4, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left };
+                fill.SetResourceReference(Border.BackgroundProperty, r.Passed ? "SuccessBrush" : "DangerBrush");
+                track.Child = fill;
+                rightPanel.Children.Add(track);
+            }
             var right = new TextBlock
             {
                 Text = r.LimitDb.HasValue
-                    ? string.Format(inv, "{0:F2} dB / ≤ {1:F2}", r.FlatnessDb, r.LimitDb.Value)
+                    ? string.Format(inv, "{0:F2} / ≤ {1:F2} dB", r.FlatnessDb, r.LimitDb.Value)
                     : string.Format(inv, "{0:F2} dB (P-P)", r.FlatnessDb),
-                FontSize = 11.5,
-                FontWeight = FontWeights.SemiBold
+                FontSize = 12,
+                FontWeight = r.Passed ? FontWeights.Normal : FontWeights.Bold
             };
-            right.SetResourceReference(TextBlock.ForegroundProperty, r.Passed ? "SuccessTextBrush" : "DangerTextBrush");
-            DockPanel.SetDock(right, Dock.Right);
-            row.Children.Add(right);
+            System.Windows.Documents.Typography.SetNumeralAlignment(right, FontNumeralAlignment.Tabular);
+            right.SetResourceReference(TextBlock.ForegroundProperty, r.Passed ? "TextSecondaryBrush" : "DangerTextBrush");
+            rightPanel.Children.Add(right);
+            DockPanel.SetDock(rightPanel, Dock.Right);
+            row.Children.Add(rightPanel);
 
             var left = new TextBlock
             {
                 Text = $"{r.StateName} · {r.TempC:0}°C ({r.MinGainDb:+0.0;-0.0;0.0} ~ {r.MaxGainDb:+0.0;-0.0;0.0} dB)",
-                FontSize = 11.5,
+                FontSize = 12,
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             left.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
             row.Children.Add(left);
-            FlatnessHost.Children.Add(row);
+            rowBd.Child = row;
+            FlatnessHost.Children.Add(rowBd);
         }
     }
 

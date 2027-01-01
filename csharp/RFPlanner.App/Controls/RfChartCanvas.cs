@@ -72,9 +72,35 @@ public sealed partial class RfChartCanvas : FrameworkElement
     private double? _pendingWhatIfClickMhz;
     private readonly System.Windows.Threading.DispatcherTimer _whatIfClickTimer = new() { Interval = TimeSpan.FromMilliseconds(210) };
 
+    // P2-3: Interactive legend toggle + cross-view selected stage linkage
+    private readonly HashSet<string> _hiddenSeriesNames = new(StringComparer.Ordinal);
+    private readonly List<(Rect Bounds, string SeriesName)> _legendHitRects = new();
+    private readonly List<(Rect Bounds, int StageIndex)> _stageAxisHitRects = new();
+    private string _lastLegendContextKey = "";
+    private int _selectedStageIndex = -1;
+    public int SelectedStageIndex
+    {
+        get => _selectedStageIndex;
+        set
+        {
+            if (_selectedStageIndex == value) return;
+            _selectedStageIndex = value;
+            InvalidateVisual();
+        }
+    }
+    public event Action<int>? StageAxisClicked;
+
+    // P2-4: Optional interactive draggable operating point on 2D LineChart (e.g. Inverse Budget feasible region)
+    public bool DraggablePointEnabled { get; set; }
+    public (double X, double Y)? DraggablePointData { get; set; }
+    public event Action<double, double>? DraggablePointMoved;
+    public event Action<double, double>? DraggablePointReleased;
+    private Point? _draggablePointScreenPos;
+    private bool _isDraggingPoint;
+
     private static readonly Typeface UiFont = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
     private static readonly Typeface UiBold = new(new FontFamily("Segoe UI, Microsoft YaHei UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
-    private static readonly Typeface MonoFont = new(new FontFamily("Cascadia Mono, Consolas, Segoe UI"), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+    private static readonly Typeface MonoFont = UiFont;
 
     // Frozen brush/pen caches eliminate per-frame allocations during mouse-hover redraws
     private static readonly Dictionary<Color, SolidColorBrush> BrushCache = new();
@@ -161,6 +187,11 @@ public sealed partial class RfChartCanvas : FrameworkElement
         {
             Point p = e.GetPosition(this);
             _hoverPt = p;
+            if (_isDraggingPoint)
+            {
+                HandleDraggablePointMove(p);
+                return;
+            }
             if (HandleCalloutDragMove(p))
                 return;
             if (_panPressed)
@@ -168,9 +199,15 @@ public sealed partial class RfChartCanvas : FrameworkElement
                 HandlePanMove(p);
                 return;
             }
-            if (HitTestPinnedCallout(p) != null)
+            if (IsHoveringDraggablePoint(p) || HitTestPinnedCallout(p) != null)
             {
                 if (Cursor != Cursors.SizeAll) Cursor = Cursors.SizeAll;
+                InvalidateVisual();
+                return;
+            }
+            if (HitTestLegendItem(p) != null || HitTestStageAxisSlot(p) >= 0)
+            {
+                if (Cursor != Cursors.Hand) Cursor = Cursors.Hand;
                 InvalidateVisual();
                 return;
             }
@@ -179,7 +216,7 @@ public sealed partial class RfChartCanvas : FrameworkElement
         };
         MouseLeave += (_, _) =>
         {
-            if (_panPressed || _dragCallout != null) return;
+            if (_panPressed || _dragCallout != null || _isDraggingPoint) return;
             _hoverPt = null;
             if (Cursor != Cursors.Arrow)
                 Cursor = Cursors.Arrow;
@@ -201,6 +238,33 @@ public sealed partial class RfChartCanvas : FrameworkElement
         MouseLeftButtonDown += (_, e) =>
         {
             Point p = e.GetPosition(this);
+            if (IsHoveringDraggablePoint(p))
+            {
+                _isDraggingPoint = true;
+                CaptureMouse();
+                Cursor = Cursors.SizeAll;
+                e.Handled = true;
+                return;
+            }
+            if (HitTestLegendItem(p) is string legName)
+            {
+                if (!_hiddenSeriesNames.Remove(legName))
+                {
+                    int visibleCount = _series.Count(s => !_hiddenSeriesNames.Contains(s.Name));
+                    if (visibleCount > 1) _hiddenSeriesNames.Add(legName);
+                }
+                InvalidateVisual();
+                e.Handled = true;
+                return;
+            }
+            int stageHit = HitTestStageAxisSlot(p);
+            if (stageHit >= 0)
+            {
+                SelectedStageIndex = stageHit;
+                StageAxisClicked?.Invoke(stageHit);
+                e.Handled = true;
+                return;
+            }
             if (TryBeginCalloutDrag(p, e.ClickCount))
             {
                 e.Handled = true;
@@ -225,6 +289,15 @@ public sealed partial class RfChartCanvas : FrameworkElement
         };
         MouseLeftButtonUp += (_, e) =>
         {
+            if (_isDraggingPoint)
+            {
+                _isDraggingPoint = false;
+                if (IsMouseCaptured) ReleaseMouseCapture();
+                if (DraggablePointData is { } dp) DraggablePointReleased?.Invoke(dp.X, dp.Y);
+                UpdateInteractiveCursor(e.GetPosition(this));
+                InvalidateVisual();
+                return;
+            }
             if (_dragCallout != null)
             {
                 EndCalloutDrag();
@@ -259,6 +332,12 @@ public sealed partial class RfChartCanvas : FrameworkElement
         };
         LostMouseCapture += (_, _) =>
         {
+            if (_isDraggingPoint)
+            {
+                _isDraggingPoint = false;
+                Cursor = Cursors.Arrow;
+                InvalidateVisual();
+            }
             if (_dragCallout != null)
             {
                 EndCalloutDrag();
@@ -701,9 +780,71 @@ public sealed partial class RfChartCanvas : FrameworkElement
         RenderCurrentMode(dc, w, h);
     }
 
+    private string? HitTestLegendItem(Point p)
+    {
+        foreach (var (bounds, name) in _legendHitRects)
+            if (bounds.Contains(p)) return name;
+        return null;
+    }
+
+    private int HitTestStageAxisSlot(Point p)
+    {
+        foreach (var (bounds, idx) in _stageAxisHitRects)
+            if (bounds.Contains(p)) return idx;
+        return -1;
+    }
+
+    private bool IsHoveringDraggablePoint(Point p) =>
+        DraggablePointEnabled && _draggablePointScreenPos is Point sp && (p - sp).Length <= 15.0;
+
+    private void HandleDraggablePointMove(Point p)
+    {
+        if (!_frameHasDataBounds || _framePlotRect.Width < 10 || _framePlotRect.Height < 10) return;
+        double nx = Math.Clamp((p.X - _framePlotRect.Left) / _framePlotRect.Width, 0.0, 1.0);
+        double ny = Math.Clamp(1.0 - (p.Y - _framePlotRect.Top) / _framePlotRect.Height, 0.0, 1.0);
+        double dx = _frameDataXMin + nx * (_frameDataXMax - _frameDataXMin);
+        double dy = _frameDataYMin + ny * (_frameDataYMax - _frameDataYMin);
+        DraggablePointData = (dx, dy);
+        DraggablePointMoved?.Invoke(dx, dy);
+        InvalidateVisual();
+    }
+
+    private static List<double> ComputeNiceLinearTicks(double min, double max, int targetTicks = 6, double unitScale = 1.0)
+    {
+        var ticks = new List<double>();
+        if (!double.IsFinite(min) || !double.IsFinite(max) || max <= min) return ticks;
+        double sMin = min * unitScale;
+        double sMax = max * unitScale;
+        double span = sMax - sMin;
+        double rough = Math.Max(span / Math.Max(targetTicks, 2), 1e-12);
+        double mag = Math.Pow(10.0, Math.Floor(Math.Log10(rough)));
+        double norm = rough / mag;
+        double niceNorm = norm <= 1.2 ? 1.0 : norm <= 2.2 ? 2.0 : norm <= 3.0 ? 2.5 : norm <= 6.0 ? 5.0 : 10.0;
+        double step = niceNorm * mag;
+        double start = Math.Ceiling((sMin - step * 1e-6) / step) * step;
+        int guard = 0;
+        for (double v = start; v <= sMax + step * 1e-6 && guard++ < 24; v += step)
+            ticks.Add(v / unitScale);
+        if (ticks.Count < 2)
+        {
+            ticks.Clear();
+            ticks.Add(min);
+            ticks.Add(max);
+        }
+        return ticks;
+    }
+
     private void RenderCurrentMode(DrawingContext dc, double w, double h)
     {
         BeginRenderFrame(w, h);
+        _legendHitRects.Clear();
+        _stageAxisHitRects.Clear();
+        _draggablePointScreenPos = null;
+        if (_lastLegendContextKey != CalloutContextKey)
+        {
+            _lastLegendContextKey = CalloutContextKey;
+            _hiddenSeriesNames.Clear();
+        }
         switch (_mode)
         {
             case Mode.None: RenderEmptyState(dc, w, h); break;

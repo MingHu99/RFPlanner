@@ -116,7 +116,7 @@ public sealed partial class AppController
 
     // Plots (AWR RF Planner-style multi-curve selection + per-row units)
     public ChartMetric ActiveChartMetric { get; set; } = ChartMetric.CascadeCurves;
-    public bool PlotsShowPointValues { get; set; } = true;
+    public bool PlotsShowPointValues { get; set; } = false;
     public double PinSweepStartDbm { get; set; } = -80.0;
     public double PinSweepStopDbm { get; set; } = 0.0;
     public PowerPlotUnit PlotsPinUnit { get; set; } = PowerPlotUnit.Dbm;

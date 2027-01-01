@@ -29,7 +29,7 @@ public sealed class UserPreferences
     public NonlinearInputRef IpInputRef { get; set; } = NonlinearInputRef.OutputRef;
 
     [JsonPropertyName("plots_show_point_values")]
-    public bool PlotsShowPointValues { get; set; } = true;
+    public bool PlotsShowPointValues { get; set; } = false;
 
     [JsonPropertyName("plots_freq_unit")]
     public FreqDisplayUnit PlotsFreqUnit { get; set; } = FreqDisplayUnit.Mhz;

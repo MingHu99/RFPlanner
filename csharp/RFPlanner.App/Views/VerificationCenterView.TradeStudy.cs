@@ -26,12 +26,13 @@ public partial class VerificationCenterView
         // 1. Baseline diff card
         var delta = _app.GetBaselineDelta();
         VarClearBaselineBtn.IsEnabled = delta != null;
+        BaselineDiffAccentBar.SetResourceReference(Border.BackgroundProperty, delta != null ? "NavIndicatorBrush" : "DividerBrush");
         if (delta == null)
         {
             BaselineDiffTitle.Text = Pick("设计基线未钉选", "No Design Baseline Pinned");
             BaselineDiffDetail.Text = Pick(
-                "点击“钉选当前为设计基线”后，修改任意器件/衰减/拓扑都会在此处及级联 KPI 卡片实时显示 ΔGain / ΔNF / ΔIIP3 / ΔOP1dB / ΔBOM / ΔDC。",
-                "Click 'Pin Current as Baseline' to track live ΔGain / ΔNF / ΔIIP3 / ΔOP1dB / ΔBOM / ΔDC here and on Cascade KPI cards.");
+                "点击「钉选当前为设计基线」后，修改任意器件或拓扑将实时显示 ΔGain / ΔNF / ΔIIP3 / ΔOP1dB / ΔDC / ΔBOM。",
+                "Click 'Pin Current as Baseline' to track live ΔGain / ΔNF / ΔIIP3 / ΔOP1dB / ΔDC / ΔBOM.");
         }
         else
         {
@@ -84,6 +85,31 @@ public partial class VerificationCenterView
         _lastTradeStudy = res;
         TradeSummaryText.Text = res.SummaryNote;
         BuildTradeStudyTable(res);
+        RenderTradeCompareChart(res);
+    }
+
+    private void RenderTradeCompareChart(TradeStudyResult res)
+    {
+        var items = new List<Controls.BarCategoryItem>();
+        foreach (var row in res.Rows)
+        {
+            items.Add(new Controls.BarCategoryItem
+            {
+                Label = row.IsActive ? $"● {row.Name}" : row.Name,
+                ValueA = Math.Round(row.CompositeScore, 1),
+                ValueB = Math.Round(row.CompliancePassRatePct, 1),
+                SubLabel = $"G {row.TotalGainDb:+0.0;-0.0;0.0} dB · NF {row.TotalNfDb:F2} dB · DC {row.TotalDcPowerW:F2} W"
+            });
+        }
+        TradeCompareChart.SetGroupedBarChart(
+            title: Pick("架构方案综合评分 vs 角点通过率对比", "Variant Composite Score vs Corner Pass Rate"),
+            yUnit: "%",
+            items: items,
+            labelA: Pick("综合评分 (0-100)", "Composite Score"),
+            colorA: System.Windows.Media.Color.FromRgb(0x02, 0x84, 0xC7),
+            labelB: Pick("角点通过率 (%)", "Corner Pass Rate (%)"),
+            colorB: System.Windows.Media.Color.FromRgb(0x10, 0xB9, 0x81),
+            showPointValues: true);
     }
 
     private void BuildTradeStudyTable(TradeStudyResult res)
@@ -107,17 +133,27 @@ public partial class VerificationCenterView
             Pick("评分", "Score"),
             Pick("操作", "Actions")
         ];
-        double[] widths = [170, 68, 72, 66, 84, 72, 70, 76, 66, 66, 64, 60, 196];
+        (double Val, bool IsStar, double MinW)[] cols =
+        [
+            (1.65, true, 152), (0.72, true, 64), (0.82, true, 72), (0.74, true, 66),
+            (0.92, true, 82), (0.80, true, 70), (0.76, true, 68), (0.88, true, 78),
+            (0.74, true, 66), (0.68, true, 58), (0.72, true, 62), (0.66, true, 58),
+            (1.45, true, 158)
+        ];
 
-        var grid = new Grid();
-        for (int c = 0; c < widths.Length; c++)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(widths[c]) });
+        var grid = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        for (int c = 0; c < cols.Length; c++)
+            grid.ColumnDefinitions.Add(new ColumnDefinition
+            {
+                Width = cols[c].IsStar ? new GridLength(cols[c].Val, GridUnitType.Star) : new GridLength(cols[c].Val),
+                MinWidth = cols[c].MinW
+            });
 
         // Header row
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
         var hdrBg = new Border { BorderThickness = new Thickness(0, 0, 0, 1) };
         hdrBg.SetResourceReference(Border.BackgroundProperty, "TableHeaderBrush");
-        hdrBg.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+        hdrBg.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
         Grid.SetRow(hdrBg, 0);
         Grid.SetColumnSpan(hdrBg, headers.Length);
         grid.Children.Add(hdrBg);
@@ -127,8 +163,8 @@ public partial class VerificationCenterView
             var tb = new TextBlock
             {
                 Text = headers[c],
-                FontSize = 11.5,
-                FontWeight = FontWeights.Bold,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
                 HorizontalAlignment = c == 0 || c == headers.Length - 1 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
                 Margin = new Thickness(6, 0, 6, 0)
@@ -139,29 +175,46 @@ public partial class VerificationCenterView
             grid.Children.Add(tb);
         }
 
+        // Compute best-in-column values when comparing >= 2 variants
+        bool highlightBest = res.Rows.Count >= 2;
+        double bestGain = highlightBest ? res.Rows.Max(x => x.TotalGainDb) : double.NaN;
+        double bestNf = highlightBest ? res.Rows.Min(x => x.TotalNfDb) : double.NaN;
+        double bestIp3 = highlightBest ? res.Rows.Select(x => x.Direction == RFPlanner.Core.Models.ChainDirection.Transmit ? x.TotalOip3Dbm : x.TotalIip3Dbm).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty(double.NaN).Max() : double.NaN;
+        double bestOp1 = highlightBest ? res.Rows.Where(x => x.TotalOp1dbDbm.HasValue).Select(x => x.TotalOp1dbDbm!.Value).DefaultIfEmpty(double.NaN).Max() : double.NaN;
+        double bestPass = highlightBest ? res.Rows.Max(x => x.CompliancePassRatePct) : double.NaN;
+        double bestWorst = highlightBest ? res.Rows.Where(x => double.IsFinite(x.WorstCornerMarginDb)).Select(x => x.WorstCornerMarginDb).DefaultIfEmpty(double.NaN).Max() : double.NaN;
+        double bestDc = highlightBest ? res.Rows.Min(x => x.TotalDcPowerW) : double.NaN;
+        double bestBom = highlightBest ? res.Rows.Min(x => x.TotalBomCost) : double.NaN;
+        double bestScore = highlightBest ? res.Rows.Max(x => x.CompositeScore) : double.NaN;
+
         for (int r = 0; r < res.Rows.Count; r++)
         {
             var row = res.Rows[r];
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
 
             var rowBg = new Border { BorderThickness = new Thickness(0, 0, 0, 1) };
-            if (row.IsActive)
-                rowBg.SetResourceReference(Border.BackgroundProperty, "AccentSoftBrush");
-            else
-                rowBg.Background = System.Windows.Media.Brushes.Transparent;
-            rowBg.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            rowBg.Background = System.Windows.Media.Brushes.Transparent;
+            rowBg.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
             Grid.SetRow(rowBg, r + 1);
             Grid.SetColumnSpan(rowBg, headers.Length);
             grid.Children.Add(rowBg);
 
-            string ipText = row.Direction == RFPlanner.Core.Models.ChainDirection.Transmit
-                ? (row.TotalOip3Dbm.HasValue ? string.Format(inv, "{0:+0.0;-0.0;0.0}", row.TotalOip3Dbm.Value) : "—")
-                : (row.TotalIip3Dbm.HasValue ? string.Format(inv, "{0:+0.0;-0.0;0.0}", row.TotalIip3Dbm.Value) : "—");
+            if (row.IsActive)
+            {
+                var actBar = new Border { Width = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 4), CornerRadius = new CornerRadius(1.5) };
+                actBar.SetResourceReference(Border.BackgroundProperty, "NavIndicatorBrush");
+                Grid.SetRow(actBar, r + 1);
+                Grid.SetColumn(actBar, 0);
+                grid.Children.Add(actBar);
+            }
+
+            double? ipVal = row.Direction == RFPlanner.Core.Models.ChainDirection.Transmit ? row.TotalOip3Dbm : row.TotalIip3Dbm;
+            string ipText = ipVal.HasValue ? string.Format(inv, "{0:+0.0;-0.0;0.0}", ipVal.Value) : "—";
             string op1Text = row.TotalOp1dbDbm.HasValue ? string.Format(inv, "{0:+0.0;-0.0;0.0}", row.TotalOp1dbDbm.Value) : "—";
             string worstText = double.IsFinite(row.WorstCornerMarginDb)
                 ? string.Format(inv, "{0:+0.0;-0.0;0.0} dB", row.WorstCornerMarginDb)
                 : "—";
-            string nameBadge = (row.IsActive ? "● " : "") + row.Name + (row.VariantId == res.RecommendedVariantId ? " ★" : "");
+            string nameBadge = row.Name + (row.VariantId == res.RecommendedVariantId ? " ★" : "") + (row.IsActive ? Pick(" · 当前", " · Active") : "");
 
             string[] cells =
             [
@@ -179,28 +232,53 @@ public partial class VerificationCenterView
                 string.Format(inv, "{0:F1}", row.CompositeScore)
             ];
 
+            bool IsColBest(int col) => highlightBest && col switch
+            {
+                2 => Math.Abs(row.TotalGainDb - bestGain) < 0.05,
+                3 => Math.Abs(row.TotalNfDb - bestNf) < 0.01,
+                4 => ipVal.HasValue && double.IsFinite(bestIp3) && Math.Abs(ipVal.Value - bestIp3) < 0.05,
+                5 => row.TotalOp1dbDbm.HasValue && double.IsFinite(bestOp1) && Math.Abs(row.TotalOp1dbDbm.Value - bestOp1) < 0.05,
+                6 => Math.Abs(row.CompliancePassRatePct - bestPass) < 0.5,
+                7 => double.IsFinite(row.WorstCornerMarginDb) && double.IsFinite(bestWorst) && Math.Abs(row.WorstCornerMarginDb - bestWorst) < 0.05,
+                8 => Math.Abs(row.TotalDcPowerW - bestDc) < 0.01,
+                9 => Math.Abs(row.TotalBomCost - bestBom) < 0.5,
+                11 => Math.Abs(row.CompositeScore - bestScore) < 0.05,
+                _ => false
+            };
+
             for (int c = 0; c < cells.Length; c++)
             {
+                bool isBest = IsColBest(c);
                 var tb = new TextBlock
                 {
                     Text = cells[c],
                     FontSize = 12,
-                    FontWeight = (c == 0 || c == cells.Length - 1) ? FontWeights.Bold : FontWeights.Normal,
+                    FontWeight = (c == 0 || c == cells.Length - 1 || isBest) ? FontWeights.Bold : FontWeights.Normal,
                     VerticalAlignment = VerticalAlignment.Center,
                     HorizontalAlignment = c == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    Margin = new Thickness(6, 0, 6, 0)
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 };
+                System.Windows.Documents.Typography.SetNumeralAlignment(tb, FontNumeralAlignment.Tabular);
                 string fgKey = c == 7
                     ? (row.CompliancePassed ? "SuccessTextBrush" : "DangerTextBrush")
                     : (c == cells.Length - 1 && row.VariantId == res.RecommendedVariantId ? "AccentTextBrush" : "TextPrimaryBrush");
                 tb.SetResourceReference(TextBlock.ForegroundProperty, fgKey);
-                Grid.SetRow(tb, r + 1);
-                Grid.SetColumn(tb, c);
-                grid.Children.Add(tb);
+
+                var cellWrap = new Border
+                {
+                    Padding = new Thickness(c == 0 && row.IsActive ? 10 : 6, 0, 6, 2),
+                    BorderThickness = isBest ? new Thickness(0, 0, 0, 2) : new Thickness(0),
+                    HorizontalAlignment = c == 0 ? HorizontalAlignment.Stretch : HorizontalAlignment.Right,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = tb
+                };
+                if (isBest) cellWrap.SetResourceReference(Border.BorderBrushProperty, "SuccessBrush");
+                Grid.SetRow(cellWrap, r + 1);
+                Grid.SetColumn(cellWrap, c);
+                grid.Children.Add(cellWrap);
             }
 
-            // Action buttons (Activate / Rename / Delete)
+            // Action buttons (clean GhostButton row actions)
             var actPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
             var captured = row;
             if (!row.IsActive && _app.Project.Variants is { Count: > 1 })
@@ -208,9 +286,10 @@ public partial class VerificationCenterView
                 var swBtn = new Button
                 {
                     Content = Pick("切换", "Activate"),
-                    Style = (Style)FindResource("MiniPillButton"),
-                    Padding = new Thickness(7, 2, 7, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
+                    Style = (Style)FindResource("GhostButton"),
+                    Height = 24,
+                    Padding = new Thickness(7, 0, 7, 0),
+                    Margin = new Thickness(0, 0, 2, 0)
                 };
                 swBtn.Click += (_, _) => _app.SwitchVariant(captured.VariantId);
                 actPanel.Children.Add(swBtn);
@@ -220,9 +299,10 @@ public partial class VerificationCenterView
                 var renBtn = new Button
                 {
                     Content = Pick("重命名", "Rename"),
-                    Style = (Style)FindResource("MiniPillButton"),
-                    Padding = new Thickness(7, 2, 7, 2),
-                    Margin = new Thickness(0, 0, 4, 0)
+                    Style = (Style)FindResource("GhostButton"),
+                    Height = 24,
+                    Padding = new Thickness(7, 0, 7, 0),
+                    Margin = new Thickness(0, 0, 2, 0)
                 };
                 renBtn.Click += (_, _) => PromptRenameVariant(captured.VariantId, captured.Name);
                 actPanel.Children.Add(renBtn);
@@ -232,9 +312,11 @@ public partial class VerificationCenterView
                 var delBtn = new Button
                 {
                     Content = Pick("删除", "Delete"),
-                    Style = (Style)FindResource("MiniPillButton"),
-                    Padding = new Thickness(7, 2, 7, 2)
+                    Style = (Style)FindResource("GhostButton"),
+                    Height = 24,
+                    Padding = new Thickness(7, 0, 7, 0)
                 };
+                delBtn.SetResourceReference(Button.ForegroundProperty, "DangerTextBrush");
                 delBtn.Click += (_, _) => _app.DeleteVariant(captured.VariantId);
                 actPanel.Children.Add(delBtn);
             }

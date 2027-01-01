@@ -114,7 +114,7 @@ public partial class PlotsView
         PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty,
             res.Severity == BlockerSeverity.Critical ? "DangerTextBrush"
             : res.Severity == BlockerSeverity.Warning ? "WarningTextBrush"
-            : "SuccessTextBrush");
+            : "TextPrimaryBrush");
         PlotKpiGainSub.Text = Pick($"有效灵敏度 {res.EffectiveSensitivityDbm:F1} dBm", $"Eff Sens {res.EffectiveSensitivityDbm:F1} dBm");
         PlotKpiGainSub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
 
@@ -305,15 +305,15 @@ public partial class PlotsView
             {
                 int idx = i;
                 var blk = _app.Blockers[i];
+                bool isLastBlk = i == _app.Blockers.Count - 1;
                 var card = new Border
                 {
-                    CornerRadius = new CornerRadius(6),
-                    BorderThickness = new Thickness(1),
-                    Padding = new Thickness(7, 6, 7, 6),
-                    Margin = new Thickness(0, 0, 0, 6)
+                    BorderThickness = isLastBlk ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+                    Padding = new Thickness(0, 6, 0, 8),
+                    Margin = new Thickness(0, 0, 0, 2),
+                    Background = Brushes.Transparent
                 };
-                card.SetResourceReference(Border.BackgroundProperty, "GlassCardBrush");
-                card.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+                if (!isLastBlk) card.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
 
                 var stack = new StackPanel();
                 var hdr = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
@@ -358,7 +358,7 @@ public partial class PlotsView
                 {
                     Text = blk.Name,
                     Style = (Style)FindResource("CompactField"),
-                    FontSize = 11.5
+                    FontSize = 12
                 };
                 nameBox.LostKeyboardFocus += (_, _) =>
                 {
@@ -381,7 +381,7 @@ public partial class PlotsView
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.0, GridUnitType.Star) });
 
                 var fStack = new StackPanel();
-                var fLbl = new TextBlock { Text = Pick("频点 (MHz)", "Freq (MHz)"), FontSize = 11 };
+                var fLbl = new TextBlock { Text = Pick("频点 (MHz)", "Freq (MHz)"), FontSize = 12 };
                 fLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
                 var fBox = new TextBox { Text = blk.FreqMhz.ToString("0.###", CultureInfo.InvariantCulture), Style = (Style)FindResource("CompactField") };
                 fBox.LostKeyboardFocus += (_, _) =>
@@ -406,7 +406,7 @@ public partial class PlotsView
                 row.Children.Add(fStack);
 
                 var pStack = new StackPanel();
-                var pLbl = new TextBlock { Text = Pick("功率 (dBm)", "Power (dBm)"), FontSize = 11 };
+                var pLbl = new TextBlock { Text = Pick("功率 (dBm)", "Power (dBm)"), FontSize = 12 };
                 pLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
                 var pBox = new TextBox { Text = blk.PowerDbm.ToString("0.##", CultureInfo.InvariantCulture), Style = (Style)FindResource("CompactField") };
                 pBox.LostKeyboardFocus += (_, _) =>
@@ -439,7 +439,7 @@ public partial class PlotsView
                         $"预选抑制 {trMatch.TotalPreselectorRejDb:F1} dB · 峰值 {trMatch.PeakOutputDbm:+0.0;-0.0;0.0} dBm",
                         $"Pre-Rej {trMatch.TotalPreselectorRejDb:F1} dB · Peak {trMatch.PeakOutputDbm:+0.0;-0.0;0.0} dBm");
                     if (trMatch.HitsImageSomewhere) meta += Pick(" · ⚠ 命中镜像", " · ⚠ Image Hit");
-                    var metaTb = new TextBlock { Text = meta, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+                    var metaTb = new TextBlock { Text = meta, FontSize = 12, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
                     Typography.SetNumeralAlignment(metaTb, FontNumeralAlignment.Tabular);
                     metaTb.SetResourceReference(TextBlock.ForegroundProperty, trMatch.HitsImageSomewhere ? "WarningTextBrush" : "TextSecondaryBrush");
                     stack.Children.Add(metaTb);
@@ -455,12 +455,12 @@ public partial class PlotsView
         BlockerDiagPanel.Children.Clear();
         void AddDiagRow(string title, string detail, string valueBrushKey)
         {
-            var b = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 4, 0, 4) };
-            b.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            var b = new Border { BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 5, 0, 5) };
+            b.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
             var sp = new StackPanel();
-            var t1 = new TextBlock { Text = title, FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+            var t1 = new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
             t1.SetResourceReference(TextBlock.ForegroundProperty, valueBrushKey);
-            var t2 = new TextBlock { Text = detail, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) };
+            var t2 = new TextBlock { Text = detail, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 1, 0, 0) };
             Typography.SetNumeralAlignment(t2, FontNumeralAlignment.Tabular);
             t2.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             sp.Children.Add(t1);

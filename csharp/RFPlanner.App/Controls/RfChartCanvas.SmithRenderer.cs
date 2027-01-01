@@ -326,7 +326,7 @@ public sealed partial class RfChartCanvas
         foreach (double r in new[] { 0.2, 0.5, 1.0, 2.0, 5.0 })
         {
             double re = (r - 1.0) / (r + 1.0);
-            var ft = MakeText(r.ToString("0.#", CultureInfo.InvariantCulture), 10.0, InkMutedBrush, mono: true);
+            var ft = MakeText(r.ToString("0.#", CultureInfo.InvariantCulture), 11.0, InkMutedBrush, mono: true);
             dc.DrawText(ft, new Point(cx + re * rad - ft.Width * 0.5, cy + 2.5));
         }
 
@@ -336,11 +336,11 @@ public sealed partial class RfChartCanvas
             double denom = x * x + 1.0;
             double re = (x * x - 1.0) / denom;
             double im = (2.0 * x) / denom;
-            var ftPos = MakeText($"+j{x:0.#}", 10.0, InkMutedBrush, mono: true);
-            var pPos = new Point(cx + re * (rad + 14) - ftPos.Width * 0.5, cy - im * (rad + 11) - ftPos.Height * 0.5);
+            var ftPos = MakeText($"+j{x:0.#}", 11.0, InkMutedBrush, mono: true);
+            var pPos = new Point(cx + re * (rad + 15) - ftPos.Width * 0.5, cy - im * (rad + 12) - ftPos.Height * 0.5);
             dc.DrawText(ftPos, pPos);
-            var ftNeg = MakeText($"-j{x:0.#}", 10.0, InkMutedBrush, mono: true);
-            var pNeg = new Point(cx + re * (rad + 14) - ftNeg.Width * 0.5, cy + im * (rad + 11) - ftNeg.Height * 0.5);
+            var ftNeg = MakeText($"-j{x:0.#}", 11.0, InkMutedBrush, mono: true);
+            var pNeg = new Point(cx + re * (rad + 15) - ftNeg.Width * 0.5, cy + im * (rad + 12) - ftNeg.Height * 0.5);
             dc.DrawText(ftNeg, pNeg);
         }
 
@@ -552,18 +552,47 @@ public sealed partial class RfChartCanvas
         if (match.Steps.Count == 0) Consider(match.Input.LoadOhm, "ZL = ZS*", InkPrimaryColor);
         dc.DrawText(MakeText(caption, 12, InkPrimaryBrush), new Point(12, h - 22));
 
-        if (hit is not { } hovered) return;
         static string Format(Complex value) =>
             $"{value.Real:G5} {(value.Imaginary < 0 ? "−" : "+")} j{Math.Abs(value.Imaginary):G5}";
-        Point anchor = Map(hovered.Z);
-        double mag = MatchGamma(hovered.Z).Magnitude;
-        dc.DrawEllipse(GetBrush(hovered.Color), WhiteDotRingPen, anchor, 5, 5);
-        DrawGlassTooltip(dc, w, h, anchor.X, anchor.Y,
-        [
-            (hovered.Label, hovered.Color),
-            ($"Z = {Format(hovered.Z)} Ω", InkPrimaryColor),
-            ($"Y = {Format(1000 / hovered.Z)} mS", InkPrimaryColor),
-            ($"|Γ| = {mag:F4}    VSWR = {(1 + Math.Min(mag, 1.0 - 1e-6)) / Math.Max(1 - mag, 1e-6):F3}", InkPrimaryColor)
-        ]);
+
+        if (hit is { } hovered)
+        {
+            Point anchor = Map(hovered.Z);
+            double mag = MatchGamma(hovered.Z).Magnitude;
+            double rlDb = mag > 1e-6 ? -20.0 * Math.Log10(mag) : 120.0;
+            string rlStr = rlDb >= 99.9 ? "> 100 dB" : $"{rlDb:F1} dB";
+            dc.DrawEllipse(GetBrush(hovered.Color), WhiteDotRingPen, anchor, 5, 5);
+            DrawGlassTooltip(dc, w, h, anchor.X, anchor.Y,
+            [
+                (hovered.Label, hovered.Color),
+                ($"Z = {Format(hovered.Z)} Ω", InkPrimaryColor),
+                ($"Y = {Format(1000 / hovered.Z)} mS", InkPrimaryColor),
+                ($"|Γ| = {mag:F4}  ·  VSWR {(1 + Math.Min(mag, 1.0 - 1e-6)) / Math.Max(1 - mag, 1e-6):F2}  ·  RL {rlStr}", InkPrimaryColor)
+            ]);
+            return;
+        }
+
+        // P2-4: Free-cursor live impedance probe anywhere inside the Smith Chart unit circle
+        if (_hoverPt is Point freePt && radius > 20.0)
+        {
+            double gRe = (freePt.X - cx) / radius;
+            double gIm = -(freePt.Y - cy) / radius;
+            double mag = Math.Sqrt(gRe * gRe + gIm * gIm);
+            if (mag <= 0.995)
+            {
+                var gamma = new Complex(gRe, gIm);
+                var zFree = _smithZ0 * (Complex.One + gamma) / (Complex.One - gamma);
+                double rlDb = mag > 1e-6 ? -20.0 * Math.Log10(mag) : 120.0;
+                string rlStr = rlDb >= 99.9 ? "> 100 dB" : $"{rlDb:F1} dB";
+                var accCol = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
+                dc.DrawEllipse(GetBrush(accCol), WhiteDotRingPen, freePt, 3.8, 3.8);
+                DrawGlassTooltip(dc, w, h, freePt.X, freePt.Y,
+                [
+                    (Pick("圆图实时阻抗探针", "Smith Chart Probe"), accCol),
+                    ($"Z = {Format(zFree)} Ω", InkPrimaryColor),
+                    ($"|Γ| = {mag:F3}  ·  VSWR {(1 + mag) / Math.Max(1 - mag, 1e-6):F2}  ·  RL {rlStr}", InkPrimaryColor)
+                ]);
+            }
+        }
     }
 }

@@ -41,7 +41,7 @@
 
         <!-- Footer -->
         <DockPanel Grid.Row="3" Margin="0,12,0,0" LastChildFill="False">
-            <TextBlock x:Name="SelectedSummaryText" DockPanel.Dock="Left" FontSize="11.5"
+            <TextBlock x:Name="SelectedSummaryText" DockPanel.Dock="Left" FontSize="12"
                        Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <Button Content="{loc:Tr TplGal.Cancel}" Style="{StaticResource MiniPillButton}"

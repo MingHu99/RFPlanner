@@ -152,13 +152,21 @@ public partial class FreqWorkbenchView : UserControl
         var cfg = _app.Project.EffectiveConfig(_app.Project.ActiveState);
         bool isTx = sum.Direction == ChainDirection.Transmit;
 
-        // 1. Top Control Bar: Architecture Badge + Final Freq + Threshold + Order
+        // 1. Top Control Bar: Quiet inline architecture summary + Final Freq (tint only on architecture fault)
         SysOutFreqLbl.Text = isTx ? Pick("发射终频", "TX Out") : Loc.Get("Freq.OutFreqLbl");
         var issue = eval.Stages.FirstOrDefault(s => s.ArchitectureWarning != null);
-        string tone = issue == null ? "Success" : "Danger";
-        OutputBadge.SetResourceReference(Border.BackgroundProperty, tone + "SoftBrush");
-        OutputBadge.SetResourceReference(Border.BorderBrushProperty, tone + "BorderBrush");
-        SysOutFreqVal.SetResourceReference(TextBlock.ForegroundProperty, tone + "TextBrush");
+        if (issue == null)
+        {
+            OutputBadge.Background = System.Windows.Media.Brushes.Transparent;
+            OutputBadge.BorderBrush = System.Windows.Media.Brushes.Transparent;
+            SysOutFreqVal.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+        }
+        else
+        {
+            OutputBadge.SetResourceReference(Border.BackgroundProperty, "DangerSoftBrush");
+            OutputBadge.SetResourceReference(Border.BorderBrushProperty, "DangerBorderBrush");
+            SysOutFreqVal.SetResourceReference(TextBlock.ForegroundProperty, "DangerTextBrush");
+        }
         OutputBadge.ToolTip = issue?.ArchitectureWarning ?? Loc.Get("Freq.OutFreqTip");
         SysOutFreqVal.Text = FormatDisplayWithUnit(sum.FinalFreqMhz);
 

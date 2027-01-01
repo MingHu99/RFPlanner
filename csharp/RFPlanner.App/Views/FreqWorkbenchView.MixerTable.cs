@@ -112,31 +112,20 @@ public partial class FreqWorkbenchView
             Grid.SetColumn(nameStack, 0);
             grid.Children.Add(nameStack);
 
-            // Col 1: Auto-Cascaded Input Frequency Badge
-            var inBadge = new Border
-            {
-                Height = 26,
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(3, 0, 3, 0),
-                Margin = new Thickness(6, 0, 4, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = Pick("自动由上游链路/前级混频输出级联推算", "Cascaded automatically from upstream stage or prior mixer output")
-            };
-            inBadge.SetResourceReference(Border.BackgroundProperty, "InputReadOnlyBgBrush");
-            inBadge.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
+            // Col 1: Auto-Cascaded Input Frequency (clean borderless derived tabular text instead of disabled box)
             var inFreqTxt = new TextBlock
             {
                 FontSize = 12,
-                FontWeight = FontWeights.Bold,
+                FontWeight = FontWeights.SemiBold,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-                VerticalAlignment = VerticalAlignment.Center
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(6, 0, 6, 0),
+                ToolTip = Pick("自动由上游链路/前级混频输出级联推算", "Cascaded automatically from upstream stage or prior mixer output")
             };
             Typography.SetNumeralAlignment(inFreqTxt, FontNumeralAlignment.Tabular);
-            inFreqTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            inBadge.Child = inFreqTxt;
-            Grid.SetColumn(inBadge, 1);
-            grid.Children.Add(inBadge);
+            inFreqTxt.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            Grid.SetColumn(inFreqTxt, 1);
+            grid.Children.Add(inFreqTxt);
 
             // Col 2: Conversion Mode ComboBox
             var modeCombo = new ComboBox
@@ -179,7 +168,7 @@ public partial class FreqWorkbenchView
             var imgStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 4, 0) };
             var imgTxt = new TextBlock { FontSize = 12, FontWeight = FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis };
             Typography.SetNumeralAlignment(imgTxt, FontNumeralAlignment.Tabular);
-            var imgSubTxt = new TextBlock { FontSize = 11, FontWeight = FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
+            var imgSubTxt = new TextBlock { FontSize = 12, FontWeight = FontWeights.Normal, TextTrimming = TextTrimming.CharacterEllipsis, Visibility = Visibility.Collapsed };
             Typography.SetNumeralAlignment(imgSubTxt, FontNumeralAlignment.Tabular);
             imgStack.Children.Add(imgTxt);
             imgStack.Children.Add(imgSubTxt);

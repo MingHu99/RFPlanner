@@ -27,7 +27,7 @@
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
                     <Button x:Name="PrevStageBtn" Content="‹" Width="26" Padding="0" Style="{StaticResource CompactPillButton}"
                             Click="PrevStage_Click" Margin="0,0,3,0" />
-                    <TextBlock x:Name="StageStepBadge" FontSize="11.5" FontWeight="SemiBold"
+                    <TextBlock x:Name="StageStepBadge" FontSize="12" FontWeight="SemiBold"
                                Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"
                                Typography.NumeralAlignment="Tabular" Margin="2,0,4,0" />
                     <Button x:Name="NextStageBtn" Content="›" Width="26" Padding="0" Style="{StaticResource CompactPillButton}"
@@ -130,17 +130,17 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock x:Name="MixDiagramInLbl" Text="RF In" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
+                                    <TextBlock x:Name="MixDiagramInLbl" Text="RF In" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
                                     <TextBlock x:Name="MixDiagramInVal" Text="10.00 GHz" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextAlignment="Center" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="1" Text="──▶" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0" />
                                 <StackPanel Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock x:Name="MixDiagramFormulaText" Text="IF = LO − RF" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" TextAlignment="Center" />
-                                    <TextBlock x:Name="MixDiagramLoVal" Text="LO 11.20 GHz" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="MixDiagramLoVal" Text="LO 11.20 GHz" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <TextBlock Grid.Column="3" Text="──▶" FontSize="12" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" Margin="2,0" />
                                 <StackPanel Grid.Column="4" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock x:Name="MixDiagramOutLbl" Text="IF Out" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
+                                    <TextBlock x:Name="MixDiagramOutLbl" Text="IF Out" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextAlignment="Center" />
                                     <TextBlock x:Name="MixDiagramOutVal" Text="1.20 GHz" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" TextAlignment="Center" />
                                 </StackPanel>
                             </Grid>
@@ -295,17 +295,17 @@
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfLow}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfLow}" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
                                         <TextBox x:Name="FilterBsfPassLowBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
                                                  ToolTip="{loc:Tr StgEd.Flt.BsfLowTip}" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfHigh}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr StgEd.Flt.BsfHigh}" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" FontWeight="Bold" Margin="0,0,0,2" />
                                         <TextBox x:Name="FilterBsfPassHighBox" IsUndoEnabled="False" TextChanged="FilterLossParam_Changed"
                                                  ToolTip="{loc:Tr StgEd.Flt.BsfHighTip}" />
                                     </StackPanel>
                                 </Grid>
-                                <TextBlock x:Name="FilterBsfSummaryText" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="FilterBsfSummaryText" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                         </Border>
 
@@ -500,7 +500,7 @@
                                 <Slider x:Name="VvaCtrlSlider" DockPanel.Dock="Left" Width="116" Margin="10,0,0,0"
                                         Minimum="0" Maximum="5" Value="1.5" SmallChange="0.05" LargeChange="0.25"
                                         ValueChanged="VvaCtrlSlider_ValueChanged" />
-                                <TextBlock x:Name="VvaRangeHintText" FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
+                                <TextBlock x:Name="VvaRangeHintText" FontSize="12" Foreground="{DynamicResource TextMutedBrush}"
                                            VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
                             </DockPanel>
                             <Grid>
@@ -510,10 +510,10 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="{loc:Tr StgEd.Att.VvaPointsHdr}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
+                                    <TextBlock Text="{loc:Tr StgEd.Att.VvaPointsHdr}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,3" />
                                     <TextBox x:Name="VvaPointsBox" Height="106" AcceptsReturn="True" VerticalScrollBarVisibility="Auto"
                                              VerticalContentAlignment="Top"
-                                             FontFamily="Consolas" FontSize="11.5" Padding="6,4"
+                                             FontFamily="Consolas" FontSize="12" Padding="6,4"
                                              TextChanged="VvaPointsBox_Changed" />
                                 </StackPanel>
                                 <Border Grid.Column="2" Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}"
@@ -609,11 +609,11 @@
                                         <ColumnDefinition x:Name="SfbBsfHighCol" Width="0" />
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0">
-                                        <TextBlock Text="{loc:Tr LibEd.FltEdge}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr LibEd.FltEdge}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
                                         <TextBox x:Name="SfbActiveEdgeBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveEdge_Changed" />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
-                                        <TextBlock Text="{loc:Tr LibEd.FltOrder}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr LibEd.FltOrder}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
                                         <ComboBox x:Name="SfbActiveOrderCombo" Height="24" FontSize="12" SelectionChanged="SfbActiveOrder_Changed">
                                             <ComboBoxItem Content="{loc:Tr Ed.Order.2}" />
                                             <ComboBoxItem Content="{loc:Tr Ed.Order.3}" />
@@ -632,11 +632,11 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel x:Name="SfbActiveBsfLowPanel" Grid.Column="4" Visibility="Collapsed">
-                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfLow}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfLow}" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
                                         <TextBox x:Name="SfbActiveBsfLowBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveBsfEdge_Changed" />
                                     </StackPanel>
                                     <StackPanel x:Name="SfbActiveBsfHighPanel" Grid.Column="6" Visibility="Collapsed">
-                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfHigh}" FontSize="11" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
+                                        <TextBlock Text="{loc:Tr StgEd.Sfb.BsfHigh}" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" Margin="0,0,0,2" />
                                         <TextBox x:Name="SfbActiveBsfHighBox" Height="24" FontSize="12" IsUndoEnabled="False" TextChanged="SfbActiveBsfEdge_Changed" />
                                     </StackPanel>
                                 </Grid>
@@ -793,7 +793,7 @@
                                 <ComboBox x:Name="V130ProvenanceCombo" Height="26" SelectionChanged="V130Combo_Changed" />
                             </DockPanel>
                             <DockPanel Margin="0,0,0,4">
-                                <TextBlock Text="Temp Drift (dB/°C)" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Temp Drift (dB/°C)" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
                                     <Button x:Name="TdPresetLnaBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetLna_Click" />
                                     <Button x:Name="TdPresetPaBtn" Style="{StaticResource MiniPillButton}" Padding="6,1" Margin="0,0,3,0" Click="TdPresetPa_Click" />
@@ -803,16 +803,16 @@
                                 </StackPanel>
                             </DockPanel>
                             <UniformGrid Columns="5" Margin="0,0,0,8">
-                                <StackPanel Margin="0,0,5,0"><TextBlock Text="Ref °C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdRefTempBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
-                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔG/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdGainBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
-                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔNF/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdNfBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
-                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔOIP3/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOip3Box" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
-                                <StackPanel><TextBlock Text="ΔOP1dB/°C" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOp1dbBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="Ref °C" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdRefTempBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔG/°C" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdGainBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔNF/°C" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdNfBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel Margin="0,0,5,0"><TextBlock Text="ΔOIP3/°C" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOip3Box" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
+                                <StackPanel><TextBlock Text="ΔOP1dB/°C" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" /><TextBox x:Name="TdOp1dbBox" TextChanged="LiveValidateAndImpact_Changed" /></StackPanel>
                             </UniformGrid>
-                            <TextBlock x:Name="FreqParamHintText" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                            <TextBlock x:Name="FreqParamHintText" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,4" />
                             <TextBox x:Name="FreqParamTableBox" AcceptsReturn="True" Height="62" VerticalScrollBarVisibility="Auto"
                                      VerticalContentAlignment="Top" Padding="6,4"
-                                     FontFamily="Consolas" FontSize="11.5" TextChanged="LiveValidateAndImpact_Changed" />
+                                     FontFamily="Consolas" FontSize="12" TextChanged="LiveValidateAndImpact_Changed" />
                         </StackPanel>
                     </Border>
                 </Expander>

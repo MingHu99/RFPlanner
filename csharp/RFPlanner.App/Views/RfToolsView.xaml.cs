@@ -65,8 +65,8 @@ public partial class RfToolsView : UserControl
             RefreshAllCalculators();
         }
 
-        var segAct = (Style)FindResource("SegmentedBtnActive");
-        var segNorm = (Style)FindResource("SegmentedBtn");
+        var segAct = (Style)FindResource("PageTabBtnActive");
+        var segNorm = (Style)FindResource("PageTabBtn");
         TabTLineBtn.Style = _tab == ToolsTab.TLine ? segAct : segNorm;
         TabCalcBtn.Style = _tab == ToolsTab.Calculators ? segAct : segNorm;
         TabMatchBtn.Style = _tab == ToolsTab.Matching ? segAct : segNorm;

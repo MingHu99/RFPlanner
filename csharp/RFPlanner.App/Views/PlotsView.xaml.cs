@@ -38,6 +38,11 @@ public partial class PlotsView : UserControl
         CurveSelector.SelectionChanged += () => Refresh();
         _app.RegisterChartCalloutSync("plots", () => ChartCanvas.ExportPinnedCallouts("plots"), ChartCanvas.ImportPinnedCallouts);
         ChartCanvas.PinnedCalloutsChanged += _app.NotifyChartCalloutsMutated;
+        ChartCanvas.StageAxisClicked += idx =>
+        {
+            if (idx >= 0 && idx < _app.Project.Stages.Count)
+                _app.SelectStage(idx);
+        };
         PinStartBox.LostKeyboardFocus += PinRange_LostFocus;
         PinStopBox.LostKeyboardFocus += PinRange_LostFocus;
         FreqStartBox.LostKeyboardFocus += FreqRange_LostFocus;
@@ -103,11 +108,14 @@ public partial class PlotsView : UserControl
         double? minBo = worstBoStage?.BackoffToP1db;
 
         PlotKpiGainLbl.Text = "∑Gain";
-        PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
+        PlotKpiGain.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         PlotKpiNfLbl.Text = "∑NF";
         PlotKpiNf.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         PlotKpiBackoffLbl.Text = "∑OP1dB";
+        PlotKpiBackoff.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         PlotKpiIp1Lbl.Text = "IP1dB";
+        PlotKpiIp1.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+        PlotKpiIp3.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
 
         PlotKpiGain.Text = $"{s.TotalGainDb:+0.00;-0.00;0.00} dB";
         if (cfg.TargetMinGainDb.HasValue)
@@ -218,8 +226,8 @@ public partial class PlotsView : UserControl
             else { PlotKpiIp3Sub.Text = $"SFDR3 {OptUnsigned(s.SfdrDb, "dB")}"; PlotKpiIp3Sub.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush"); }
         }
 
-        var active = (Style)FindResource("SegmentedBtnActive");
-        var mini = (Style)FindResource("SegmentedBtn");
+        var active = (Style)FindResource("PageTabBtnActive");
+        var mini = (Style)FindResource("PageTabBtn");
         BtnCascade.Style = _app.ActiveChartMetric == ChartMetric.CascadeCurves ? active : mini;
         BtnBottle.Style = _app.ActiveChartMetric == ChartMetric.BottleneckRank ? active : mini;
         BtnPinSweep.Style = _app.ActiveChartMetric == ChartMetric.PinSweep ? active : mini;
@@ -319,6 +327,7 @@ public partial class PlotsView : UserControl
             return items;
         }
 
+        ChartCanvas.SelectedStageIndex = _app.SelectedStageIndex;
         ChartCanvas.CalloutContextKey = _app.ActiveChartMetric.ToString();
         switch (_app.ActiveChartMetric)
         {

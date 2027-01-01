@@ -199,7 +199,9 @@ public sealed partial class RfChartCanvas
                 double x = mapX(i);
                 bool isDanger = it.Compressed || it.Status == LevelStatus.Overloaded;
                 bool isWarn = !isDanger && it.Status == LevelStatus.NearCompression;
-                bool isHov = i == hoveredIdx;
+                bool isSel = i == _selectedStageIndex;
+                bool isHov = i == hoveredIdx || isSel;
+                _stageAxisHitRects.Add((new Rect(x - Math.Max(slotW * 0.5, 8.0), axisY, Math.Max(slotW, 16.0), 34.0), i));
 
                 if (drawTicks)
                     dc.DrawLine(AxisPen, new Point(x, axisY), new Point(x, axisY + (isHov ? 5 : 3)));
@@ -214,7 +216,7 @@ public sealed partial class RfChartCanvas
                     : isWarn ? GetBrush(warnCol)
                     : isHov ? GetBrush(accentCol)
                     : InkMutedBrush;
-                var ft = MakeText(it.ShortLabel, 10.0, lblBrush, bold: isDanger || isWarn || isHov);
+                var ft = MakeText(it.ShortLabel, 11.0, lblBrush, bold: isDanger || isWarn || isHov);
                 double lx = Math.Clamp(x - ft.Width * 0.5, minX, Math.Max(minX, maxX - ft.Width));
                 bool isEndpoint = i == 0 || i == n - 1;
                 if (i == n - 1)
@@ -265,15 +267,16 @@ public sealed partial class RfChartCanvas
             }
 
             if (oddRow)
-                prevRightRow1 = DrawStageAxisSlot(dc, items[i], x, row1Y, maxIconW, maxIconH, dpi, prevRightRow1, minX, maxX, i == hoveredIdx);
+                prevRightRow1 = DrawStageAxisSlot(dc, items[i], i, x, row1Y, maxIconW, maxIconH, dpi, prevRightRow1, minX, maxX, i == hoveredIdx, i == _selectedStageIndex);
             else
-                prevRightRow0 = DrawStageAxisSlot(dc, items[i], x, row0Y, maxIconW, maxIconH, dpi, prevRightRow0, minX, maxX, i == hoveredIdx);
+                prevRightRow0 = DrawStageAxisSlot(dc, items[i], i, x, row0Y, maxIconW, maxIconH, dpi, prevRightRow0, minX, maxX, i == hoveredIdx, i == _selectedStageIndex);
         }
     }
 
     private double DrawStageAxisSlot(
         DrawingContext dc,
         ChartStageAxisItem item,
+        int stageIndex,
         double cx,
         double topY,
         double maxIconW,
@@ -282,31 +285,35 @@ public sealed partial class RfChartCanvas
         double prevTextRight,
         double minX,
         double maxX,
-        bool isHovered)
+        bool isHovered,
+        bool isSelected)
     {
         double scale = Math.Min(maxIconW / 50.0, maxIconH / 38.0);
         double iconW = 50.0 * scale;
         double iconH = 38.0 * scale;
         double iconCy = topY + maxIconH * 0.5;
+        _stageAxisHitRects.Add((new Rect(cx - iconW * 0.5 - 5, topY - 3, iconW + 10, maxIconH + 20), stageIndex));
 
         bool isDanger = item.Compressed || item.Status == LevelStatus.Overloaded;
         bool isWarn = !isDanger && item.Status == LevelStatus.NearCompression;
+        bool isHighlighted = isHovered || isSelected;
         var dangerCol = ThemeSeriesColor(Color.FromRgb(0xDC, 0x26, 0x26));
         var warnCol = ThemeSeriesColor(Color.FromRgb(0xD9, 0x77, 0x06));
         var accentCol = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
-        if (isDanger || isWarn || isHovered)
+        if (isDanger || isWarn || isHighlighted)
         {
             var hlCol = isDanger ? dangerCol
                 : isWarn ? warnCol
                 : accentCol;
-            byte fillAlpha = (byte)(isHovered && !isDanger && !isWarn ? 24 : 30);
+            byte fillAlpha = (byte)(isHighlighted && !isDanger && !isWarn ? (isSelected ? 34 : 24) : 30);
             dc.DrawRoundedRectangle(
                 GetBrush(Color.FromArgb(fillAlpha, hlCol.R, hlCol.G, hlCol.B)),
-                GetPen(Color.FromArgb(165, hlCol.R, hlCol.G, hlCol.B), isHovered ? 1.2 : 1.0),
+                GetPen(Color.FromArgb(isSelected ? (byte)210 : (byte)165, hlCol.R, hlCol.G, hlCol.B), isSelected ? 1.5 : (isHovered ? 1.2 : 1.0)),
                 new Rect(cx - iconW * 0.5 - 3, iconCy - iconH * 0.5 - 2, iconW + 6, iconH + 4),
                 4, 4);
         }
 
+        var iconTone = isDanger ? RfIconTone.Danger : isHighlighted ? RfIconTone.Accent : RfIconTone.Normal;
         dc.PushTransform(new TranslateTransform(cx - iconW * 0.5, iconCy - iconH * 0.5));
         dc.PushTransform(new ScaleTransform(scale, scale));
         if (item.Bypassed) dc.PushOpacity(0.42);
@@ -321,7 +328,8 @@ public sealed partial class RfChartCanvas
             25.0, 19.0,
             dpi,
             item.AttenuatorType,
-            UseDarkPalette);
+            UseDarkPalette,
+            monochromeTone: iconTone);
         if (item.Bypassed) dc.Pop();
         dc.Pop();
         dc.Pop();
@@ -330,10 +338,10 @@ public sealed partial class RfChartCanvas
             ? GetBrush(dangerCol)
             : isWarn
                 ? GetBrush(warnCol)
-                : isHovered
+                : isHighlighted
                     ? GetBrush(accentCol)
                     : InkMutedBrush;
-        var lbl = MakeText(item.ShortLabel, 10.0, lblBrush, bold: isDanger || isWarn || isHovered);
+        var lbl = MakeText(item.ShortLabel, 11.0, lblBrush, bold: isDanger || isWarn || isHighlighted);
         double lblLeft = Math.Clamp(cx - lbl.Width * 0.5, minX, Math.Max(minX, maxX - lbl.Width));
         if (lblLeft >= prevTextRight + 2.5)
         {

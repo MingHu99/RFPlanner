@@ -588,13 +588,13 @@ internal static class Batch47To49UiAuditDesktopTests
                     $"{w.GetType().Name} must enable ClearTypeHint");
             }
 
-            // 2. Daylight High-Contrast Text Palette (#000000 / #1E293B / #334155) & crisp integer type ramp
+            // 2. Daylight High-Contrast Text Palette (#000000 / #1E293B / #475569 — all >= 7.5:1 WCAG AAA) & crisp integer type ramp
             var pBrush = (SolidColorBrush)Application.Current.FindResource("TextPrimaryBrush");
             var sBrush = (SolidColorBrush)Application.Current.FindResource("TextSecondaryBrush");
             var mBrush = (SolidColorBrush)Application.Current.FindResource("TextMutedBrush");
             assert(pBrush.Color == Colors.Black, $"Daylight TextPrimaryColor should be #000000, got {pBrush.Color}");
             assert(sBrush.Color == Color.FromRgb(0x1E, 0x29, 0x3B), $"Daylight TextSecondaryColor should be #1E293B, got {sBrush.Color}");
-            assert(mBrush.Color == Color.FromRgb(0x33, 0x41, 0x55), $"Daylight TextMutedColor should be #334155, got {mBrush.Color}");
+            assert(mBrush.Color == Color.FromRgb(0x47, 0x55, 0x69), $"Daylight TextMutedColor should be #475569, got {mBrush.Color}");
 
             double lblSz = (double)Application.Current.FindResource("TypeLabelSize");
             double bodySz = (double)Application.Current.FindResource("TypeBodySize");
@@ -1079,11 +1079,11 @@ internal static class Batch47To49UiAuditDesktopTests
             assert(mainBorderColor != accentColor,
                 $"1×1 main signal cell must not wear blue selection border ({mainBorderColor})");
 
-            // Baseline table must show pastel DangerSoft on high spurs (0×1 = -4 dBc) and SuccessSoft on clean spurs (7×7)
+            // Quiet Heatmap baseline: pastel DangerSoft on failing spurs (0×1 = -4 dBc) and calm transparent on passing spurs (7×7)
             var bg01 = ((SolidColorBrush)borders[0, 1].Background).Color;
             var bg77 = ((SolidColorBrush)borders[7, 7].Background).Color;
-            assert(bg01 == dangerSoftColor && bg77 == successSoftColor,
-                $"Baseline matrix must show gentle pastel colors (got 0×1={bg01}, 7×7={bg77})");
+            assert(bg01 == dangerSoftColor && bg77.A == 0,
+                $"Quiet heatmap baseline must tint failing spurs and leave passing spurs neutral (got 0×1={bg01}, 7×7={bg77})");
 
             // Editing (2,0) to a new custom value then selecting (5,1): (2,0) shows top-left corner triangle WITHOUT blue border; ONLY (5,1) has blue focus border
             app.StateChanged += spurView.Refresh;

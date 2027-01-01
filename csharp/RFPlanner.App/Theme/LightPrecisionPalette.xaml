@@ -5,11 +5,13 @@
                     mc:Ignorable="po">
 
     <!-- Apple Precision Daylight Palette (Clean, Crisp, High-Contrast Engineering Light Mode) -->
-    <Color x:Key="BgCanvasColor">#F3F6FA</Color>
+    <Color x:Key="BgCanvasColor">#EEF2F6</Color>
     <Color x:Key="GlassSurfaceColor">#FFFFFF</Color>
     <Color x:Key="GlassCardColor">#FFFFFF</Color>
-    <Color x:Key="GlassSidebarColor">#F8FAFC</Color>
+    <Color x:Key="GlassSidebarColor">#F7F9FC</Color>
     <Color x:Key="GlassSubtleColor">#F1F5F9</Color>
+    <Color x:Key="SegmentActiveBgColor">#FFFFFF</Color>
+    <Color x:Key="PressedSurfaceColor">#E2E8F0</Color>
 
     <Color x:Key="InputBgColor">#FFFFFF</Color>
     <Color x:Key="InputFocusBgColor">#FFFFFF</Color>
@@ -30,10 +32,13 @@
 
     <Color x:Key="HairlineColor">#E2E8F0</Color>
     <Color x:Key="HairlineStrongColor">#CBD5E1</Color>
+    <Color x:Key="DividerColor">#EDF1F6</Color>
+    <Color x:Key="FocusRingColor">#0284C7</Color>
+    <Color x:Key="NavIndicatorColor">#0369A1</Color>
 
     <Color x:Key="TextPrimaryColor">#000000</Color>
     <Color x:Key="TextSecondaryColor">#1E293B</Color>
-    <Color x:Key="TextMutedColor">#334155</Color>
+    <Color x:Key="TextMutedColor">#475569</Color>
 
     <Color x:Key="AccentColor">#0284C7</Color>
     <Color x:Key="AccentHoverColor">#0369A1</Color>
@@ -85,6 +90,8 @@
     <SolidColorBrush x:Key="GlassCardBrush" Color="{StaticResource GlassCardColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="GlassSidebarBrush" Color="{StaticResource GlassSidebarColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="GlassSubtleBrush" Color="{StaticResource GlassSubtleColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="SegmentActiveBgBrush" Color="{StaticResource SegmentActiveBgColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="PressedSurfaceBrush" Color="{StaticResource PressedSurfaceColor}" po:Freeze="True" />
 
     <SolidColorBrush x:Key="InputBgBrush" Color="{StaticResource InputBgColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="InputFocusBgBrush" Color="{StaticResource InputFocusBgColor}" po:Freeze="True" />
@@ -105,6 +112,9 @@
 
     <SolidColorBrush x:Key="HairlineBrush" Color="{StaticResource HairlineColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="HairlineStrongBrush" Color="{StaticResource HairlineStrongColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="DividerBrush" Color="{StaticResource DividerColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="FocusRingBrush" Color="{StaticResource FocusRingColor}" po:Freeze="True" />
+    <SolidColorBrush x:Key="NavIndicatorBrush" Color="{StaticResource NavIndicatorColor}" po:Freeze="True" />
 
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="{StaticResource TextPrimaryColor}" po:Freeze="True" />
     <SolidColorBrush x:Key="TextSecondaryBrush" Color="{StaticResource TextSecondaryColor}" po:Freeze="True" />

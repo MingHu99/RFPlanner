@@ -25,7 +25,7 @@ public partial class CascadeView : UserControl
     private string _lastCardStructureSig = "";
     private string _lastFirstStageId = "";
     private readonly List<StageCardHandle> _cardHandles = new();
-    private readonly List<(Border Tile, Controls.RfSymbolIcon Icon, Controls.TrackedTextBlock Label)> _dockTiles = new();
+    private readonly List<(Border Tile, Controls.RfSymbolIcon Icon, TextBlock Label)> _dockTiles = new();
     private Controls.ChainConnectorOverlay? _connectorOverlay;
     private StageCardHandle? _dragHoveredHandle;
     private ulong _lastGridRev;
@@ -315,7 +315,7 @@ public partial class CascadeView : UserControl
 
         // 3. Stage Cards (Action-oriented toggle)
         CardDensityBtn.Content = _app.Preferences.CascadeCardDetailed ? Loc.Get("Cascade.DensityCompact") : Loc.Get("Cascade.DensityDetailed");
-        CardDensityBtn.Style = miniPillStyle;
+        CardDensityBtn.Style = (Style)FindResource("GhostButton");
         SyncStageCards(eval);
 
         // 4. Bottom Panel: Permanent Top Spec KPI Ribbon + System Summary + Persistent Selected Stage Inspector + DataGrids
@@ -479,8 +479,15 @@ public partial class CascadeView : UserControl
     private void ChainGridSplitter_DragCompleted(object s, DragCompletedEventArgs e)
     {
         double h = ChainPanelRow.ActualHeight;
-        if (double.IsFinite(h) && h >= 140 && h <= 580)
-            _app.Preferences.CascadeTopHeight = Math.Round(h);
+        if (!double.IsFinite(h) || h < 140 || h > 580) return;
+        // Snap chain viewport height to whole card rows to avoid clipping the bottom row in half
+        bool detailed = _app.Preferences.CascadeCardDetailed;
+        double rowStep = detailed ? 152.0 : 98.0;
+        double headerChrome = 68.0;
+        int rows = Math.Clamp((int)Math.Round((h - headerChrome) / rowStep), 1, 3);
+        double snapped = Math.Clamp(headerChrome + rows * rowStep, 140.0, ChainPanelRow.MaxHeight);
+        ChainPanelRow.Height = new GridLength(snapped);
+        _app.Preferences.CascadeTopHeight = Math.Round(snapped);
     }
 
     private void TableModeSummary_Click(object s, RoutedEventArgs e) { _app.ShowStateCompare = false; _app.TableMode = TableViewMode.SystemSummary; RefreshTableModeButtons(); }

@@ -98,8 +98,7 @@ public partial class FreqWorkbenchView
         {
             btn.IsEnabled = false;
             btn.Tag = "Infeasible";
-            btn.SetResourceReference(Button.BackgroundProperty, "GlassSubtleBrush");
-            btn.SetResourceReference(Button.BorderBrushProperty, "HairlineBrush");
+            btn.Style = (Style)FindResource("SegmentedBtn");
             statusDot.SetResourceReference(Shape.FillProperty, "TextMutedBrush");
             labelText.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             freqText.Text = Pick("不可行", "Infeasible");
@@ -110,21 +109,18 @@ public partial class FreqWorkbenchView
 
         btn.IsEnabled = true;
         btn.Tag = opt.IsCurrent ? "Active" : "Inactive";
+        btn.Style = (Style)FindResource(opt.IsCurrent ? "SegmentedBtnActive" : "SegmentedBtn");
         freqText.Text = opt.IsSweptLo
             ? $"{FormatDisplayVal(opt.LoMinMhz!.Value)}~{FormatDisplayVal(opt.LoMaxMhz!.Value)} {UnitSuffix}"
             : FormatKpiFreq(opt.LoFreqMhz.Value);
 
         if (opt.IsCurrent)
         {
-            btn.SetResourceReference(Button.BackgroundProperty, "AccentSoftBrush");
-            btn.SetResourceReference(Button.BorderBrushProperty, "AccentBorderBrush");
             labelText.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
             freqText.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextBrush");
         }
         else
         {
-            btn.SetResourceReference(Button.BackgroundProperty, "GlassCardBrush");
-            btn.SetResourceReference(Button.BorderBrushProperty, "HairlineStrongBrush");
             labelText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
             freqText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
         }

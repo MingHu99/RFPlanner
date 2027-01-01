@@ -338,8 +338,8 @@ public sealed class SpurMatrixControl : Grid
     {
         if (_table == null) return;
 
-        var hairline = UiHelpers.ResolveBrush(this, "HairlineBrush", Brushes.LightGray);
-        var accent = UiHelpers.ResolveBrush(this, "AccentBrush", Brushes.DeepSkyBlue);
+        var hairline = UiHelpers.ResolveBrush(this, "DividerBrush", Brushes.LightGray);
+        var accent = UiHelpers.ResolveBrush(this, "FocusRingBrush", Brushes.DeepSkyBlue);
         var dangerBrush = UiHelpers.ResolveBrush(this, "DangerBrush", Brushes.Crimson);
         var warningBrush = UiHelpers.ResolveBrush(this, "WarningBrush", Brushes.DarkOrange);
         var successBrush = UiHelpers.ResolveBrush(this, "SuccessBrush", Brushes.SeaGreen);
@@ -347,15 +347,14 @@ public sealed class SpurMatrixControl : Grid
         var dangerSoft = UiHelpers.ResolveBrush(this, "DangerSoftBrush", Brushes.MistyRose);
         var warningText = UiHelpers.ResolveBrush(this, "WarningTextBrush", Brushes.DarkOrange);
         var warningSoft = UiHelpers.ResolveBrush(this, "WarningSoftBrush", Brushes.Cornsilk);
-        var successText = UiHelpers.ResolveBrush(this, "SuccessTextBrush", Brushes.SeaGreen);
-        var successSoft = UiHelpers.ResolveBrush(this, "SuccessSoftBrush", Brushes.Honeydew);
+        var quietPassText = UiHelpers.ResolveBrush(this, "TextMutedBrush", Brushes.SlateGray);
         _lastThemeDark = ThemeManager.IsDark;
 
         bool compact = _activeMaxOrder >= 8;
-        double fontSize = compact ? 11.0 : 12.0;
-        double headerFont = 11.0;
-        double rowH = compact ? Math.Max(CellRowHeight - 2, 23) : CellRowHeight;
-        _colDefs[0].Width = new GridLength(compact ? 38 : 44);
+        double fontSize = 12.0;
+        double headerFont = 12.0;
+        double rowH = compact ? Math.Max(CellRowHeight - 1, 24) : CellRowHeight;
+        _colDefs[0].Width = new GridLength(compact ? 42 : 46);
 
         if (_cornerHeader.Child is TextBlock cornerTb)
             cornerTb.Text = _isUpConvert ? "IF\\LO" : "RF\\LO";
@@ -453,11 +452,11 @@ public sealed class SpurMatrixControl : Grid
                     bool baseFail = !SpurEngine.IsSpurPassing(baseDbc, critThr);
                     bool baseWarn = !baseFail && baseDbc >= warnThr;
                     tb.Text = baseDbc.ToString("0.#", CultureInfo.InvariantCulture);
-                    tb.Foreground = baseFail ? dangerText : baseWarn ? warningText : successText;
-                    tb.FontWeight = baseFail || inIfBand || visOnActive || isHighlighted ? FontWeights.Bold : FontWeights.Normal;
-                    cell.Background = baseFail ? dangerSoft : baseWarn ? warningSoft : successSoft;
+                    tb.Foreground = baseFail ? dangerText : baseWarn ? warningText : quietPassText;
+                    tb.FontWeight = baseFail || isHighlighted ? FontWeights.Bold : FontWeights.Normal;
+                    cell.Background = baseFail ? dangerSoft : baseWarn ? warningSoft : Brushes.Transparent;
                     cell.BorderBrush = isHighlighted ? accent : hairline;
-                    cell.BorderThickness = new Thickness(isHighlighted ? 1.8 : 0.5);
+                    cell.BorderThickness = new Thickness(isHighlighted ? 1.5 : 0.5);
                     Panel.SetZIndex(cell, isHighlighted ? 5 : 0);
                     cell.ToolTip = Loc.Format(_isUpConvert ? "SpurMatrix.BaseTipTx" : "SpurMatrix.BaseTip", m, n,
                         baseDbc.ToString("F1", CultureInfo.InvariantCulture), customNote,
@@ -470,11 +469,11 @@ public sealed class SpurMatrixControl : Grid
                     bool opWarn = !opFail && opDbc >= warnThr;
                     double delta = opDbc - baseDbc;
                     tb.Text = $"{opDbc:F0}";
-                    tb.Foreground = opFail ? dangerText : opWarn ? warningText : successText;
-                    tb.FontWeight = opFail || inIfBand || visOnActive || isHighlighted ? FontWeights.Bold : FontWeights.Normal;
-                    cell.Background = opFail ? dangerSoft : opWarn ? warningSoft : successSoft;
+                    tb.Foreground = opFail ? dangerText : opWarn ? warningText : quietPassText;
+                    tb.FontWeight = opFail || isHighlighted ? FontWeights.Bold : FontWeights.Normal;
+                    cell.Background = opFail ? dangerSoft : opWarn ? warningSoft : Brushes.Transparent;
                     cell.BorderBrush = isHighlighted ? accent : hairline;
-                    cell.BorderThickness = new Thickness(isHighlighted ? 1.8 : 0.5);
+                    cell.BorderThickness = new Thickness(isHighlighted ? 1.5 : 0.5);
                     Panel.SetZIndex(cell, isHighlighted ? 5 : 0);
                     cell.ToolTip = Loc.Format(_isUpConvert ? "SpurMatrix.OpTipTx" : "SpurMatrix.OpTip", m, n, customNote,
                         baseDbc.ToString("F1", CultureInfo.InvariantCulture),

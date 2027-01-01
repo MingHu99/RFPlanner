@@ -113,8 +113,8 @@ public partial class SParamView : UserControl
             _lastSegCenterMhz = double.NaN;
         }
 
-        var activeStyle = (Style)FindResource("ActivePillButton");
-        var miniStyle = (Style)FindResource("MiniPillButton");
+        var activeStyle = (Style)FindResource("PageTabBtnActive");
+        var miniStyle = (Style)FindResource("PageTabBtn");
 
         // Segment buttons: rebuild only when segment list actually changes; swap styles in-place!
         string segSig = string.Join("|", segs.Select(s => $"{s.Label}:{CascadeEngine.FormatFreq(s.CenterFreqMhz)}"));
@@ -243,7 +243,7 @@ public partial class SParamView : UserControl
         {
             SParamEngine.StabilityStatus.Unstable => "DangerTextBrush",
             SParamEngine.StabilityStatus.Marginal => "WarningTextBrush",
-            _ => "SuccessTextBrush"
+            _ => "TextPrimaryBrush"
         });
         SpKpiStabSub.Text = stab switch
         {
@@ -523,36 +523,39 @@ public partial class SParamView : UserControl
     private void RebuildS2pStageList(SParamSegment? activeSeg)
     {
         S2pStageListPanel.Children.Clear();
-        var cardStyle = (Style)FindResource("SubtleGlassPanel");
-        var activeStyle = (Style)FindResource("ActivePillButton");
-        var miniStyle = (Style)FindResource("MiniPillButton");
+        var ghostStyle = (Style)FindResource("GhostButton");
 
-        IEnumerable<int> indices = activeSeg != null ? activeSeg.StageIndices : Array.Empty<int>();
-        foreach (int si in indices)
+        var indices = activeSeg != null ? activeSeg.StageIndices.ToList() : new List<int>();
+        for (int pos = 0; pos < indices.Count; pos++)
         {
+            int si = indices[pos];
             if (si < 0 || si >= _app.Project.Stages.Count) continue;
             int stageIdx = si;
             var st = _app.Project.Stages[si];
             bool isSfb = st.Kind == StageKind.SwitchFilterBank;
+            bool isLast = pos == indices.Count - 1;
             Touchstone2Port? ts = null;
             bool hasS2p = !isSfb && _app.S2pMap.TryGetValue(st.Id, out ts);
 
-            var card = new Border
+            var rowHost = new Border
             {
-                Style = cardStyle,
-                Padding = new Thickness(8, 6, 8, 6),
-                Margin = new Thickness(0, 0, 0, 5)
+                BorderThickness = isLast ? new Thickness(0) : new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(0, 6, 0, 6),
+                Background = Brushes.Transparent
             };
-            var dock = new DockPanel();
-            var btns = new StackPanel { Orientation = Orientation.Horizontal };
+            if (!isLast) rowHost.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+
+            var stack = new StackPanel();
+            var topDock = new DockPanel();
+            var btns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(btns, Dock.Right);
 
             var impBtn = new Button
             {
                 Content = isSfb ? Pick("通道管理", "Channels") : (hasS2p ? Pick("更换", "Replace") : Pick("导入 .s2p", "Load .s2p")),
-                Style = miniStyle,
+                Style = ghostStyle,
                 Height = 24,
-                Padding = new Thickness(8, 0, 8, 0),
+                Padding = new Thickness(6, 0, 6, 0),
                 ToolTip = isSfb ? Pick("打开开关滤波组编辑窗口配置各通道频段与带外抑制", "Open Switched Filter Bank editor to configure channel bands and rejection") : null
             };
             impBtn.Click += (_, _) =>
@@ -570,35 +573,46 @@ public partial class SParamView : UserControl
             btns.Children.Add(impBtn);
             if (hasS2p)
             {
-                var clrBtn = new Button { Content = Pick("清除", "Clear"), Style = miniStyle, Height = 24, Padding = new Thickness(7, 0, 7, 0), Margin = new Thickness(3, 0, 0, 0) };
+                var clrBtn = new Button { Content = Pick("清除", "Clear"), Style = ghostStyle, Height = 24, Padding = new Thickness(6, 0, 6, 0), Margin = new Thickness(2, 0, 0, 0) };
+                clrBtn.SetResourceReference(Button.ForegroundProperty, "DangerTextBrush");
                 clrBtn.Click += (_, _) => _app.ClearS2p(stageIdx);
                 btns.Children.Add(clrBtn);
             }
-            dock.Children.Add(btns);
+            topDock.Children.Add(btns);
 
-            var info = new StackPanel();
-            var nameTb = new TextBlock { Text = $"S{si + 1} {st.Name} ({st.PartNumber})", FontSize = 12.0, FontWeight = FontWeights.Bold, TextTrimming = TextTrimming.CharacterEllipsis };
-            nameTb.ToolTip = nameTb.Text;
+            var nameTb = new TextBlock
+            {
+                Text = $"S{si + 1} · {st.Name}",
+                FontSize = 12.0,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            nameTb.ToolTip = $"S{si + 1} {st.Name} ({st.PartNumber})";
             nameTb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
-            info.Children.Add(nameTb);
+            topDock.Children.Add(nameTb);
+            stack.Children.Add(topDock);
+
+            string partPrefix = string.IsNullOrWhiteSpace(st.PartNumber) ? "" : $"{st.PartNumber} · ";
             var subTb = new TextBlock
             {
                 Text = isSfb
-                    ? Pick("开关滤波组 · 各通道行为级滤波模型", "Switched Filter Bank · Behavioral channel filters")
+                    ? Pick($"{partPrefix}各通道行为级滤波模型", $"{partPrefix}Behavioral channel filters")
                     : hasS2p
                         ? Pick(
-                            $"实测 S2P：{ts!.Name} ({ts.Points.Count} 频点{(ts.NoisePoints.Count > 0 ? $" · {ts.NoisePoints.Count} 噪声点" : "")})",
-                            $"S2P: {ts!.Name} ({ts.Points.Count} pts{(ts.NoisePoints.Count > 0 ? $" · {ts.NoisePoints.Count} noise" : "")})")
-                        : Pick($"行为级模型 · VSWR {st.VswrIn:F2}/{st.VswrOut:F2}", $"Behavioral · VSWR {st.VswrIn:F2}/{st.VswrOut:F2}"),
-                FontSize = 10,
+                            $"实测 S2P：{ts!.Name} ({ts.Points.Count}点{(ts.NoisePoints.Count > 0 ? $" · {ts.NoisePoints.Count}噪" : "")})",
+                            $"S2P: {ts!.Name} ({ts.Points.Count} pts{(ts.NoisePoints.Count > 0 ? $" · {ts.NoisePoints.Count} NF" : "")})")
+                        : Pick($"{partPrefix}行为模型 · VSWR {st.VswrIn:F2}/{st.VswrOut:F2}", $"{partPrefix}Behavioral · VSWR {st.VswrIn:F2}/{st.VswrOut:F2}"),
+                FontSize = 12,
+                Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             };
             subTb.ToolTip = subTb.Text;
             subTb.SetResourceReference(TextBlock.ForegroundProperty, !isSfb && hasS2p ? "SuccessTextBrush" : "TextMutedBrush");
-            info.Children.Add(subTb);
-            dock.Children.Add(info);
-            card.Child = dock;
-            S2pStageListPanel.Children.Add(card);
+            stack.Children.Add(subTb);
+
+            rowHost.Child = stack;
+            S2pStageListPanel.Children.Add(rowHost);
         }
     }
 

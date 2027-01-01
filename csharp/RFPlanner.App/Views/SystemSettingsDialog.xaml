@@ -153,7 +153,7 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="1.50*" /><ColumnDefinition Width="92" /><ColumnDefinition Width="0.88*" /><ColumnDefinition Width="52" /><ColumnDefinition Width="0.90*" /><ColumnDefinition Width="66" /></Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Spec.GainMax}" FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
                             <TextBox x:Name="TargetGainMaxBox" Grid.Column="1" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" TextChanged="Input_ValidatedChanged" />
-                            <TextBlock Grid.Column="2" Text="{loc:Tr Settings.Spec.Flatness}" FontSize="11.5" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBlock Grid.Column="2" Text="{loc:Tr Settings.Spec.Flatness}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,6,0" />
                             <TextBlock Grid.Column="3" Text="dB" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                             <TextBox x:Name="TargetFlatnessBox" Grid.Column="4" Grid.ColumnSpan="2" Style="{StaticResource CompactField}" TextAlignment="Center" VerticalAlignment="Center" Margin="4,0,0,0" TextChanged="Input_ValidatedChanged" />
                         </Grid>

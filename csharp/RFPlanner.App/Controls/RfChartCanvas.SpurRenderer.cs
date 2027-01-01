@@ -109,23 +109,29 @@ public sealed partial class RfChartCanvas
             Color zeroCol = ThemeSeriesColor(Color.FromRgb(0x02, 0x84, 0xC7));
             var pen = isZero ? GetPen(Color.FromArgb(165, zeroCol.R, zeroCol.G, zeroCol.B), 1.2) : (isMajor ? majorGridPen : minorGridPen);
             dc.DrawLine(pen, new Point(padL, y), new Point(padL + plotW, y));
-            var ft = MakeText($"{val:F0}", 10.0, isZero ? GetBrush(zeroCol) : InkMutedBrush, bold: isZero, mono: true);
+            var ft = MakeText($"{val:F0}", 11.5, isZero ? GetBrush(zeroCol) : InkMutedBrush, bold: isZero, mono: true);
             dc.DrawText(ft, new Point(padL - ft.Width - 6, y - ft.Height * 0.5));
         }
-        dc.DrawText(MakeText("dBc", 10.0, InkMutedBrush), new Point(8, padT - 14));
+        dc.DrawText(MakeText("dBc", 11.0, InkMutedBrush), new Point(8, padT - 15));
 
-        // X-axis grid (formatted strictly in selected MHz or GHz unit)
-        int xDivs = 6;
-        for (int t = 0; t <= xDivs; t++)
+        // X-axis grid: nice rounded engineering ticks in selected MHz or GHz unit (P2-1)
+        double xUnitScale = _useGhz ? 0.001 : 1.0;
+        var specXTicks = ComputeNiceLinearTicks(fLo, fHi, 6, xUnitScale);
+        double prevSpecXRight = double.NegativeInfinity;
+        foreach (double fx in specXTicks)
         {
-            double fx = fLo + fSpan * t / xDivs;
             double x = MapX(fx);
             dc.DrawLine(majorGridPen, new Point(x, padT), new Point(x, padT + plotH));
-            var ftx = MakeText(FormatAxisFreq(fx, fSpan), 10.0, InkMutedBrush, mono: true);
-            dc.DrawText(ftx, new Point(Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width)), padT + plotH + 5));
+            var ftx = MakeText(FormatAxisFreq(fx, fSpan), 11.5, InkMutedBrush, mono: true);
+            double tx = Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width));
+            if (tx >= prevSpecXRight + 6.0)
+            {
+                dc.DrawText(ftx, new Point(tx, padT + plotH + 4));
+                prevSpecXRight = tx + ftx.Width;
+            }
         }
         double xAxisLblY = padT + plotH + 22;
-        var xAxisLbl = MakeText($"{outWord} ({FreqUnitLabel})", 10.0, InkMutedBrush);
+        var xAxisLbl = MakeText($"{outWord} ({FreqUnitLabel})", 11.0, InkMutedBrush);
         dc.DrawText(xAxisLbl, new Point(padL + (plotW - xAxisLbl.Width) * 0.5, xAxisLblY));
         SetFramePlotBounds(new Rect(padL, padT, plotW, plotH), hasDataBounds: true, fLo, fHi, yMin, yMax);
 
@@ -235,9 +241,10 @@ public sealed partial class RfChartCanvas
 
             bool isSel = _selectedSpurFormula != null && sp.Formula == _selectedSpurFormula;
             bool isHov = ReferenceEquals(sp, hoveredSpur);
-            double drawX = (x2 - x1) < 5.0 ? 0.5 * (x1 + x2) - 2.5 : x1;
-            double drawW = Math.Max(x2 - x1, 5.0);
-            double blockH = (isSel || isHov) ? 8.5 : (sp.InIfBand ? 7.0 : 6.0);
+            double minW = isHov ? 8.0 : 6.0;
+            double drawX = (x2 - x1) < minW ? 0.5 * (x1 + x2) - minW * 0.5 : x1;
+            double drawW = Math.Max(x2 - x1, minW);
+            double blockH = (isSel || isHov) ? 9.0 : (sp.InIfBand ? 7.0 : 6.0);
             double yMid = MapY(sp.LevelDbc);
 
             bool spFail = !SpurEngine.IsSpurPassing(sp.LevelDbc, critThr);
@@ -427,7 +434,7 @@ public sealed partial class RfChartCanvas
             lx += itemW + 7.0;
         }
 
-        // Grid (formatted in selected MHz or GHz unit)
+        // Grid: nice rounded engineering ticks in selected MHz or GHz unit (P2-1)
         for (int t = 0; t <= 4; t++)
         {
             double fy = ifMin + ifSpan * t / 4.0;
@@ -435,16 +442,24 @@ public sealed partial class RfChartCanvas
             dc.DrawLine(GridPen, new Point(padL, y), new Point(padL + plotW, y));
             var ft = yTickTexts[t];
             dc.DrawText(ft, new Point(padL - ft.Width - 6, y - ft.Height * 0.5));
-
-            double fx = rfLo + rfSpan * t / 4.0;
+        }
+        double trXScale = _useGhz ? 0.001 : 1.0;
+        double prevTrXRight = double.NegativeInfinity;
+        foreach (double fx in ComputeNiceLinearTicks(rfLo, rfHi, 5, trXScale))
+        {
             double x = MapX(fx);
             dc.DrawLine(GridPen, new Point(x, padT), new Point(x, padT + plotH));
-            var ftx = MakeText(FormatAxisFreq(fx, rfSpan), 10.0, InkMutedBrush, mono: true);
-            dc.DrawText(ftx, new Point(Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width)), padT + plotH + 5));
+            var ftx = MakeText(FormatAxisFreq(fx, rfSpan), 11.5, InkMutedBrush, mono: true);
+            double tx = Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width));
+            if (tx >= prevTrXRight + 6.0)
+            {
+                dc.DrawText(ftx, new Point(tx, padT + plotH + 4));
+                prevTrXRight = tx + ftx.Width;
+            }
         }
-        var yUnitFt = MakeText(FreqUnitLabel, 10.0, InkMutedBrush);
+        var yUnitFt = MakeText(FreqUnitLabel, 11.0, InkMutedBrush);
         dc.DrawText(yUnitFt, new Point(8, Math.Max(4.0, padT - yUnitFt.Height - 9.0)));
-        var xLbl = MakeText($"{(isUp ? Pick("输入中频 IF", "Input IF") : Pick("输入射频 RF", "Input RF"))} ({FreqUnitLabel})", 10.0, InkMutedBrush);
+        var xLbl = MakeText($"{(isUp ? Pick("输入中频 IF", "Input IF") : Pick("输入射频 RF", "Input RF"))} ({FreqUnitLabel})", 11.0, InkMutedBrush);
         dc.DrawText(xLbl, new Point(padL + (plotW - xLbl.Width) * 0.5, padT + plotH + 22));
 
         // Find nearest hovered line BEFORE drawing so we can highlight it crisply & snap tooltip/callout onto the trajectory
@@ -723,22 +738,28 @@ public sealed partial class RfChartCanvas
             bool isZero = Math.Abs(val) < 0.01;
             var pen = isZero ? GetPen(Color.FromArgb(165, zeroAccent.R, zeroAccent.G, zeroAccent.B), 1.4, dashKind: 4) : GridPen;
             dc.DrawLine(pen, new Point(padL, y), new Point(padL + plotW, y));
-            var ft = MakeText($"{val:F0}", 10.0, isZero ? GetBrush(zeroAccent) : InkMutedBrush, bold: isZero, mono: true);
+            var ft = MakeText($"{val:F0}", 11.5, isZero ? GetBrush(zeroAccent) : InkMutedBrush, bold: isZero, mono: true);
             dc.DrawText(ft, new Point(padL - ft.Width - 6, y - ft.Height * 0.5));
         }
-        var unitFt = MakeText("dBc", 10.0, InkMutedBrush);
-        dc.DrawText(unitFt, new Point(6, padT - 14));
+        var unitFt = MakeText("dBc", 11.0, InkMutedBrush);
+        dc.DrawText(unitFt, new Point(6, padT - 15));
 
-        // X-axis ticks (formatted in selected MHz or GHz unit)
-        for (int t = 0; t <= 5; t++)
+        // X-axis ticks: nice rounded engineering ticks in selected MHz or GHz unit (P2-1)
+        double wiScale = _useGhz ? 0.001 : 1.0;
+        double prevWiXRight = double.NegativeInfinity;
+        foreach (double fx in ComputeNiceLinearTicks(fLo, fHi, 6, wiScale))
         {
-            double fx = fLo + fSpan * t / 5.0;
             double x = MapX(fx);
             dc.DrawLine(GridPen, new Point(x, padT), new Point(x, padT + plotH));
-            var ftx = MakeText(FormatAxisFreq(fx, fSpan), 10.0, InkMutedBrush, mono: true);
-            dc.DrawText(ftx, new Point(Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width)), padT + plotH + 5));
+            var ftx = MakeText(FormatAxisFreq(fx, fSpan), 11.5, InkMutedBrush, mono: true);
+            double tx = Math.Clamp(x - ftx.Width * 0.5, padL, Math.Max(padL, w - padR - ftx.Width));
+            if (tx >= prevWiXRight + 6.0)
+            {
+                dc.DrawText(ftx, new Point(tx, padT + plotH + 4));
+                prevWiXRight = tx + ftx.Width;
+            }
         }
-        var xAxisFt = MakeText($"{(_whatIf.Mode.IsUpConversion() ? Pick("候选输出射频 RF 中心", "Candidate Output RF Center") : Pick("候选输出中频 IF 中心", "Candidate Output IF Center"))} ({FreqUnitLabel})", 10, InkMutedBrush);
+        var xAxisFt = MakeText($"{(_whatIf.Mode.IsUpConversion() ? Pick("候选输出射频 RF 中心", "Candidate Output RF Center") : Pick("候选输出中频 IF 中心", "Candidate Output IF Center"))} ({FreqUnitLabel})", 11.0, InkMutedBrush);
         dc.DrawText(xAxisFt, new Point(padL + (plotW - xAxisFt.Width) * 0.5, padT + plotH + 22));
 
         dc.PushClip(new RectangleGeometry(new Rect(padL, padT, plotW, plotH)));

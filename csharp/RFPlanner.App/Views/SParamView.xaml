@@ -11,14 +11,14 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Auto-Height Responsive Toolbar + Model Source Chip + Collapsible Rail Toggle -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="44" Padding="14,6" Margin="0,0,0,10" ClipToBounds="True">
+        <!-- Borderless PageHeaderBar with Segment Tabs + Sweep Range + Rail Toggle -->
+        <Border Grid.Row="0" Style="{StaticResource PageHeaderBar}" Margin="0,0,0,10" ClipToBounds="True">
             <DockPanel VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0">
                     <Border x:Name="SParamModelChip" CornerRadius="{StaticResource RadiusSm}" Padding="7,2" Margin="0,0,10,0"
-                            Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1"
+                            Background="{DynamicResource GlassSubtleBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
                             VerticalAlignment="Center" ToolTip="{loc:Tr SParam.ModelChipTip}">
-                        <TextBlock x:Name="SParamModelChipText" Text="{loc:Tr SParam.ModelBehavioral}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock x:Name="SParamModelChipText" Text="{loc:Tr SParam.ModelBehavioral}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
                     </Border>
                     <TextBlock Text="{loc:Tr SParam.SweepLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <TextBox x:Name="SweepStartBox" Style="{StaticResource CompactField}" Width="60" TextChanged="SweepRange_Changed" />
@@ -34,33 +34,33 @@
             </DockPanel>
         </Border>
 
-        <!-- Unified Single-Panel 4-Column KPI Strip (Matches Plots / PhaseNoise / MonteCarlo!) -->
-        <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
+        <!-- Flat 4-Column MetricStrip KPI Ribbon (18px Tabular Primary + 1px DividerBrush rules) -->
+        <Border Grid.Row="1" Style="{StaticResource MetricStrip}" Padding="12,8" Margin="0,0,0,10" ClipToBounds="True">
             <UniformGrid Columns="4">
                 <StackPanel Margin="0,0,10,0">
-                    <TextBlock Text="{loc:Tr SParam.Kpi.S21}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                    <TextBlock x:Name="SpKpiGainVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                    <TextBlock x:Name="SpKpiGainSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{loc:Tr SParam.Kpi.S21}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                    <TextBlock x:Name="SpKpiGainVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                    <TextBlock x:Name="SpKpiGainSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr SParam.Kpi.S11}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="SpKpiS11Val" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SpKpiS11Sub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr SParam.Kpi.S11}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiS11Val" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="SpKpiS11Sub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,10,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,10,0">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr SParam.Kpi.Stab}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="SpKpiStabVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SpKpiStabSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr SParam.Kpi.Stab}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiStabVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="SpKpiStabSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
-                <Border BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1,0,0,0" Padding="10,0,0,0">
+                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1,0,0,0" Padding="12,0,0,0">
                     <StackPanel>
-                        <TextBlock Text="{loc:Tr SParam.Kpi.Gd}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                        <TextBlock x:Name="SpKpiGdVal" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
-                        <TextBlock x:Name="SpKpiGdSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{loc:Tr SParam.Kpi.Gd}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                        <TextBlock x:Name="SpKpiGdVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" Margin="0,1,0,1" />
+                        <TextBlock x:Name="SpKpiGdSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Border>
             </UniformGrid>
@@ -81,7 +81,7 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
                     <DockPanel Grid.Row="0" Margin="2,0,2,6">
-                        <Button DockPanel.Dock="Right" Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource CompactPillButton}" Click="ExportSParam_Click"
+                        <Button DockPanel.Dock="Right" Content="{loc:Tr Plots.ExportBtn}" Style="{StaticResource GhostButton}" Click="ExportSParam_Click"
                                 VerticalAlignment="Center" Margin="8,0,0,0"
                                 ToolTip="{loc:Tr SParam.ExportTip}" />
                         <WrapPanel VerticalAlignment="Center">
@@ -112,7 +112,7 @@
                     <Border Style="{StaticResource GlassPanel}" Padding="10,9" Margin="0,0,0,10">
                         <StackPanel>
                             <DockPanel Margin="2,0,0,6">
-                                <Button x:Name="SParamResetCurvesBtn" DockPanel.Dock="Right" Content="{loc:Tr Plots.ResetBtn}" Style="{StaticResource CompactPillButton}"
+                                <Button x:Name="SParamResetCurvesBtn" DockPanel.Dock="Right" Content="{loc:Tr Plots.ResetBtn}" Style="{StaticResource GhostButton}"
                                         Click="ResetCurves_Click"
                                         ToolTip="{loc:Tr SParam.ResetTip}" />
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -122,7 +122,7 @@
                                             CornerRadius="{StaticResource RadiusSm}" Background="{DynamicResource GlassSubtleBrush}"
                                             BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" VerticalAlignment="Center"
                                             ToolTip="{loc:Tr SParam.FixedCurvesTip}">
-                                        <TextBlock Text="{loc:Tr SParam.FixedCurves}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock Text="{loc:Tr SParam.FixedCurves}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
                                     </Border>
                                 </StackPanel>
                             </DockPanel>

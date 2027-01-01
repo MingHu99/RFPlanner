@@ -117,7 +117,7 @@ dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --
 # 3. Run Desktop WPF UI, layout & localization tests (168 tests)
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
-# 4. Run all 8 static UI, WCAG AA contrast, modularity & version-parity gates
+# 4. Run all 10 static UI, WCAG AA contrast, modularity & version-parity gates
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-ui-literals.ps1
 
 # 5. Launch the desktop app
@@ -128,10 +128,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### Offline Packaging (Installer + Portable ZIP)
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.2
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.3
 ```
 
-Outputs `RFPlanner_Setup_v1.3.2_win-x64.exe`, `RFPlanner_Portable_v1.3.2_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
+Outputs `RFPlanner_Setup_v1.3.3_win-x64.exe`, `RFPlanner_Portable_v1.3.3_win-x64.zip`, and `SHA256SUMS.txt` inside `dist/`.
 
 ---
 

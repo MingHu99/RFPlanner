@@ -315,7 +315,7 @@ public partial class DiagramView : UserControl
         else
         {
             _app.DiagramDetailed = mode == DiagramViewMode.Detailed;
-            LiveDiagram.UpdateDiagram(_app.Project, _app.GetCachedEval(), _app.DiagramDetailed);
+            LiveDiagram.UpdateDiagram(_app.Project, _app.GetCachedEval(), _app.DiagramDetailed, selectedStageIndex: _app.SelectedStageIndex);
             ZoomLabel.Text = $"{_zoom * 100:F0}%";
         }
     }
@@ -633,6 +633,7 @@ public partial class DiagramView : UserControl
             if (hitStage >= 0 && hitStage < _app.Project.Stages.Count)
             {
                 _app.SelectStage(hitStage);
+                LiveDiagram.UpdateDiagram(_app.Project, _app.GetCachedEval(), _app.DiagramDetailed, selectedStageIndex: hitStage);
                 var st = _app.Project.Stages[hitStage];
                 _app.StatusMessage = Pick(
                     $"已选中 S{hitStage + 1} {st.Name}（双击可编辑参数）",

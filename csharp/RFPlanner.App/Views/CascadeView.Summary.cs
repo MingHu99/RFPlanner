@@ -76,7 +76,7 @@ public partial class CascadeView
         else
         {
             AddMetricRow(SummaryCol0, "MDS", $"{sum.MdsDbm:F1} dBm", bold: true);
-            AddMetricRow(SummaryCol0, Pick("接收灵敏度", "RX Sensitivity"), $"{sum.SensitivityDbm:F1} dBm", valueBrushKey: "AccentTextBrush", bold: true);
+            AddMetricRow(SummaryCol0, Pick("接收灵敏度", "RX Sensitivity"), $"{sum.SensitivityDbm:F1} dBm", bold: true);
             AddMetricRow(SummaryCol0, Pick("输出热噪底", "Out Noise Floor"), $"{sum.OutputNoiseFloorDbm:F1} dBm");
         }
         AddMetricRow(SummaryCol0, Pick("输出 SNR", "Output SNR"), $"{sum.SnrOutDb:F1} dB");
@@ -232,8 +232,8 @@ public partial class CascadeView
         var statusTb = new TextBlock
         {
             Text = statusText,
-            FontSize = 10,
-            FontWeight = FontWeights.Bold
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold
         };
         statusTb.SetResourceReference(TextBlock.ForegroundProperty, isDanger ? "DangerTextBrush" : isWarn ? "WarningTextBrush" : isMuted ? "TextMutedBrush" : "SuccessTextBrush");
         statusPill.Child = statusTb;
@@ -387,7 +387,7 @@ public partial class CascadeView
             var attLbl = new TextBlock
             {
                 Text = sr.EffectiveAttenuatorType == AttenuatorType.Vva ? Pick("压控衰减", "VVA Atten") : Pick("衰减调节", "Atten Step"),
-                FontSize = 11,
+                FontSize = 12,
                 VerticalAlignment = VerticalAlignment.Center
             };
             attLbl.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
@@ -527,7 +527,7 @@ public partial class CascadeView
                 var ph = new TextBlock
                 {
                     Text = placeholder,
-                    FontSize = 11,
+                    FontSize = 12,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     VerticalAlignment = VerticalAlignment.Center,
                     Margin = new Thickness(0, 0, 6, 0),
@@ -551,7 +551,7 @@ public partial class CascadeView
         var lblTb = new TextBlock
         {
             Text = label,
-            FontSize = 11,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -647,8 +647,8 @@ public partial class CascadeView
         var tb = new TextBlock
         {
             Text = title,
-            FontSize = 11,
-            FontWeight = FontWeights.Bold,
+            FontSize = 12,
+            FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 6)
         };
         tb.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
@@ -668,22 +668,20 @@ public partial class CascadeView
         var border = new Border
         {
             BorderThickness = isLast ? new Thickness(0) : new Thickness(0, 0, 0, 1),
-            Padding = new Thickness(0, 5, 0, 5),
+            Padding = new Thickness(2, 5, 2, 5),
+            CornerRadius = new CornerRadius(4),
             Cursor = clickAction != null ? Cursors.Hand : Cursors.Arrow,
             Background = Brushes.Transparent,
             ToolTip = string.IsNullOrEmpty(tooltip) ? null : tooltip
         };
-        if (!isLast) border.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
-        if (clickAction != null)
-            border.MouseLeftButtonUp += (_, _) => { UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this)); clickAction(); };
+        if (!isLast) border.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
 
         var dp = new DockPanel();
         var valTb = new TextBlock
         {
-            Text = value,
+            Text = clickAction != null ? $"{value} ›" : value,
             FontSize = 12.0,
-            FontWeight = bold ? FontWeights.Bold : FontWeights.Normal,
-            FontFamily = new FontFamily("Segoe UI, Microsoft YaHei UI"),
+            FontWeight = (bold || clickAction != null) ? FontWeights.SemiBold : FontWeights.Normal,
             TextTrimming = TextTrimming.CharacterEllipsis,
             HorizontalAlignment = HorizontalAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center,
@@ -694,10 +692,25 @@ public partial class CascadeView
         DockPanel.SetDock(valTb, Dock.Right);
         dp.Children.Add(valTb);
 
+        if (clickAction != null)
+        {
+            border.MouseEnter += (_, _) =>
+            {
+                border.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+                valTb.TextDecorations = TextDecorations.Underline;
+            };
+            border.MouseLeave += (_, _) =>
+            {
+                border.Background = Brushes.Transparent;
+                valTb.TextDecorations = null;
+            };
+            border.MouseLeftButtonUp += (_, _) => { UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this)); clickAction(); };
+        }
+
         var lblTb = new TextBlock
         {
             Text = label,
-            FontSize = 11,
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis
         };
@@ -790,26 +803,30 @@ public partial class CascadeView
             .FirstOrDefault();
 
         bool compact = _compactKpiRibbon;
-        TopKpiRibbonHost.Padding = compact ? new Thickness(10, 3, 10, 3) : new Thickness(10, 5, 10, 5);
+        TopKpiRibbonHost.Padding = new Thickness(0);
 
-        void AddCard(string label, string value, string sub, string? badgeText, string badgeBg, string badgeBorder, string badgeFg, Action? onClick, bool isLast = false, string? tooltip = null, string? compactLabel = null)
+        int colIndex = 0;
+        void AddCard(string label, string value, string sub, string? badgeText, string badgeFg, string? topBarBrushKey, string valueBrushKey, Action? onClick, string? tooltip = null, string? compactLabel = null)
         {
-            var card = new Border
+            bool isFirst = colIndex++ == 0;
+            var cell = new Border
             {
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(compact ? 6 : 8),
-                Padding = compact ? new Thickness(7, 3, 7, 3) : new Thickness(9, 5, 9, 5),
-                Margin = isLast ? new Thickness(0) : new Thickness(0, 0, compact ? 5 : 7, 0),
+                BorderThickness = isFirst ? new Thickness(0) : new Thickness(1, 0, 0, 0),
+                Background = Brushes.Transparent,
                 Cursor = onClick != null ? Cursors.Hand : Cursors.Arrow,
                 ToolTip = string.IsNullOrEmpty(tooltip) ? Pick($"{label}：{value}（{sub}）", $"{label}: {value} ({sub})") : tooltip
             };
-            card.SetResourceReference(Border.BackgroundProperty, "GlassCardBrush");
-            card.SetResourceReference(Border.BorderBrushProperty, "HairlineBrush");
-            if (onClick != null) card.MouseLeftButtonUp += (_, _) => { UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this)); onClick(); };
+            if (!isFirst) cell.SetResourceReference(Border.BorderBrushProperty, "DividerBrush");
+            if (onClick != null)
+            {
+                cell.MouseEnter += (_, _) => cell.SetResourceReference(Border.BackgroundProperty, "HoverSurfaceBrush");
+                cell.MouseLeave += (_, _) => cell.Background = Brushes.Transparent;
+                cell.MouseLeftButtonUp += (_, _) => { UiHelpers.CommitFocusedUiEdits(Window.GetWindow(this)); onClick(); };
+            }
 
             if (compact)
             {
-                // D8: Single-line compact KPI strip on short windows (< 640px)
+                cell.Padding = new Thickness(10, 4, 10, 4);
                 var dp = new DockPanel { VerticalAlignment = VerticalAlignment.Center };
                 if (!string.IsNullOrEmpty(badgeText))
                 {
@@ -820,7 +837,7 @@ public partial class CascadeView
                 }
                 var vtbC = new TextBlock { Text = value, FontSize = 12.0, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis };
                 Typography.SetNumeralAlignment(vtbC, FontNumeralAlignment.Tabular);
-                vtbC.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+                vtbC.SetResourceReference(TextBlock.ForegroundProperty, valueBrushKey);
                 DockPanel.SetDock(vtbC, Dock.Right);
                 dp.Children.Add(vtbC);
 
@@ -828,29 +845,27 @@ public partial class CascadeView
                 var ltbC = new TextBlock { Text = shortLbl, FontSize = 12.0, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 ltbC.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
                 dp.Children.Add(ltbC);
-                card.Child = dp;
-                TopKpiRibbon.Children.Add(card);
+                cell.Child = dp;
+                TopKpiRibbon.Children.Add(cell);
                 return;
             }
 
-            var sp = new StackPanel();
+            var wrap = new Grid();
+            if (!string.IsNullOrEmpty(topBarBrushKey))
+            {
+                var topBar = new Border { Height = 2, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false };
+                topBar.SetResourceReference(Border.BackgroundProperty, topBarBrushKey);
+                wrap.Children.Add(topBar);
+            }
+            var sp = new StackPanel { Margin = new Thickness(12, 7, 12, 7) };
             var top = new DockPanel();
             if (!string.IsNullOrEmpty(badgeText))
             {
-                var pill = new Border
-                {
-                    CornerRadius = new CornerRadius(4),
-                    Padding = new Thickness(5, 0.5, 5, 0.5),
-                    BorderThickness = new Thickness(1),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                pill.SetResourceReference(Border.BackgroundProperty, badgeBg);
-                pill.SetResourceReference(Border.BorderBrushProperty, badgeBorder);
-                var ptb = new TextBlock { Text = badgeText, FontSize = 11, FontWeight = FontWeights.Bold };
+                var ptb = new TextBlock { Text = badgeText, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                Typography.SetNumeralAlignment(ptb, FontNumeralAlignment.Tabular);
                 ptb.SetResourceReference(TextBlock.ForegroundProperty, badgeFg);
-                pill.Child = ptb;
-                DockPanel.SetDock(pill, Dock.Right);
-                top.Children.Add(pill);
+                DockPanel.SetDock(ptb, Dock.Right);
+                top.Children.Add(ptb);
             }
             var ltb = new TextBlock { Text = label, FontSize = 12.0, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             ltb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
@@ -859,40 +874,41 @@ public partial class CascadeView
 
             var vtb = new TextBlock
             {
-                Text = value, FontSize = 15, FontWeight = FontWeights.Bold,
-                Margin = new Thickness(0, 1, 0, 0), TextTrimming = TextTrimming.CharacterEllipsis
+                Text = value, FontSize = 18, FontWeight = FontWeights.Bold,
+                Margin = new Thickness(0, 2, 0, 1), TextTrimming = TextTrimming.CharacterEllipsis
             };
             Typography.SetNumeralAlignment(vtb, FontNumeralAlignment.Tabular);
-            vtb.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            vtb.SetResourceReference(TextBlock.ForegroundProperty, valueBrushKey);
             sp.Children.Add(vtb);
 
             var stb = new TextBlock
             {
-                Text = sub, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis
+                Text = sub, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis
             };
-            stb.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            stb.SetResourceReference(TextBlock.ForegroundProperty, "TextMutedBrush");
             sp.Children.Add(stb);
 
-            card.Child = sp;
-            TopKpiRibbon.Children.Add(card);
+            wrap.Children.Add(sp);
+            cell.Child = wrap;
+            TopKpiRibbon.Children.Add(cell);
         }
 
-        void AddSpecCard(string label, string val, SpecCheckItem? sp, bool isLast = false, string? tooltip = null, string? unspecSub = null)
+        void AddSpecCard(string label, string val, SpecCheckItem? sp, string? tooltip = null, string? unspecSub = null)
         {
             if (sp != null)
             {
-                string pillTxt = sp.MissingData ? $"? {sp.MarginText}" : (sp.Passed ? $"✓ {sp.MarginText}" : $"✗ {sp.MarginText}");
-                string bgKey = sp.MissingData ? "WarningSoftBrush" : (sp.Passed ? "SuccessSoftBrush" : "DangerSoftBrush");
-                string bdKey = sp.MissingData ? "WarningBorderBrush" : (sp.Passed ? "SuccessBorderBrush" : "DangerBorderBrush");
+                bool failed = !sp.MissingData && !sp.Passed;
+                string badgeTxt = sp.MissingData ? $"? {sp.MarginText}" : (sp.Passed ? $"✓ {sp.MarginText}" : $"✕ {sp.MarginText}");
                 string fgKey = sp.MissingData ? "WarningTextBrush" : (sp.Passed ? "SuccessTextBrush" : "DangerTextBrush");
+                string? topBar = failed ? "DangerBrush" : sp.MissingData ? "WarningBrush" : null;
+                string valBrush = failed ? "DangerTextBrush" : "TextPrimaryBrush";
                 AddCard(label, val, Pick($"门限 {sp.RequirementText}", $"Goal {sp.RequirementText}"),
-                    pillTxt, bgKey, bdKey, fgKey,
-                    OpenSystemSettingsFromSummary, isLast, tooltip);
+                    badgeTxt, fgKey, topBar, valBrush,
+                    OpenSystemSettingsFromSummary, tooltip);
             }
             else
             {
-                // R2-P1-06: Eliminate KPI vs Summary sub-line duplication when no spec limit is configured
-                AddCard(label, val, unspecSub ?? "—", null, "GlassCardBrush", "HairlineBrush", "TextMutedBrush", OpenSystemSettingsFromSummary, isLast, tooltip ?? Pick("点击配置系统规格目标", "Click to configure spec targets"));
+                AddCard(label, val, unspecSub ?? "—", null, "TextMutedBrush", null, "TextPrimaryBrush", OpenSystemSettingsFromSummary, tooltip ?? Pick("点击配置系统规格目标", "Click to configure spec targets"));
             }
         }
 
@@ -918,21 +934,21 @@ public partial class CascadeView
             double bo = worstP1.BackoffToP1db.Value;
             bool isDanger = bo <= 0.0;
             bool isWarn = !isDanger && bo <= CascadeEngine.NearCompressionMarginDb;
-            string bg = isDanger ? "DangerSoftBrush" : isWarn ? "WarningSoftBrush" : "SuccessSoftBrush";
-            string bd = isDanger ? "DangerBorderBrush" : isWarn ? "WarningBorderBrush" : "SuccessBorderBrush";
             string fg = isDanger ? "DangerTextBrush" : isWarn ? "WarningTextBrush" : "SuccessTextBrush";
-            string tag = isDanger ? Pick("过载", "Over") : isWarn ? Pick("临近", "Near") : Pick("充足", "OK");
-            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), $"{bo:+0.0;-0.0;0.0} dB", Pick($"压缩主导级 S{worstP1.Index} {worstP1.Name}", $"Limiting S{worstP1.Index} {worstP1.Name}"),
-                tag, bg, bd, fg, () => JumpToBottleneckStage(worstP1.Index - 1), isLast: true, compactLabel: Pick("P1裕量", "P1 Marg"));
+            string? topBar = isDanger ? "DangerBrush" : isWarn ? "WarningBrush" : null;
+            string valBrush = isDanger ? "DangerTextBrush" : "TextPrimaryBrush";
+            string tag = isDanger ? Pick("✕ 过载", "✕ Over") : isWarn ? Pick("⚠ 临近", "⚠ Near") : Pick("✓ 充足", "✓ OK");
+            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), $"{bo:+0.0;-0.0;0.0} dB", Pick($"主导级 S{worstP1.Index} {worstP1.Name}", $"Limiting S{worstP1.Index} {worstP1.Name}"),
+                tag, fg, topBar, valBrush, () => JumpToBottleneckStage(worstP1.Index - 1), compactLabel: Pick("P1裕量", "P1 Marg"));
         }
         else if (sum.HasIncompleteOp1dbData)
         {
-            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), Pick("未知", "Unknown"), Pick("部分有源级缺 OP1dB", "Missing OP1dB data"), Pick("缺数据", "No Data"),
-                "WarningSoftBrush", "WarningBorderBrush", "WarningTextBrush", null, isLast: true, compactLabel: Pick("P1裕量", "P1 Marg"));
+            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), Pick("未知", "Unknown"), Pick("部分有源级缺 OP1dB", "Missing OP1dB data"), Pick("? 缺数据", "? No Data"),
+                "WarningTextBrush", "WarningBrush", "TextPrimaryBrush", null, compactLabel: Pick("P1裕量", "P1 Marg"));
         }
         else
         {
-            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), "—", Pick("全级线性无压缩", "All stages linear"), null, "GlassCardBrush", "HairlineBrush", "TextMutedBrush", null, isLast: true, compactLabel: Pick("P1裕量", "P1 Marg"));
+            AddCard(Pick("最小 P1 裕量", "Min P1 Margin"), "—", Pick("全级线性无压缩", "All stages linear"), null, "TextMutedBrush", null, "TextPrimaryBrush", null, compactLabel: Pick("P1裕量", "P1 Marg"));
         }
     }
 

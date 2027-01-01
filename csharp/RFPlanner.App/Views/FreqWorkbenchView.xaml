@@ -52,8 +52,8 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- Tier 1: Fixed Single-Row 46px Control Bar (Grid * + Auto prevents clipping at all widths) -->
-        <Border x:Name="FreqWorkbenchTopBar" Grid.Row="0" Style="{StaticResource GlassPanel}" Height="46" Padding="12,0" Margin="0,0,0,8" ClipToBounds="True">
+        <!-- Tier 1: Borderless PageHeaderBar (fixed 46px height, zero extra outer card) -->
+        <Border x:Name="FreqWorkbenchTopBar" Grid.Row="0" Style="{StaticResource PageHeaderBar}" Height="46" Margin="0,0,0,10" ClipToBounds="True">
             <Grid VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -61,18 +61,16 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
-                    <Border Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusSm}" Padding="7,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                        <TextBlock x:Name="PlanArchSummaryText" Text="RX" FontSize="12" FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentTextBrush}" TextTrimming="CharacterEllipsis" />
-                    </Border>
-                    <Border x:Name="OutputBadge" Background="{DynamicResource SuccessSoftBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1"
-                            CornerRadius="{StaticResource RadiusSm}" Padding="8,2" VerticalAlignment="Center"
+                    <TextBlock x:Name="PlanArchSummaryText" Text="RX" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Text=" · " FontSize="13" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="4,0" />
+                    <Border x:Name="OutputBadge" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusSm}" Padding="6,2" VerticalAlignment="Center"
                             ToolTip="{loc:Tr Freq.OutFreqTip}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <TextBlock x:Name="SysOutFreqLbl" Text="{loc:Tr Freq.OutFreqLbl}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock x:Name="SysOutFreqLbl" Text="{loc:Tr Freq.OutFreqLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock x:Name="SysOutFreqVal" Text="400 MHz" FontSize="13" FontWeight="Bold"
-                                       Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                       Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Border>
                 </StackPanel>
@@ -135,7 +133,7 @@
                     <Border Grid.Row="0" Padding="12,5" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="0,0,0,1">
                         <DockPanel VerticalAlignment="Center">
                             <Button x:Name="ToggleUpperBtn" DockPanel.Dock="Right" Content="{loc:Tr Freq.UpperCollapse}"
-                                    Style="{StaticResource CompactPillButton}" Click="ToggleUpperCollapse_Click"
+                                    Style="{StaticResource GhostButton}" Click="ToggleUpperCollapse_Click"
                                     Margin="8,0,0,0" ToolTip="{loc:Tr Freq.UpperCollapseTip}" />
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="{loc:Tr Freq.ArchTitle}" FontSize="13" FontWeight="Bold"
@@ -207,25 +205,27 @@
                                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" />
 
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="LoCompareHighBtn" Style="{StaticResource LoCompareCardBtn}" Click="LoCompareHigh_Click" Margin="0,0,6,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse x:Name="LoHighDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="LoHighLabelText" Text="{loc:Tr Freq.LoHigh}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="LoHighFreqText" Text="13600 MHz" FontSize="12" FontWeight="Bold"
-                                                       Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Button>
+                                <Border Grid.Column="1" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="LoCompareHighBtn" Style="{StaticResource SegmentedBtn}" Click="LoCompareHigh_Click" MinWidth="172" Padding="10,0">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse x:Name="LoHighDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="LoHighLabelText" Text="{loc:Tr Freq.LoHigh}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="LoHighFreqText" Text="13600 MHz" FontSize="12" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
 
-                                    <Button x:Name="LoCompareLowBtn" Style="{StaticResource LoCompareCardBtn}" Click="LoCompareLow_Click">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <Ellipse x:Name="LoLowDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="LoLowLabelText" Text="{loc:Tr Freq.LoLow}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="LoLowFreqText" Text="6400 MHz" FontSize="12" FontWeight="Bold"
-                                                       Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
+                                        <Button x:Name="LoCompareLowBtn" Style="{StaticResource SegmentedBtn}" Click="LoCompareLow_Click" MinWidth="172" Padding="10,0">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse x:Name="LoLowDot" Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="LoLowLabelText" Text="{loc:Tr Freq.LoLow}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="LoLowFreqText" Text="6400 MHz" FontSize="12" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </Border>
 
                                 <Border Grid.Column="2" Width="1" Height="16" Background="{DynamicResource HairlineStrongBrush}"
                                         Margin="12,0" VerticalAlignment="Center" />
@@ -290,7 +290,7 @@
                                     <Button x:Name="ResetZoomBtn" Content="{loc:Tr Freq.ResetZoom}" Padding="8,0"
                                             Style="{StaticResource CompactPillButton}" Visibility="Collapsed" Click="ResetZoom_Click" Margin="0,0,5,0"
                                             ToolTip="{loc:Tr Freq.ResetZoomTip}" />
-                                    <Button x:Name="ExportSpurChartBtn" Content="{loc:Tr Top.ExportBtn}" Style="{StaticResource CompactPillButton}" Click="ExportSpurChart_Click"
+                                    <Button x:Name="ExportSpurChartBtn" Content="{loc:Tr Top.ExportBtn}" Style="{StaticResource GhostButton}" Click="ExportSpurChart_Click"
                                             ToolTip="{loc:Tr Freq.ExportChartTip}" />
                                 </StackPanel>
 
@@ -416,7 +416,7 @@
                             </Border>
 
                             <!-- Row 4: WhatIF Safe Candidate Preview Banner -->
-                            <Border x:Name="WhatIfPreviewBar" Grid.Row="4" Visibility="Collapsed" Margin="0,0,0,6" Padding="10,5" CornerRadius="7"
+                            <Border x:Name="WhatIfPreviewBar" Grid.Row="4" Visibility="Collapsed" Margin="0,0,0,6" Padding="10,5" CornerRadius="6"
                                     Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentBorderBrush}" BorderThickness="1">
                                 <DockPanel VerticalAlignment="Center">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
@@ -597,12 +597,12 @@
                                         </ComboBox>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,6,1">
-                                        <TextBlock x:Name="MatrixRefInLbl" Text="{loc:Tr Freq.Matrix.RefRfLbl}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                        <TextBlock x:Name="MatrixRefInLbl" Text="{loc:Tr Freq.Matrix.RefRfLbl}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
                                         <TextBox x:Name="RefRfBox" Width="46" Padding="3,0" TextAlignment="Center"
                                                  PreviewKeyDown="RefPowerBox_KeyDown" LostKeyboardFocus="RefPowerBox_LostFocus" />
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,1,0,1">
-                                        <TextBlock Text="LO(dBm):" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
+                                        <TextBlock Text="LO(dBm):" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" Margin="0,0,3,0" />
                                         <TextBox x:Name="RefLoBox" Width="44" Padding="3,0" TextAlignment="Center"
                                                  PreviewKeyDown="RefPowerBox_KeyDown" LostKeyboardFocus="RefPowerBox_LostFocus" />
                                     </StackPanel>
@@ -631,19 +631,19 @@
 
                                 <WrapPanel Grid.Row="6" Margin="0,5,0,0" VerticalAlignment="Center">
                                     <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource DangerSoftBrush}" BorderBrush="{DynamicResource DangerBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegFail}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegFail}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegWarn}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegWarn}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <Border Width="8" Height="8" CornerRadius="2" Background="{DynamicResource SuccessSoftBrush}" BorderBrush="{DynamicResource SuccessBorderBrush}" BorderThickness="1" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegPass}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegPass}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
                                     <Ellipse Width="6" Height="6" Fill="{DynamicResource DangerBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegInBand}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegInBand}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <Ellipse Width="6" Height="6" Fill="{DynamicResource AccentBrush}" Margin="0,0,3,0" VerticalAlignment="Center" />
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegOnChart}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegOnChart}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                     <Border Width="8" Height="8" Background="{DynamicResource GlassCardBrush}" BorderBrush="{DynamicResource HairlineStrongBrush}" BorderThickness="0.5" Margin="0,0,3,0" VerticalAlignment="Center">
                                         <Polygon Points="0,0 5.5,0 0,5.5" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Left" VerticalAlignment="Top" />
                                     </Border>
-                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegEdited}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{loc:Tr Freq.Matrix.LegEdited}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
                                 </WrapPanel>
                             </Grid>
 

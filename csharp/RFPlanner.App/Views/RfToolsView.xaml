@@ -10,18 +10,18 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- RF tools -->
-        <Border Grid.Row="0" Style="{StaticResource GlassPanel}" MinHeight="48" Padding="12,6" Margin="0,0,0,10">
+        <!-- Borderless PageHeaderBar with Underline PageTabBtn -->
+        <Border Grid.Row="0" Style="{StaticResource PageHeaderBar}" Margin="0,0,0,10">
             <DockPanel VerticalAlignment="Center">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="SyncFromChainBtn" Style="{StaticResource ActivePillButton}" Click="SyncFromChain_Click"
-                            Margin="0,0,6,0" ToolTip="{loc:Tr RfTools.SyncChainTip}">
+                    <Button x:Name="SyncFromChainBtn" Style="{StaticResource GhostButton}" Click="SyncFromChain_Click"
+                            Margin="0,0,4,0" ToolTip="{loc:Tr RfTools.SyncChainTip}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ctrl:LucideIcon Icon="Activity" Size="12.5" StrokeBrush="{DynamicResource AccentBrush}" Margin="0,0,5,0" />
+                            <ctrl:LucideIcon Icon="Activity" Size="12.5" StrokeBrush="{DynamicResource AccentTextBrush}" Margin="0,0,5,0" />
                             <TextBlock Text="{loc:Tr RfTools.SyncChain}" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="CopyToolsResultBtn" Style="{StaticResource MiniPillButton}" Click="CopyToolsResult_Click"
+                    <Button x:Name="CopyToolsResultBtn" Style="{StaticResource GhostButton}" Click="CopyToolsResult_Click"
                             ToolTip="{loc:Tr RfTools.CopyTip}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <ctrl:LucideIcon Icon="Copy" Size="12.5" StrokeBrush="{DynamicResource TextSecondaryBrush}" Margin="0,0,5,0" />
@@ -29,13 +29,11 @@
                         </StackPanel>
                     </Button>
                 </StackPanel>
-                <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="TabTLineBtn" Content="{loc:Tr RfTools.Tab.TLine}" Style="{StaticResource SegmentedBtnActive}" Click="TabTLine_Click" />
-                        <Button x:Name="TabCalcBtn" Content="{loc:Tr RfTools.Tab.Calculators}" Style="{StaticResource SegmentedBtn}" Click="TabCalc_Click" />
-                        <Button x:Name="TabMatchBtn" Content="{loc:Tr RfTools.Tab.Matching}" Style="{StaticResource SegmentedBtn}" Click="TabMatch_Click" />
-                    </StackPanel>
-                </Border>
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="TabTLineBtn" Content="{loc:Tr RfTools.Tab.TLine}" Style="{StaticResource PageTabBtnActive}" Click="TabTLine_Click" Margin="0,0,6,0" />
+                    <Button x:Name="TabCalcBtn" Content="{loc:Tr RfTools.Tab.Calculators}" Style="{StaticResource PageTabBtn}" Click="TabCalc_Click" Margin="0,0,6,0" />
+                    <Button x:Name="TabMatchBtn" Content="{loc:Tr RfTools.Tab.Matching}" Style="{StaticResource PageTabBtn}" Click="TabMatch_Click" />
+                </StackPanel>
             </DockPanel>
         </Border>
 
@@ -121,19 +119,23 @@
                             <TextBlock DockPanel.Dock="Right" Text="{loc:Tr Match.Bandwidth}" Style="{StaticResource FieldLabel}" />
                             <TextBlock Text="{loc:Tr Match.Candidates}" Style="{StaticResource CardTitle}" />
                         </DockPanel>
-                        <ListBox x:Name="MatchCandidates" Background="Transparent" BorderThickness="0" Height="108"
+                        <ListBox x:Name="MatchCandidates" Background="Transparent" BorderThickness="0" Height="148"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False"
                                  SelectionChanged="MatchCandidate_Changed">
                             <ListBox.ItemContainerStyle>
                                 <Style TargetType="ListBoxItem">
                                     <Setter Property="Cursor" Value="Hand" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="ListBoxItem">
-                                                <Border x:Name="Card" CornerRadius="5" Padding="8,5" Margin="0,1"
-                                                        BorderThickness="1" BorderBrush="{DynamicResource HairlineBrush}"
-                                                        Background="{DynamicResource GlassSubtleBrush}">
-                                                    <ContentPresenter />
+                                                <Border x:Name="Card" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerBrush}"
+                                                        Background="Transparent" Padding="0,5,6,5">
+                                                    <DockPanel>
+                                                        <Border x:Name="SelBar" DockPanel.Dock="Left" Width="3" CornerRadius="1.5"
+                                                                Margin="0,1,8,1" Background="Transparent" />
+                                                        <ContentPresenter />
+                                                    </DockPanel>
                                                 </Border>
                                                 <ControlTemplate.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
@@ -141,7 +143,7 @@
                                                     </Trigger>
                                                     <Trigger Property="IsSelected" Value="True">
                                                         <Setter TargetName="Card" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                                        <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter TargetName="SelBar" Property="Background" Value="{DynamicResource NavIndicatorBrush}" />
                                                     </Trigger>
                                                 </ControlTemplate.Triggers>
                                             </ControlTemplate>
@@ -154,12 +156,12 @@
                                     <StackPanel>
                                         <DockPanel>
                                             <TextBlock DockPanel.Dock="Right" Text="{Binding Metrics}" FontSize="12"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            <TextBlock Text="{Binding Name}" FontWeight="Bold" FontSize="12"
-                                                       Foreground="{DynamicResource AccentTextBrush}" />
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" />
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Schematic}" TextWrapping="Wrap" Margin="0,2,0,0"
-                                                   FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                   FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -169,7 +171,7 @@
                 <Border Grid.Row="1" Style="{StaticResource GlassPanel}" Padding="8">
                     <DockPanel>
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                            <Button x:Name="MatchExport" DockPanel.Dock="Right" Style="{StaticResource CompactPillButton}"
+                            <Button x:Name="MatchExport" DockPanel.Dock="Right" Style="{StaticResource GhostButton}"
                                     Content="{loc:Tr Plots.ExportBtn}" Click="MatchExport_Click" />
                             <Border DockPanel.Dock="Left" Style="{StaticResource SegmentedHost}">
                                 <StackPanel Orientation="Horizontal">
@@ -244,9 +246,9 @@
                                 <TextBlock x:Name="TlCopperLbl" Text="{loc:Tr TLine.CopperT}" Style="{StaticResource FieldLabel}" TextTrimming="CharacterEllipsis" />
                                 <TextBox x:Name="TlThicknessBox" Text="0.035" TextChanged="TlInput_Changed" />
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                                    <Button Content="0.5oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Margin="0,0,4,0" Click="Cu05Oz_Click" />
-                                    <Button Content="1oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Margin="0,0,4,0" Click="Cu1Oz_Click" />
-                                    <Button Content="2oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="11" Click="Cu2Oz_Click" />
+                                    <Button Content="0.5oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="12" Margin="0,0,4,0" Click="Cu05Oz_Click" />
+                                    <Button Content="1oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="12" Margin="0,0,4,0" Click="Cu1Oz_Click" />
+                                    <Button Content="2oz" Style="{StaticResource CompactPillButton}" Height="20" Padding="6,0" FontSize="12" Click="Cu2Oz_Click" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
@@ -330,7 +332,7 @@
                                     </StackPanel>
                                 </Grid>
                                 <Button x:Name="TlSynthesizeBtn" Content="{loc:Tr TLine.SynthBtn}" Style="{StaticResource AccentButton}"
-                                        HorizontalAlignment="Stretch" Click="Synthesize_Click" ToolTip="{loc:Tr TLine.SynthTip}" />
+                                        HorizontalAlignment="Right" Padding="14,0" Click="Synthesize_Click" ToolTip="{loc:Tr TLine.SynthTip}" />
                                 <TextBlock x:Name="TlStatusText" Visibility="Collapsed" Margin="0,6,0,0" FontSize="12" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
@@ -360,51 +362,51 @@
                         <TextBlock x:Name="TlBannerText" FontSize="12" Foreground="{DynamicResource WarningTextBrush}" TextWrapping="Wrap" />
                     </Border>
 
-                    <!-- 6 Primary Engineering Readout Cards -->
+                    <!-- Flat 3×2 MetricStrip Readout Grid (zero nested card-inside-card, calm TextPrimaryBrush) -->
                     <Border Style="{StaticResource GlassPanel}" Padding="12,10" Margin="0,0,0,10">
                         <StackPanel>
-                            <TextBlock Text="{loc:Tr TLine.View.Results}" Style="{StaticResource CardTitle}" Margin="0,0,0,8" />
-                            <UniformGrid x:Name="TlKpiGrid" Columns="3" Margin="-4,-4,-4,0">
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                            <TextBlock Text="{loc:Tr TLine.View.Results}" Style="{StaticResource CardTitle}" Margin="0,0,0,6" />
+                            <UniformGrid x:Name="TlKpiGrid" Columns="3">
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,1" Padding="4,6,10,8">
                                     <StackPanel>
-                                        <TextBlock x:Name="KpiZLbl" Text="{loc:Tr TLine.Kpi.Z0}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiZVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource AccentTextBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiZSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="KpiZLbl" Text="{loc:Tr TLine.Kpi.Z0}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiZVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiZSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,1" Padding="10,6,10,8">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Tr TLine.Kpi.ErEff}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiErVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiErSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.ErEff}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiErVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiErSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="10,6,4,8">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Tr TLine.Kpi.LambdaG}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiWaveVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiWaveSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.LambdaG}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiWaveVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiWaveSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0" Padding="4,8,10,4">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Tr TLine.Kpi.ElecLen}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiElecVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource SuccessTextBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiElecSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.ElecLen}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiElecVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiElecSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0" Padding="10,8,10,4">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Tr TLine.Kpi.TotalLoss}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiLossVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiLossSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.TotalLoss}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiLossVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiLossSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
-                                <Border Style="{StaticResource SubtleGlassPanel}" Padding="10,8" Margin="4">
+                                <Border Padding="10,8,4,4">
                                     <StackPanel>
-                                        <TextBlock Text="{loc:Tr TLine.Kpi.SkinWeff}" FontSize="11" Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock x:Name="KpiSkinVal" FontSize="17" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" />
-                                        <TextBlock x:Name="KpiSkinSub" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{loc:Tr TLine.Kpi.SkinWeff}" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock x:Name="KpiSkinVal" FontSize="18" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Typography.NumeralAlignment="Tabular" Margin="0,1,0,1" />
+                                        <TextBlock x:Name="KpiSkinSub" FontSize="12" Foreground="{DynamicResource TextMutedBrush}" Typography.NumeralAlignment="Tabular" TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </Border>
                             </UniformGrid>

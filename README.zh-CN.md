@@ -119,7 +119,7 @@ dotnet run --project csharp/RFPlanner.Tests/RFPlanner.Tests.csproj -c Release --
 # 3. 运行 WPF 桌面端交互、布局与双语测试（168 项）
 dotnet run --project csharp/RFPlanner.App.Tests/RFPlanner.App.Tests.csproj -c Release --no-build
 
-# 4. 运行 8 项界面、WCAG AA 对比度、模块化与版本一致性静态门禁
+# 4. 运行 10 项界面、WCAG AA 对比度、模块化与版本一致性静态门禁
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/check-ui-literals.ps1
 
 # 5. 启动桌面程序
@@ -130,10 +130,10 @@ dotnet run --project csharp/RFPlanner.App/RFPlanner.App.csproj -c Release --no-b
 ### 本地离线打包（安装版 + 便携版）
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.2
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-release.ps1 -Version 1.3.3
 ```
 
-打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.3.2_win-x64.exe`、`RFPlanner_Portable_v1.3.2_win-x64.zip` 与 `SHA256SUMS.txt`。
+打包完成后会在 `dist/` 目录生成 `RFPlanner_Setup_v1.3.3_win-x64.exe`、`RFPlanner_Portable_v1.3.3_win-x64.zip` 与 `SHA256SUMS.txt`。
 
 ---
 
